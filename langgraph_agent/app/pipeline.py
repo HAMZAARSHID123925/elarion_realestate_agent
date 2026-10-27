@@ -22,6 +22,7 @@ should call -- VAPI today, WhatsApp/Email/SMS later. Nothing about this file
 needs to change when a new channel is added; only a new adapter that also
 calls handle_request() is needed.
 """
+import re
 import logging
 from typing import Dict, Any, Optional
 
@@ -45,12 +46,20 @@ from app.department_nodes import (
 logger = logging.getLogger(__name__)
 
 
+def clean_thinking_tags(text: str) -> str:
+    """Strips <think>...</think> chain-of-thought blocks emitted by reasoning models (e.g. Qwen 3.6)."""
+    if not text:
+        return ""
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE)
+    return cleaned.strip()
+
+
 def compose_response(state: PipelineState) -> Dict[str, Any]:
     """Last stop before handing control back to the channel adapter --
     normalizes whichever department ran into a single response string."""
+    raw = state.get("final_response") or "I'm sorry, I couldn't process that. Could you try again?"
     return {
-        "final_response": state.get("final_response")
-        or "I'm sorry, I couldn't process that. Could you try again?"
+        "final_response": clean_thinking_tags(raw)
     }
 
 
@@ -66,8 +75,10 @@ def entry_router(state: PipelineState) -> str:
         raw_text = (request.raw_text if request else "").lower().strip()
         
         # Check if the user is raising an emergency or asking an explicit FAQ question
-        faq_keywords = ["policy", "pet", "hours", "rent payment", "deposit", "rules", "billing", "how do i pay"]
-        emergency_keywords = ["gas smell", "gas leak", "active flooding", "fire", "burst", "smoke", "carbon monoxide", "no heat"]
+        # NOTE: Do NOT use single word "pet" here -- maintenance slot collection explicitly
+        # asks "Are there any pets?", so "no pets" / "have a pet" would falsely trigger an FAQ switch.
+        faq_keywords = ["pet policy", "pet fee", "office hours", "rent payment", "deposit refund", "building rules", "billing inquiry", "how do i pay"]
+        emergency_keywords = ["gas smell", "gas leak", "active flooding", "fire", "burst pipe", "smoke", "carbon monoxide", "no heat"]
         
         is_faq_switch = any(kw in raw_text for kw in faq_keywords)
         is_emergency_switch = any(kw in raw_text for kw in emergency_keywords)
@@ -167,20 +178,41 @@ async def handle_request(
 ) -> str:
     """
     The single production entry point for every channel adapter.
-
-    channel:          "vapi" | "whatsapp" | "email" | "sms" | ...
-    user_id:           caller phone number / chat session id / whatever
-                        identifies this person on this channel
-    raw_text:           what they said/typed this turn
-    channel_metadata:   anything channel-specific worth keeping (call_id,
-                        timestamp, language, session_id for multi-session
-                        channels, etc.)
-
-    Returns the text to speak (VAPI) or send back (WhatsApp/Email/SMS).
+    Logs every conversation turn & system classification to PostgreSQL.
     """
     result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata)
     
+    final_resp = "I'm sorry, something went wrong. Please try again."
     if "__interrupt__" in result:
-        return "I have submitted your request for review. I will notify you as soon as it's approved."
+        final_resp = "I have submitted your request for review. I will notify you as soon as it's approved."
+    else:
+        final_resp = result.get("final_response", final_resp)
+
+    # Log turn to conversation database for Dashboard UI (Atomic Production State Machine)
+    try:
+        import hashlib
+        from database.conversation_repository import conversation_repository
         
-    return result.get("final_response", "I'm sorry, something went wrong. Please try again.")
+        # Deterministic conversation ID: combines channel and normalized user_id
+        # (hashlib.md5 ensures the same user always maps to the same ID across process restarts)
+        clean_user = user_id.lower().strip()
+        hash_int = int(hashlib.md5(f"{channel.lower()}:{clean_user}".encode("utf-8")).hexdigest(), 16)
+        conv_id = f"TF-{hash_int % 100000:05d}"
+        
+        profile_name = (channel_metadata or {}).get("profile_name") or user_id
+        
+        await conversation_repository.record_turn_and_update_state(
+            conversation_id=conv_id,
+            contact_name=profile_name,
+            channel=channel,
+            tenant_text=raw_text,
+            ai_response=final_resp,
+            intent=result.get("intent"),
+            active_department=result.get("active_department")
+        )
+    except Exception as e:
+        logger.warning(f"Failed to log conversation turn to repository: {e}")
+
+    return final_resp
+
+

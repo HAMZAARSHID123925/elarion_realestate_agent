@@ -20,9 +20,39 @@ from app.pipeline import handle_request
 from app.checkpointer import close_checkpointer
 from app.core_workflows.maintenance.mcp_client import mcp_client as maintenance_mcp
 from app.core_workflows.faq.mcp_client import property_mcp_client as faq_mcp
+from app.core_workflows.rent_reminder.scheduler import rent_scheduler
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+def _validate_whatsapp_token_sync() -> None:
+    """Calls Meta's Graph API at startup to check if the access token is valid.
+    Logs a clear, actionable warning if the token has expired (they rotate
+    every 24h during testing) so the developer knows immediately instead of
+    only finding out when a reply fails to send later."""
+    if not (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID):
+        logger.warning(
+            "⚠️  WHATSAPP_ACCESS_TOKEN or WHATSAPP_PHONE_NUMBER_ID not set -- "
+            "WhatsApp reply delivery will be skipped. Set them in .env."
+        )
+        return
+    url = f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/{WHATSAPP_PHONE_NUMBER_ID}"
+    try:
+        resp = requests.get(url, headers={"Authorization": f"Bearer {WHATSAPP_ACCESS_TOKEN}"}, timeout=10)
+        if resp.status_code == 200:
+            data = resp.json()
+            display = data.get("display_phone_number", "N/A")
+            logger.info(f"✅ WhatsApp access token is VALID (phone: {display})")
+        else:
+            error_msg = resp.json().get("error", {}).get("message", resp.text[:200])
+            logger.warning(
+                f"❌ WhatsApp access token is EXPIRED or INVALID — {error_msg}\n"
+                f"   → Go to https://developers.facebook.com/apps/ → your app → WhatsApp → API Setup\n"
+                f"   → Click 'Generate' under Temporary Access Token, paste it into .env, and restart."
+            )
+    except Exception as e:
+        logger.warning(f"⚠️  Could not validate WhatsApp token (network issue?): {e}")
 
 
 @asynccontextmanager
@@ -47,9 +77,21 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Failed to connect FAQ MCP client -- full traceback above.")
 
+    # Validate WhatsApp access token early so expired tokens are caught
+    # at startup rather than on the first failed reply send.
+    _validate_whatsapp_token_sync()
+
+    logger.info("Starting automated morning rent reminder scheduler...")
+    try:
+        rent_scheduler.start()
+        logger.info("Automated morning rent scheduler running.")
+    except Exception as e:
+        logger.error(f"Failed to start rent scheduler: {e}")
+
     yield
 
-    logger.info("Shutting down -- disconnecting MCP clients and checkpointer...")
+    logger.info("Shutting down -- stopping rent scheduler, disconnecting MCP clients and checkpointer...")
+    await rent_scheduler.stop()
     await maintenance_mcp.disconnect()
     await faq_mcp.disconnect()
     await close_checkpointer()
