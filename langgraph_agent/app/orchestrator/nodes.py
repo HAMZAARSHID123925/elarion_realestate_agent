@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 
 from app.constants import (
     is_emergency_text, normalize_urgency, URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY,
@@ -33,10 +34,52 @@ FALLBACK_MODEL = "openai/gpt-oss-20b"
 def get_llm():
     return ChatGroq(model=PRIMARY_MODEL, temperature=0, max_tokens=600)
 
+
+# --- Deterministic intent keywords (used after the LLM AND when it fails) ---
+# Lease renewal -> rent_renewal department
+RENEWAL_KEYWORDS = [
+    "renew", "renewal", "lease ends", "lease is ending", "lease ending", "lease expires",
+    "lease expiring", "extend my lease", "extend the lease", "lease extension",
+    "lease khatam", "lease barha", "agreement renew", "muahida",
+]
+# Overdue rent / reminder replies -> rent_reminder department
+RENT_REMINDER_KEYWORDS = [
+    "rent is overdue", "rent overdue", "overdue rent", "late rent", "rent is late",
+    "rent reminder", "reminder that my rent", "will pay on", "pay my rent on", "pay rent on",
+    "kiraya late", "kiraya baqi", "kiraya der", "kiraya agle",
+]
+# Repair words for the LLM-down fallback (English + Roman Urdu)
+FALLBACK_MAINTENANCE_KEYWORDS = [
+    "leak", "broken", "repair", "door", "lock", "paint", "cool", "heat", "plumb", "water",
+    "window", "not working", "sink", "toilet", "tap", "faucet", "pipe", "electric", "light",
+    "nalka", "toot", "tota", "toota", "kharab", "khrab", "pani", "paani", "bijli", "marammat",
+]
+
+
+def keyword_rent_intent(raw_lower: str):
+    """Returns 'rent_renewal' / 'rent_reminder' when the text clearly asks for one, else None.
+    Whole-phrase match, so "pay my rent on" does not fire on "pay my rent online"."""
+    if _RENT_REMINDER_RE.search(raw_lower):
+        return "rent_reminder"
+    if _RENEWAL_RE.search(raw_lower):
+        return "rent_renewal"
+    return None
+
+
+def _phrase_re(phrases):
+    # Phrases must start on a word boundary. Phrases ending in a short word
+    # (" on") must also end on one; others may prefix-match ("renew" -> "renewal").
+    parts = [re.escape(p) + (r"(?!\w)" if p.endswith(" on") else "") for p in phrases]
+    return re.compile(r"(?<!\w)(?:" + "|".join(parts) + r")")
+
+
+_RENT_REMINDER_RE = _phrase_re(RENT_REMINDER_KEYWORDS)
+_RENEWAL_RE = _phrase_re(RENEWAL_KEYWORDS)
+
 # --- Pydantic Schema for Unified Structured Output ---
 
 class ClassificationResult(BaseModel):
-    intent: Literal["maintenance", "leasing", "billing", "faq", "general"] = Field(
+    intent: Literal["maintenance", "rent_renewal", "rent_reminder", "leasing", "billing", "faq", "general"] = Field(
         description="The primary intent of the user's message. Use 'faq' for informational "
                     "questions about policies, processes, or the property (e.g. 'what's the "
                     "rent payment process', 'what are the pool hours') that are not themselves "
@@ -134,7 +177,7 @@ async def classify_and_extract_node(state: OrchestratorState) -> Dict[str, Any]:
 
 Return ONLY a valid JSON object with exact structure:
 {{
-  "intent": "maintenance" | "leasing" | "billing" | "faq" | "general",
+  "intent": "maintenance" | "rent_renewal" | "rent_reminder" | "leasing" | "billing" | "faq" | "general",
   "urgency": "high" | "medium" | "low",
   "entities": {{"key": "value"}}
 }}
@@ -142,7 +185,9 @@ Return ONLY a valid JSON object with exact structure:
 Intent Rules:
 - "maintenance": repairs, leaks, broken items, locks, AC, plumbing, paint, damage, electrical, appliances, internet/wifi, router, cable, anything not working or malfunctioning.
 - "faq": questions about rules, hours, parking, policies, deposits, building info.
-- "leasing": finding properties, rent renewals, lease terms, availability.
+- "rent_renewal": the tenant wants to renew, extend or end their current lease, or asks about renewal terms.
+- "rent_reminder": the tenant replies about overdue/late rent or a rent reminder (e.g. "I will pay on Friday").
+- "leasing": finding properties, lease terms, availability.
 - "billing": payments, receipts, balances, late fees.
 - "general": ONLY simple greetings with NO issue or request (e.g. "hi", "hello", "good morning"), introducing oneself with name or unit number, "thank you", or unrelated chit-chat.
 
@@ -166,7 +211,7 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
         data = robust_json_parse(raw, ["intent", "urgency", "entities"])
 
         intent = data.get("intent", "general").lower()
-        if intent not in ["maintenance", "leasing", "billing", "faq", "general"]:
+        if intent not in ["maintenance", "rent_renewal", "rent_reminder", "leasing", "billing", "faq", "general"]:
             intent = "general"
 
         # Deterministic keyword safety net for maintenance:
@@ -193,14 +238,22 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
             logger.info(f"classify_and_extract_node: Overriding intent from 'general' -> 'maintenance' based on keyword match in: {request.raw_text[:60]!r}")
             intent = "maintenance"
 
+        rent_intent = keyword_rent_intent(raw_lower)
+        if rent_intent and intent in ("general", "leasing", "billing", "faq"):
+            logger.info(f"classify_and_extract_node: Overriding intent {intent!r} -> {rent_intent!r} (keyword match)")
+            intent = rent_intent
+
         # Canonical labels: low | medium | high | emergency (app/constants.py)
         urgency = normalize_urgency(data.get("urgency"), default=URGENCY_LOW)
         has_life_safety = is_emergency_text(raw_lower)
 
         if has_life_safety:
             # Deterministic: a life-safety keyword always means "emergency",
-            # whatever the LLM said (same rule as maintenance priority_detection_node).
+            # whatever the LLM said (same rule as maintenance priority_detection_node),
+            # and emergencies are always handled by the maintenance workflow.
             urgency = URGENCY_EMERGENCY
+            if intent != "maintenance":
+                intent = "maintenance"
         elif urgency in (URGENCY_HIGH, URGENCY_EMERGENCY):
             # Post-LLM safety downgrade: no life-safety keyword -> at most medium.
             logger.info(f"classify_and_extract_node: Downgrading urgency {urgency}->medium (no life-safety keywords in: {request.raw_text[:60]!r})")
@@ -274,17 +327,25 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
 
     except Exception as e:
         logger.warning(f"Classification JSON parsing failed: {e}")
+        # LLM unavailable (bad key, rate limit, timeout, bad JSON): keyword-only
+        # triage. Emergencies must still be caught -- never fall back to
+        # "general" for a gas leak.
         raw_lower = (request.raw_text or "").lower()
         intent = "general"
-        if any(w in raw_lower for w in ["leak", "broken", "repair", "door", "lock", "paint", "ac", "cool", "heat", "plumb", "water", "window"]):
+        urgency = URGENCY_MEDIUM
+        if is_emergency_text(raw_lower):
+            intent, urgency = "maintenance", URGENCY_EMERGENCY
+        elif keyword_rent_intent(raw_lower):
+            intent = keyword_rent_intent(raw_lower)
+        elif any(w in raw_lower for w in FALLBACK_MAINTENANCE_KEYWORDS):
             intent = "maintenance"
-        elif any(w in raw_lower for w in ["policy", "rule", "hours", "pet", "parking", "deposit"]):
+        elif any(w in raw_lower for w in ["policy", "rule", "hours", "pet", "parking", "deposit", "pay", "payment"]):
             intent = "faq"
-        elif any(w in raw_lower for w in ["rent", "renew", "lease", "rate"]):
+        elif any(w in raw_lower for w in ["rent", "lease", "rate"]):
             intent = "leasing"
         return {
             "intent": intent,
-            "urgency": "medium",
+            "urgency": urgency,
             "entities": {},
             "error": None
         }
@@ -323,6 +384,9 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
     elif intent in ("rent_renewal", "lease_renewal"):
         action_taken = "routed_to_rent_renewal_workflow"
         response_msg = "I will connect you with our rent renewal department."
+    elif intent in ("rent_reminder", "rent_overdue"):
+        action_taken = "routed_to_rent_reminder_workflow"
+        response_msg = "Let me check your rent status."
     elif intent == "leasing":
         action_taken = "routed_to_faq_workflow"
         response_msg = "Let me look into that for you."
