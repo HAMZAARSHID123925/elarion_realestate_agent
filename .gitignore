@@ -31,3 +31,6 @@ elarion.db
 
 # Temporary holding folder for files flagged as dead code
 _DELETE_ME_leftover_files/
+
+# Project virtualenv
+elarion_realestate/
