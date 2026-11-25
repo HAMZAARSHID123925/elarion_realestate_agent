@@ -1,46 +1,58 @@
 """
-Sanity test for Gmail IMAP and SMTP authentication with App Password.
+Sanity test for Gmail IMAP and SMTP authentication with an App Password.
+
+Login only -- nothing is read beyond the INBOX message count and nothing is sent.
+It talks to the real Gmail account, so it is opt-in:
+
+    RUN_GMAIL_AUTH_TEST=1 pytest tests/test_gmail_auth.py -v
+
+(Previously this was a module-level script that crashed pytest collection with
+an AssertionError whenever GMAIL_APP_PASSWORD was not set.)
 """
-import os
 import imaplib
+import os
 import smtplib
+
+import pytest
 from dotenv import load_dotenv
 
-# Load from langgraph_agent/.env
 env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
 load_dotenv(env_path)
 
 GMAIL_USER = os.getenv("GMAIL_USER", "").strip()
 GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
 
-print(f"Testing Gmail credentials for: {GMAIL_USER}")
-assert GMAIL_USER, "GMAIL_USER is missing!"
-assert GMAIL_APP_PASSWORD, "GMAIL_APP_PASSWORD is missing!"
+pytestmark = [
+    pytest.mark.skipif(os.getenv("RUN_GMAIL_AUTH_TEST") != "1",
+                       reason="opt-in: set RUN_GMAIL_AUTH_TEST=1 to log in to the real Gmail account"),
+    pytest.mark.skipif(not (GMAIL_USER and GMAIL_APP_PASSWORD),
+                       reason="GMAIL_USER / GMAIL_APP_PASSWORD not set"),
+]
 
-# 1. Test IMAP (receiving emails)
-print("\n[1/2] Connecting to Gmail IMAP (imap.gmail.com:993)...")
-try:
+
+def test_imap_login():
     imap = imaplib.IMAP4_SSL("imap.gmail.com", 993)
-    imap.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-    status, counts = imap.select("INBOX")
-    print(f"  -> SUCCESS! IMAP login authenticated. Total messages in INBOX: {counts[0].decode('utf-8')}")
-    imap.logout()
-except Exception as e:
-    print(f"  -> FAILED IMAP: {e}")
-    exit(1)
+    try:
+        imap.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        status, _ = imap.select("INBOX", readonly=True)
+        assert status == "OK"
+    finally:
+        try:
+            imap.logout()
+        except Exception:
+            pass
 
-# 2. Test SMTP (sending replies)
-print("\n[2/2] Connecting to Gmail SMTP (smtp.gmail.com:587)...")
-try:
+
+def test_smtp_login():
     smtp = smtplib.SMTP("smtp.gmail.com", 587, timeout=15)
-    smtp.ehlo()
-    smtp.starttls()
-    smtp.ehlo()
-    smtp.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-    print("  -> SUCCESS! SMTP login authenticated. Outbound sending is authorized.")
-    smtp.quit()
-except Exception as e:
-    print(f"  -> FAILED SMTP: {e}")
-    exit(1)
-
-print("\nAll Gmail authentication checks passed successfully!")
+    try:
+        smtp.ehlo()
+        smtp.starttls()
+        smtp.ehlo()
+        code, _ = smtp.login(GMAIL_USER, GMAIL_APP_PASSWORD)
+        assert code == 235  # authentication successful
+    finally:
+        try:
+            smtp.quit()
+        except Exception:
+            pass
