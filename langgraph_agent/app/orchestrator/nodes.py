@@ -1,5 +1,7 @@
 import json
 import logging
+
+from app.constants import is_emergency_text
 from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field
 from langchain_groq import ChatGroq
@@ -123,11 +125,7 @@ async def classify_and_extract_node(state: OrchestratorState) -> Dict[str, Any]:
 
     # True life-safety keywords -- ONLY these justify urgency='high' at Layer 2.
     # Everything else should be medium/low and handled by the maintenance subgraph.
-    LIFE_SAFETY_KEYWORDS = [
-        "gas smell", "gas leak", "gas leakage", "active flooding", "flooding", "flooded",
-        "pipe burst", "burst pipe", "no heat", "smoke", "carbon monoxide", "co alarm",
-        "fire", "aag", "dhuan", "dhuwan", "pani bhar", "short circuit", "karant",
-    ]
+    # Life-safety keywords: shared English + Roman Urdu + Urdu list in app/constants.py.
 
     json_prompt = f"""You are a property management triage classifier. Analyze this tenant message:
 "{request.raw_text}"
@@ -200,7 +198,7 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
         # Post-LLM safety downgrade: only allow high urgency if a genuine
         # life-safety keyword is present in the raw message.
         if urgency == "high":
-            has_life_safety = any(kw in raw_lower for kw in LIFE_SAFETY_KEYWORDS)
+            has_life_safety = is_emergency_text(raw_lower)
             if not has_life_safety:
                 logger.info(f"classify_and_extract_node: Downgrading urgency high->medium (no life-safety keywords in: {request.raw_text[:60]!r})")
                 urgency = "medium"

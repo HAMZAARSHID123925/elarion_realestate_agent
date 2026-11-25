@@ -24,6 +24,8 @@ calls handle_request() is needed.
 """
 import re
 import logging
+
+from app.constants import is_emergency_text
 from typing import Dict, Any, Optional
 
 from langchain_core.runnables import RunnableConfig
@@ -78,10 +80,10 @@ def entry_router(state: PipelineState) -> str:
         # NOTE: Do NOT use single word "pet" here -- maintenance slot collection explicitly
         # asks "Are there any pets?", so "no pets" / "have a pet" would falsely trigger an FAQ switch.
         faq_keywords = ["pet policy", "pet fee", "office hours", "rent payment", "deposit refund", "building rules", "billing inquiry", "how do i pay"]
-        emergency_keywords = ["gas smell", "gas leak", "active flooding", "fire", "burst pipe", "smoke", "carbon monoxide", "no heat"]
+        # Emergency phrases: shared English + Roman Urdu + Urdu list (app/constants.py)
         
         is_faq_switch = any(kw in raw_text for kw in faq_keywords)
-        is_emergency_switch = any(kw in raw_text for kw in emergency_keywords)
+        is_emergency_switch = is_emergency_text(raw_text)
         
         if not is_faq_switch and not is_emergency_switch:
             logger.info(f"entry_router: Resuming active workflow for department: {active}")
