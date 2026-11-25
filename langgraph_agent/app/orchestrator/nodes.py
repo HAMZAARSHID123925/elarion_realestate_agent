@@ -1,7 +1,9 @@
 import json
 import logging
 
-from app.constants import is_emergency_text
+from app.constants import (
+    is_emergency_text, normalize_urgency, URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY,
+)
 from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field
 from langchain_groq import ChatGroq
@@ -40,7 +42,7 @@ class ClassificationResult(BaseModel):
                     "rent payment process', 'what are the pool hours') that are not themselves "
                     "a maintenance issue, a lease/billing transaction, or a general inquiry."
     )
-    urgency: Literal["high", "medium", "low"] = Field(
+    urgency: Literal["emergency", "high", "medium", "low"] = Field(
         description="The urgency of the request. 'high' should only be used for active danger or ongoing damage (e.g., active leak, fire)."
     )
     entities: Dict[str, str] = Field(
@@ -191,17 +193,18 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
             logger.info(f"classify_and_extract_node: Overriding intent from 'general' -> 'maintenance' based on keyword match in: {request.raw_text[:60]!r}")
             intent = "maintenance"
 
-        urgency = data.get("urgency", "low").lower()
-        if urgency not in ["high", "medium", "low"]:
-            urgency = "low"
+        # Canonical labels: low | medium | high | emergency (app/constants.py)
+        urgency = normalize_urgency(data.get("urgency"), default=URGENCY_LOW)
+        has_life_safety = is_emergency_text(raw_lower)
 
-        # Post-LLM safety downgrade: only allow high urgency if a genuine
-        # life-safety keyword is present in the raw message.
-        if urgency == "high":
-            has_life_safety = is_emergency_text(raw_lower)
-            if not has_life_safety:
-                logger.info(f"classify_and_extract_node: Downgrading urgency high->medium (no life-safety keywords in: {request.raw_text[:60]!r})")
-                urgency = "medium"
+        if has_life_safety:
+            # Deterministic: a life-safety keyword always means "emergency",
+            # whatever the LLM said (same rule as maintenance priority_detection_node).
+            urgency = URGENCY_EMERGENCY
+        elif urgency in (URGENCY_HIGH, URGENCY_EMERGENCY):
+            # Post-LLM safety downgrade: no life-safety keyword -> at most medium.
+            logger.info(f"classify_and_extract_node: Downgrading urgency {urgency}->medium (no life-safety keywords in: {request.raw_text[:60]!r})")
+            urgency = URGENCY_MEDIUM
 
         entities = data.get("entities", {})
         if not isinstance(entities, dict):

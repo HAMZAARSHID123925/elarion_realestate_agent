@@ -20,6 +20,9 @@ import psycopg
 from psycopg_pool import AsyncConnectionPool
 from mcp.server.fastmcp import FastMCP
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from app.constants import normalize_urgency, URGENCY_EMERGENCY  # noqa: E402
+
 load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -311,6 +314,9 @@ async def create_ticket(
                 prop_row    = await cur.fetchone()
                 property_id = prop_row[0] if prop_row else None
     
+                # Canonical urgency label before it hits the DB
+                urgency = normalize_urgency(urgency, default="low")
+
                 # 4 -- Insert new ticket ----------------------------------
                 new_id = f"TKT-{str(uuid.uuid4())[:8]}"
                 await cur.execute(
@@ -420,7 +426,7 @@ async def assign_vendor(
                 # were silently skipping emergency-vendor treatment. Comparing
                 # case-insensitively here matches the unified low/medium/high/
                 # emergency label set used across the whole project now.
-                is_emergency = (urgency or "").strip().lower() == "emergency"
+                is_emergency = normalize_urgency(urgency, default=None) == URGENCY_EMERGENCY
 
                 if contracted and contracted[7] < contracted[6]:
                     # capacity check (active_jobs < capacity) — otherwise fall through

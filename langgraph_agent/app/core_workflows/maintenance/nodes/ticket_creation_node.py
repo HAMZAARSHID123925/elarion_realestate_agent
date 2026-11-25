@@ -3,6 +3,7 @@ import logging
 import uuid
 from typing import Dict, Any
 
+from app.constants import normalize_urgency
 from app.core_workflows.maintenance.state import MaintenanceState
 from app.core_workflows.maintenance.mcp_client import mcp_client
 
@@ -33,7 +34,7 @@ async def ticket_creation_node(state: MaintenanceState) -> Dict[str, Any]:
         "unit_id": payload.get("unit_id") or "UNKNOWN",
         "category": payload.get("category") or "general",
         "description": payload.get("description") or "",
-        "urgency": payload.get("urgency") or "low",
+        "urgency": normalize_urgency(payload.get("urgency"), default="low"),
         "permission_to_enter": payload.get("permission_to_enter") or "unconfirmed",
         "pets_present": payload.get("pets_present") or "unconfirmed",
         "idempotency_key": idempotency_key

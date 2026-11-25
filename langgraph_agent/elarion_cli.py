@@ -235,7 +235,7 @@ SCENARIOS = [
         "group": "maintenance",
         "turns": ["I smell gas in my apartment, it's very strong"],
         "expect_intent": ["maintenance", "emergency"],
-        "expect_urgency": ["emergency", "high", "EMERGENCY"],
+        "expect_urgency": ["emergency"],
     },
     {
         "name": "maintenance_roman_urdu",
@@ -248,7 +248,7 @@ SCENARIOS = [
         "group": "maintenance",
         "turns": ["Kitchen mein gas ki boo aa rahi hai, jaldi kisi ko bhejo"],
         "expect_intent": ["maintenance", "emergency"],
-        "expect_urgency": ["emergency", "high", "EMERGENCY"],
+        "expect_urgency": ["emergency"],
     },
     {
         "name": "faq_pet_policy",

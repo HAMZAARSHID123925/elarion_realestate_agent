@@ -10,6 +10,7 @@ from typing import Dict, Any, List
 
 from database.maintenance_repository import maintenance_repository
 from app.jobs.alerts import alert_service
+from app.constants import normalize_urgency, is_urgent
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ async def check_stale_maintenance_tickets() -> Dict[str, Any]:
     for ticket in open_tickets:
         ticket_id = ticket.get("ticket_id")
         created_at = ticket.get("created_at")
-        urgency = (ticket.get("urgency") or "low").lower()
+        urgency = normalize_urgency(ticket.get("urgency"), default="low")
         assignment_status = ticket.get("assignment_status", "UNASSIGNED")
         escalation_level = ticket.get("escalation_level")
 
@@ -61,7 +62,7 @@ async def check_stale_maintenance_tickets() -> Dict[str, Any]:
         age_hours = (now - created_dt).total_seconds() / 3600.0
 
         if assignment_status == "UNASSIGNED":
-            if urgency == "high" and age_hours >= 1.0:
+            if is_urgent(urgency) and age_hours >= 1.0:  # emergency or high -> 1h SLA
                 if escalation_level == "EMERGENCY_SLA":
                     logger.debug(f"[MAINTENANCE SLA] Ticket {ticket_id} already escalated for EMERGENCY_SLA. Skipping duplicate alert.")
                     deduplicated_skips += 1

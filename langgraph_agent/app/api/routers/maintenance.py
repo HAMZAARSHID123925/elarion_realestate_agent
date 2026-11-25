@@ -13,6 +13,7 @@ from app.api.schemas import (
     TicketUpdateRequest,
 )
 from app.api.auth import require_auth, AuthenticatedUser
+from app.constants import normalize_urgency
 from database.maintenance_repository import maintenance_repository
 from database.audit_repository import audit_repository
 
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/api/v1/maintenance", tags=["Maintenance"])
 )
 async def list_tickets(
     status_filter: Optional[str] = Query(None, alias="status", description="Ticket status (e.g. OPEN, ASSIGNED, RESOLVED)"),
-    urgency: Optional[str] = Query(None, description="Urgency level (low, medium, high)"),
+    urgency: Optional[str] = Query(None, description="Urgency level (low, medium, high, emergency)"),
     tenant_id: Optional[str] = Query(None, description="Filter by tenant ID"),
     limit: int = Query(50, ge=1, le=100),
     user: AuthenticatedUser = Security(require_auth)
@@ -37,7 +38,7 @@ async def list_tickets(
     try:
         tickets = await maintenance_repository.list_tickets(
             status=status_filter,
-            urgency=urgency,
+            urgency=normalize_urgency(urgency, default=None) if urgency else None,
             tenant_id=tenant_id,
             limit=limit
         )

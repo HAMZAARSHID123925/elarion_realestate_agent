@@ -1,6 +1,7 @@
 import logging
 from typing import Dict, Any
 
+from app.constants import normalize_urgency
 from app.core_workflows.maintenance.state import MaintenanceState
 from app.core_workflows.maintenance.nodes.common import (
     get_llm,
@@ -135,6 +136,12 @@ Output ONLY the JSON object."""
                     updates["pets_present"] = "yes"
 
         # 4. Urgency heuristic
+        # Canonical urgency labels (low/medium/high/emergency) -- LLM may say "High"/"urgent".
+        if updates.get("urgency") is not None:
+            updates["urgency"] = normalize_urgency(updates["urgency"], default=None)
+            if updates["urgency"] is None:
+                updates.pop("urgency")
+
         if not updates.get("urgency") and not state.get("urgency"):
             if active_question == "urgency" or any(k in latest_lower for k in ["urgent", "urgency", "emergency", "priority"]):
                 if any(k in latest_lower for k in ["not urgent", "not too much urgent", "not really", "low", "minor", "cosmetic", "routine", "no rush", "whenever", "next week", "coming week", "no hurry", "casual", "take time"]):

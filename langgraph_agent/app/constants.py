@@ -15,6 +15,41 @@ Matching is on word boundaries, so short words like "aag" (fire) do not fire on
 import re
 from typing import Iterable, Optional
 
+# ---------------------------------------------------------------- urgency ---
+# Canonical urgency labels, used by every layer (orchestrator, maintenance
+# subgraph, MCP ticket/vendor tools, SLA monitor, API). Anything coming in
+# from an LLM, a user, the DB or an API caller goes through normalize_urgency().
+URGENCY_LOW = "low"
+URGENCY_MEDIUM = "medium"
+URGENCY_HIGH = "high"
+URGENCY_EMERGENCY = "emergency"
+URGENCY_LEVELS = (URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY)
+URGENCY_RANK = {level: i for i, level in enumerate(URGENCY_LEVELS)}
+
+_URGENCY_ALIASES = {
+    "emergency": URGENCY_EMERGENCY, "critical": URGENCY_EMERGENCY, "life_safety": URGENCY_EMERGENCY,
+    "life-safety": URGENCY_EMERGENCY, "p0": URGENCY_EMERGENCY,
+    "high": URGENCY_HIGH, "urgent": URGENCY_HIGH, "p1": URGENCY_HIGH,
+    "medium": URGENCY_MEDIUM, "normal": URGENCY_MEDIUM, "moderate": URGENCY_MEDIUM, "standard": URGENCY_MEDIUM,
+    "p2": URGENCY_MEDIUM,
+    "low": URGENCY_LOW, "minor": URGENCY_LOW, "routine": URGENCY_LOW, "cosmetic": URGENCY_LOW, "p3": URGENCY_LOW,
+}
+
+
+def normalize_urgency(value, default: Optional[str] = URGENCY_MEDIUM) -> Optional[str]:
+    """Maps any urgency spelling ("EMERGENCY", "High", "urgent", " Low ") to one
+    of URGENCY_LEVELS. Unknown/empty values return `default` (may be None)."""
+    if value is None:
+        return default
+    key = str(value).strip().lower()
+    return _URGENCY_ALIASES.get(key, default)
+
+
+def is_urgent(value) -> bool:
+    """True for high or emergency."""
+    return URGENCY_RANK.get(normalize_urgency(value, default=URGENCY_LOW), 0) >= URGENCY_RANK[URGENCY_HIGH]
+
+
 EMERGENCY_KEYWORDS = [
     # --- English ---
     "gas smell", "smell gas", "smell of gas", "gas leak", "gas leakage", "leaking gas",

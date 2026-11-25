@@ -1,3 +1,4 @@
+from app.constants import normalize_urgency, URGENCY_EMERGENCY
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
@@ -17,7 +18,7 @@ from app.core_workflows.maintenance.nodes import (
 )
 
 def priority_router(state: MaintenanceState):
-    if state.get("urgency") == "emergency":
+    if normalize_urgency(state.get("urgency"), default=None) == URGENCY_EMERGENCY:
         return "escalation"
     return "validation"
 

@@ -2,6 +2,7 @@ import json
 import logging
 from typing import Dict, Any
 
+from app.constants import normalize_urgency
 from app.core_workflows.maintenance.state import MaintenanceState
 from app.core_workflows.maintenance.mcp_client import mcp_client
 
@@ -27,7 +28,7 @@ async def vendor_matching_node(state: MaintenanceState) -> Dict[str, Any]:
         "ticket_id": ticket_id,
         "category": payload.get("category") or "general",
         "property_id": property_id or payload.get("unit_id"),  # fallback for safety, not expected in normal flow
-        "urgency": payload.get("urgency") or "low",
+        "urgency": normalize_urgency(payload.get("urgency"), default="low"),
     }
 
     print(f"\n[VENDOR MATCHING] -> Calling MCP assign_vendor with args: {args}")
