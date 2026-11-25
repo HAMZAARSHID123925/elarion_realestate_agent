@@ -265,8 +265,10 @@ class AutomationRepository:
         Inserts a new custom automation configuration into PostgreSQL.
         """
         name = data.get("name", "Custom Workflow Automation")
-        raw_id = data.get("id") or name.lower().replace(" ", "_").replace("/", "_")
-        auto_id = "".join(c for c in raw_id if c.isalnum() or c == "_")
+        raw_id = data.get("id") or name.lower()
+        # Non-alphanumerics become "_", runs collapse: "Security & Access Check" -> "security_access_check"
+        auto_id = "_".join(filter(None, "".join(c if c.isalnum() or c == "_" else "_" for c in raw_id).split("_")))
+        auto_id = auto_id or "custom_automation"
 
         status = data.get("status", "Active")
         description = data.get("description", f"Custom workflow automation for {name}.")
