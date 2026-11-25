@@ -15,20 +15,18 @@ schema is a follow-up, not a blocker for v1 (see summary report).
 """
 import sys
 import os
-from contextlib import AsyncExitStack
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+
+from mcp import StdioServerParameters
+
+from app.utils.stdio_mcp import StdioMCPClientBase
 
 
-class PropertySearchMCPClient:
-    def __init__(self):
-        self.session = None
-        self._exit_stack = AsyncExitStack()
+class PropertySearchMCPClient(StdioMCPClientBase):
+    """connect() is idempotent and lock-protected (see app/utils/stdio_mcp.py)."""
 
-    async def connect(self):
-        if self.session:
-            return  # already connected
+    name = "PropertySearchServer"
 
+    def _server_params(self) -> StdioServerParameters:
         # mcp_servers/property_search/server.py lives at the repo root, four
         # levels up from this file (faq/ -> orchestrator/ -> app/ -> langgraph_agent/ -> root)
         repo_root = os.path.abspath(
@@ -42,32 +40,11 @@ class PropertySearchMCPClient:
         env = os.environ.copy()
         env["PYTHONPATH"] = repo_root
 
-        server_params = StdioServerParameters(
+        return StdioServerParameters(
             command=sys.executable,
             args=[server_path],
             env=env,
         )
-
-        stdio_transport = await self._exit_stack.enter_async_context(stdio_client(server_params))
-        self.read, self.write = stdio_transport
-        self.session = await self._exit_stack.enter_async_context(ClientSession(self.read, self.write))
-
-        await self.session.initialize()
-        print("[MCP Client] Connected to PropertySearchServer over stdio.")
-
-    async def call_tool(self, name: str, arguments: dict):
-        if not self.session:
-            raise RuntimeError("MCP Client not connected. Call connect() first.")
-
-        result = await self.session.call_tool(name, arguments=arguments)
-
-        if result and result.content:
-            return result.content[0].text
-        return None
-
-    async def disconnect(self):
-        await self._exit_stack.aclose()
-        self.session = None
 
 
 # Global instance for the FAQ nodes to use, same convention as maintenance
