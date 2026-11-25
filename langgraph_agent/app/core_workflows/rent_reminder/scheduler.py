@@ -68,6 +68,9 @@ def run_daily_rent_reminder_workflow(current_date_str: str = None) -> Dict[str, 
 
         if action == "SEND_REMINDER":
             summary["reminders_sent"] += 1
+        elif action == "SEND_REMINDER_AND_ESCALATE":
+            summary["reminders_sent"] += 1
+            summary["escalated"] += 1
         elif action == "SEND_FOLLOWUP":
             summary["followups_sent"] += 1
         elif action == "ESCALATE":

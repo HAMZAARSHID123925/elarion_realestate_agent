@@ -25,7 +25,7 @@ class RentReminderState(TypedDict, total=False):
     manual_hold: bool
     payment_status: str
     current_date: str
-    action: str  # "SEND_REMINDER" | "SEND_FOLLOWUP" | "ESCALATE" | "SKIP"
+    action: str  # "SEND_REMINDER" | "SEND_FOLLOWUP" | "ESCALATE" | "SEND_REMINDER_AND_ESCALATE" | "SKIP"
     last_reminder_status: str
     notification_status: str
     escalation_alert_payload: Optional[dict]

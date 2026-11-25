@@ -188,6 +188,28 @@ def test_escalation_alerts_manager(mock_outbound):
     assert mock_outbound["manager"][0]["metadata"]["alert_type"] == "HUMAN_TRANSFER_OVERDUE_RENT_DAY36"
 
 
+def test_far_overdue_without_reminder_sends_notice_and_flags_manager(mock_outbound):
+    """Gap fix: 8 days overdue but Reminder #1 never sent -> reminder + manager flag."""
+    state = {
+        "tenant_id": "T-101", "tenant_name": "Ali", "tenant_phone": "+923001112233",
+        "property_address": "Unit 1", "rent_amount": 45000.0, "rent_due_date": "2026-07-28",
+        "current_date": "2026-08-05", "payment_status": "overdue", "logs": [],
+    }
+    assert reminder_decision_node({**state, "days_overdue": 8})["action"] == "SEND_REMINDER_AND_ESCALATE"
+    assert reminder_decision_node({**state, "days_overdue": 5})["action"] == "SEND_REMINDER"
+    assert reminder_decision_node({**state, "days_overdue": 8, "human_escalated": True})["action"] == "SEND_REMINDER"
+
+    out = rent_reminder_graph.invoke(state)
+    assert out["action"] == "SEND_REMINDER_AND_ESCALATE"
+    assert len(mock_outbound["tenant"]) == 1
+    assert len(mock_outbound["manager"]) == 1
+    assert mock_outbound["manager"][0]["metadata"]["alert_type"] == "OVERDUE_RENT_NO_PRIOR_REMINDER"
+    assert out["human_escalated"] is True
+    t101 = get_tenant_by_id("T-101", db_path=TEST_DB)
+    assert t101["reminder_30_sent_at"] == "2026-08-05"
+    assert t101["human_escalated"] == 1
+
+
 def test_automated_rent_scheduler_service():
     """Tests starting and stopping the AutomatedRentScheduler background task."""
     async def run_test():

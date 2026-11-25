@@ -399,6 +399,8 @@ def rent_reminder_mode(args):
         "day30":    ({"rent_due_date": d(0)}, "SEND_REMINDER"),
         "followup": ({"rent_due_date": d(3), "reminder_30_sent_at": d(3)}, "SEND_FOLLOWUP"),
         "escalate": ({"rent_due_date": d(7), "reminder_30_sent_at": d(7)}, "ESCALATE"),
+        # 8 days overdue, Reminder #1 never sent -> notice now + immediate manager flag
+        "overdue_no_reminder": ({"rent_due_date": d(8)}, "SEND_REMINDER_AND_ESCALATE"),
         "already_escalated": ({"rent_due_date": d(10), "reminder_30_sent_at": d(10),
                                "reminder_5_sent_at": d(6), "human_escalated": True}, "SKIP"),
     }
@@ -412,6 +414,10 @@ def rent_reminder_mode(args):
         state = {**base, **overrides, "logs": []}
         out = graph.invoke(state)
         ok = out.get("action") == expected
+        if expected == "SEND_REMINDER_AND_ESCALATE":
+            ok = ok and out.get("human_escalated") is True and \
+                any(m.get("channel") == "whatsapp" for m in sent) and \
+                any(m.get("channel") == "manager_webhook" for m in sent)
         passed += ok
         print(f"{green('PASS') if ok else red('FAIL')}  {name:<18} action={out.get('action')}  expected={expected}")
         for line in out.get("logs", []):
@@ -477,7 +483,7 @@ def list_mode(_args):
     print(cyan("\nScenario groups:"), ", ".join(sorted({s['group'] for s in SCENARIOS})))
     print(cyan("Scenarios:"), ", ".join(s["name"] for s in SCENARIOS))
     print(cyan("\nRent reminder logic cases (python elarion_cli.py rent-reminder):"))
-    print("  paid, hold, day30, followup, escalate, already_escalated")
+    print("  paid, hold, day30, followup, escalate, overdue_no_reminder, already_escalated")
     print(cyan("\nBackground jobs (python elarion_cli.py job <name>):"))
     try:
         from app.jobs.registry import JOB_REGISTRY
@@ -508,7 +514,8 @@ def main():
 
     p_rr = sub.add_parser("rent-reminder")
     p_rr.add_argument("--case", default="all",
-                      choices=["all", "paid", "hold", "day30", "followup", "escalate", "already_escalated"])
+                      choices=["all", "paid", "hold", "day30", "followup", "escalate",
+                               "overdue_no_reminder", "already_escalated"])
 
     p_job = sub.add_parser("job")
     p_job.add_argument("name", help="job name ya 'all'")

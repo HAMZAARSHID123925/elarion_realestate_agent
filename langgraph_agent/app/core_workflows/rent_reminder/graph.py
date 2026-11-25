@@ -15,12 +15,17 @@ from app.core_workflows.rent_reminder.nodes import (
 def route_reminder_decision(state: RentReminderState) -> str:
     """Conditional routing function based on decision node action output."""
     action = state.get("action", "SKIP")
-    if action in ("SEND_REMINDER", "SEND_FOLLOWUP"):
+    if action in ("SEND_REMINDER", "SEND_FOLLOWUP", "SEND_REMINDER_AND_ESCALATE"):
         return "reminder_send"
     elif action == "ESCALATE":
         return "human_escalation"
     else:
         return "end"
+
+def route_after_followup(state: RentReminderState) -> str:
+    """Far-overdue tenants who just got their first notice are also flagged to the manager."""
+    return "human_escalation" if state.get("action") == "SEND_REMINDER_AND_ESCALATE" else "end"
+
 
 def build_rent_reminder_graph(checkpointer=None):
     """
@@ -52,7 +57,11 @@ def build_rent_reminder_graph(checkpointer=None):
 
     # Add downstream completion edges
     builder.add_edge("reminder_send", "followup_tracker")
-    builder.add_edge("followup_tracker", END)
+    builder.add_conditional_edges(
+        "followup_tracker",
+        route_after_followup,
+        {"human_escalation": "human_escalation", "end": END},
+    )
     builder.add_edge("human_escalation", END)
 
     return builder.compile(checkpointer=checkpointer)

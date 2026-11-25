@@ -18,6 +18,10 @@ from app.core_workflows.rent_reminder.notifications import send_tenant_notice, s
 
 logger = logging.getLogger(__name__)
 
+# A tenant this many days past due who never received Reminder #1 (missed by
+# the scheduler, onboarded late, data import, ...) is past the Day 36 point.
+ESCALATION_OVERDUE_DAYS = 6
+
 
 def parse_date(date_str: str) -> date:
     """Helper to parse YYYY-MM-DD or ISO timestamp into date object."""
@@ -58,6 +62,9 @@ def reminder_decision_node(state: RentReminderState) -> Dict[str, Any]:
       2. Day 30 of Billing Cycle (Due Date up to 30 days overdue) -> SEND_REMINDER (#1)
       3. Days 31-35 of Billing Cycle (1 to 5 days unpaid past 30th day) -> SEND_FOLLOWUP (31-35 Days Warning)
       4. Day 36+ of Billing Cycle (unpaid past Day 35) -> ESCALATE (Direct Human Transfer)
+      5. Far overdue (>= ESCALATION_OVERDUE_DAYS) but Reminder #1 was never sent ->
+         SEND_REMINDER_AND_ESCALATE: the tenant still gets formal notice first (no
+         formal action without notice), and the manager is flagged immediately.
     """
     logs = state.get("logs", [])
     curr_date = parse_date(state.get("current_date", date.today().isoformat()))
@@ -76,6 +83,14 @@ def reminder_decision_node(state: RentReminderState) -> Dict[str, Any]:
     if payment_status == "paid" or manual_hold:
         action = "SKIP"
         logs.append(f"[reminder_decision_node] Skipping tenant (paid={payment_status=='paid'}, manual_hold={manual_hold})")
+
+    # Rule 1b: Far overdue but Reminder #1 never went out -> notice + manager flag
+    elif days_overdue >= ESCALATION_OVERDUE_DAYS and not r30_sent and not human_escalated:
+        action = "SEND_REMINDER_AND_ESCALATE"
+        logs.append(
+            f"[reminder_decision_node] Decision: SEND_REMINDER_AND_ESCALATE (days_overdue={days_overdue} "
+            f">= {ESCALATION_OVERDUE_DAYS} but Reminder #1 was never sent)"
+        )
 
     # Rule 1: Day 30 Billing Cycle Reminder (Due Date reached, no reminder #1 sent yet)
     elif days_overdue >= 0 and not r30_sent:
@@ -125,7 +140,7 @@ def reminder_send_node(state: RentReminderState) -> Dict[str, Any]:
     curr_date = state.get("current_date", date.today().isoformat())
     logs = state.get("logs", [])
 
-    if action == "SEND_REMINDER":
+    if action in ("SEND_REMINDER", "SEND_REMINDER_AND_ESCALATE"):
         subject = "Important: Rent Payment Due (30th Day Billing Cycle Notice)"
         message_body = (
             f"Dear {tenant_name},\n"
@@ -208,11 +223,20 @@ def human_escalation_node(state: RentReminderState) -> Dict[str, Any]:
     Purpose: Triggered on Day 36 when rent remains unpaid past Day 35. Packages tenant summary and transfers directly to human staff.
     """
     tenant_id = state.get("tenant_id")
-    escalation_reason = "Day 36 Threshold Reached: Rent remains unpaid past the 31-35 day warning window. Escalated directly to human manager."
     logs = state.get("logs", [])
+    if state.get("action") == "SEND_REMINDER_AND_ESCALATE":
+        alert_type = "OVERDUE_RENT_NO_PRIOR_REMINDER"
+        escalation_reason = (
+            f"Rent is {state.get('days_overdue')} days overdue but no prior reminder had been sent. "
+            f"Reminder #1 was dispatched now (status={state.get('notification_status')}); "
+            "manager flagged for immediate review."
+        )
+    else:
+        alert_type = "HUMAN_TRANSFER_OVERDUE_RENT_DAY36"
+        escalation_reason = "Day 36 Threshold Reached: Rent remains unpaid past the 31-35 day warning window. Escalated directly to human manager."
 
     escalation_alert_payload = {
-        "alert_type": "HUMAN_TRANSFER_OVERDUE_RENT_DAY36",
+        "alert_type": alert_type,
         "tenant_id": tenant_id,
         "tenant_name": state.get("tenant_name"),
         "property_address": state.get("property_address"),
