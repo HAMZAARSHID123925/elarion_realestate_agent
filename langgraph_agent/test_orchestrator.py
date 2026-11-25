@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 import logging
 from unittest import mock
 
+import pytest
+
 load_dotenv()
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -12,11 +14,13 @@ from app.orchestrator.schemas import UnifiedRequest
 from app.orchestrator.graph import orchestrator_graph
 from app.orchestrator.nodes import identification_node
 from app.core_workflows.maintenance.mcp_client import mcp_client
+from tests.live_env import groq_key_works, LIVE_REASON
 
 # Setup simple logging to see what happens
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
 
+@pytest.mark.asyncio
 async def test_identification_node():
     """
     Isolated unit test for identification_node (item 5.9 fix), run WITHOUT a live
@@ -71,95 +75,47 @@ async def test_identification_node():
 
     print("\n--- identification_node: all 3 cases passed ---\n")
 
-async def test_orchestrator():
-    print("\n--- Starting Layer 2 Orchestrator Production Tests ---\n")
-    
-    test_cases = [
-        {
-            "name": "WhatsApp Maintenance (High Urgency)",
-            "request": UnifiedRequest(
-                channel="whatsapp",
-                user_id="+923001234567",
-                raw_text="The main pipe burst and my kitchen is flooding right now! Please send someone immediately!"
-            )
-        },
-        {
-            "name": "Email Leasing (Low Urgency)",
-            "request": UnifiedRequest(
-                channel="email",
-                user_id="tenant@example.com",
-                raw_text="Hello, I would like to know the process for renewing my lease next month. Thanks."
-            )
-        },
-        {
-            "name": "VAPI Property Search",
-            "request": UnifiedRequest(
-                channel="vapi",
-                user_id="unknown_caller",
-                raw_text="I am looking for a 3 bedroom apartment in Lahore under 200 lakhs."
-            )
-        },
-        # --- EDGE CASES ---
-        {
-            "name": "EDGE CASE: Unknown Caller (Fail-Closed Test)",
-            "request": UnifiedRequest(
-                channel="vapi",
-                user_id="+92-unknown-number",
-                raw_text="hi"
-            )
-        },
-        {
-            "name": "EDGE CASE: Vague Problem (Needs More Info Test)",
-            "request": UnifiedRequest(
-                channel="whatsapp",
-                user_id="+92xxxx",
-                raw_text="there's a problem"
-            )
-        },
-        {
-            "name": "EDGE CASE: Extreme Urgency Wording",
-            "request": UnifiedRequest(
-                channel="email",
-                user_id="unknown@email.com",
-                raw_text="fire in the building!!!"
-            )
-        },
-        {
-            "name": "EDGE CASE: Empty Transcript",
-            "request": UnifiedRequest(
-                channel="vapi",
-                user_id="+92xxxx",
-                raw_text=""
-            )
-        }
-    ]
+LIVE_CASES = [
+    # (name, request, acceptable intents, acceptable urgencies, acceptable actions)
+    ("WhatsApp maintenance emergency",
+     UnifiedRequest(channel="whatsapp", user_id="+923001234567",
+                    raw_text="The main pipe burst and my kitchen is flooding right now! Please send someone immediately!"),
+     {"maintenance"}, {"emergency"}, {"routed_to_maintenance_workflow"}),
+    ("Email lease renewal",
+     UnifiedRequest(channel="email", user_id="tenant@example.com",
+                    raw_text="Hello, I would like to know the process for renewing my lease next month. Thanks."),
+     {"rent_renewal"}, {"low", "medium"}, {"routed_to_rent_renewal_workflow"}),
+    ("VAPI property search",
+     UnifiedRequest(channel="vapi", user_id="unknown_caller",
+                    raw_text="I am looking for a 3 bedroom apartment in Lahore under 200 lakhs."),
+     {"leasing", "faq"}, {"low", "medium"}, {"routed_to_faq_workflow"}),
+    ("Unknown caller greeting",
+     UnifiedRequest(channel="vapi", user_id="+92-unknown-number", raw_text="hi"),
+     {"general"}, {"low", "medium"}, {"needs_human_review", "general_inquiry"}),
+    ("Extreme urgency wording",
+     UnifiedRequest(channel="email", user_id="unknown@email.com", raw_text="fire in the building!!!"),
+     {"maintenance"}, {"emergency"}, {"routed_to_maintenance_workflow"}),
+    ("Empty transcript",
+     UnifiedRequest(channel="vapi", user_id="+92xxxx", raw_text=""),
+     None, None, {"needs_more_info"}),
+]
 
-    for i, test in enumerate(test_cases, 1):
-        print(f"\n--- Test {i}: {test['name']} ---")
-        
-        # Initialize state
-        input_state = {
-            "request": test["request"]
-        }
-        
-        try:
-            # Use ainvoke for asynchronous execution (Fixes concurrency blocker)
-            result_state = await orchestrator_graph.ainvoke(input_state)
-            
-            # Print the final Layer 2 Output (The UnifiedResponse)
-            final_response = result_state.get("response")
-            
-            if final_response:
-                print(f"[SUCCESS] Orchestrator Output:")
-                print(f"  Intent:   {final_response.intent}")
-                print(f"  Urgency:  {final_response.urgency}")
-                print(f"  Entities: {final_response.extracted_entities}")
-                print(f"  Action:   {final_response.action_taken}")
-                print(f"  Reply:    {final_response.response_message}")
-            else:
-                print("[ERROR] Failed to generate a response.")
-        except Exception as e:
-            print(f"[CRITICAL FAILURE] Graph execution crashed: {e}")
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not groq_key_works(), reason=LIVE_REASON)
+@pytest.mark.parametrize("name,request_obj,intents,urgencies,actions", LIVE_CASES, ids=[c[0] for c in LIVE_CASES])
+async def test_orchestrator_live(name, request_obj, intents, urgencies, actions):
+    """Full Layer 2 graph with the real LLM. Tenant lookup goes through the MCP
+    client; if it isn't connected, identification fails closed to 'guest'."""
+    result_state = await orchestrator_graph.ainvoke({"request": request_obj})
+    resp = result_state.get("response")
+    assert resp is not None, f"{name}: no UnifiedResponse"
+    if intents is not None:
+        assert resp.intent in intents, f"{name}: intent={resp.intent}"
+    if urgencies is not None:
+        assert resp.urgency in urgencies, f"{name}: urgency={resp.urgency}"
+    assert resp.action_taken in actions, f"{name}: action={resp.action_taken}"
+
 
 if __name__ == "__main__":
     # Workaround for Windows asyncio bug if needed, though asyncio.run is usually fine for this
@@ -168,6 +124,7 @@ if __name__ == "__main__":
 
     async def _run_all():
         await test_identification_node()   # isolated, no live DB/LLM needed
-        await test_orchestrator()          # full graph, needs live DB + Groq key
+        for case in LIVE_CASES:            # full graph, needs a valid Groq key
+            await test_orchestrator_live(*case)
 
     asyncio.run(_run_all())
