@@ -41,10 +41,13 @@ def _db_reachable() -> bool:
         return False
 
 
+from tests.live_env import groq_key_works  # noqa: E402  (langgraph_agent/tests)
+
 pytestmark = pytest.mark.skipif(
-    not (os.getenv("GROQ_API_KEY") and _db_reachable()),
-    reason="needs GROQ_API_KEY and a reachable DATABASE_URL (use a dev branch)",
+    not _db_reachable(),
+    reason="needs a reachable DATABASE_URL (use a dev branch)",
 )
+needs_llm = pytest.mark.skipif(not groq_key_works(), reason="needs a valid GROQ_API_KEY")
 
 
 async def _turn(user_id, text):
@@ -71,7 +74,8 @@ async def _conversation(turns):
         for text in turns:
             results.append(await _turn(user_id, text))
     finally:
-        for c in (mcp_client, property_mcp_client):
+        # anyio cancel scopes must close in reverse (LIFO) order of opening
+        for c in (property_mcp_client, mcp_client):
             await c.disconnect()
         await close_checkpointer()
     return results
@@ -83,6 +87,7 @@ def _run(coro):
     return asyncio.run(coro)
 
 
+@needs_llm
 def test_faq_flow_returns_answer():
     results = _run(_conversation(["What is your pet policy? Can I keep a cat?"]))
     first = results[0]
@@ -91,6 +96,7 @@ def test_faq_flow_returns_answer():
 
 
 def test_emergency_flow_is_flagged():
+    # Runs even without a working LLM: the emergency keyword net is deterministic.
     results = _run(_conversation(["Kitchen mein gas ki boo aa rahi hai, jaldi kisi ko bhejo"]))
     first = results[0]
     assert first.get("urgency") == "emergency"

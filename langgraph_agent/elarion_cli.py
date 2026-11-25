@@ -130,7 +130,8 @@ async def connect_mcp():
 
 
 async def shutdown(clients):
-    for client in clients:
+    # Disconnect in reverse order of connect: anyio cancel scopes are LIFO.
+    for client in reversed(clients):
         try:
             await client.disconnect()
         except Exception:

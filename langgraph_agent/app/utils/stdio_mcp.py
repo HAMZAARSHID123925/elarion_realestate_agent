@@ -80,6 +80,13 @@ class StdioMCPClientBase:
             if stack is not None:
                 try:
                     await stack.aclose()
+                except asyncio.CancelledError:
+                    # anyio's stdio teardown can surface a CancelledError from its
+                    # own cancel scope. Only propagate if *we* are being cancelled.
+                    task = asyncio.current_task()
+                    if task is not None and task.cancelling():
+                        raise
+                    logger.warning("[MCP Client] %s transport cancelled during disconnect", self.name)
                 except RuntimeError as e:
                     # anyio refuses to close a transport from a different task
                     # than the one that opened it (e.g. connect() ran inside a
