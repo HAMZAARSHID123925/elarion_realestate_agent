@@ -11,6 +11,8 @@ class RentReminderState(TypedDict, total=False):
     tenant_id: str
     tenant_name: str
     tenant_phone: str
+    tenant_email: Optional[str]
+    joining_date: Optional[str]
     property_address: str
     rent_amount: float
     rent_due_date: str
@@ -26,4 +28,5 @@ class RentReminderState(TypedDict, total=False):
     action: str  # "SEND_REMINDER" | "SEND_FOLLOWUP" | "ESCALATE" | "SKIP"
     last_reminder_status: str
     notification_status: str
+    escalation_alert_payload: Optional[dict]
     logs: List[str]

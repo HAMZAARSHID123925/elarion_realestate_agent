@@ -339,6 +339,32 @@ async def scenarios_mode(args):
 
 # ---------------------------------------------------- rent reminder mode ---
 
+def install_outbound_mocks(sent_log=None):
+    """Replaces every outbound channel used by jobs / rent reminder with a mock:
+    tenant notices (WhatsApp/Email) and manager webhook alerts. Nothing leaves
+    the machine. Returns the list that records each mocked send."""
+    sent_log = [] if sent_log is None else sent_log
+    import app.core_workflows.rent_reminder.notifications as rr_notif
+    import app.core_workflows.rent_renewal.renewal_reminder.service as renewal_service
+    from app.core_workflows.rent_renewal.renewal_reminder.channels import _dispatch_mock
+    from app.jobs.alerts import AlertService
+
+    async def fake_dispatch(recipient, subject, body, channel="email"):
+        sent_log.append({"channel": channel, "recipient": recipient, "subject": subject})
+        res = _dispatch_mock(recipient, subject, body, channel=channel)
+        res["status"] = "MOCKED"
+        return res
+
+    def fake_webhook(message, metadata):
+        sent_log.append({"channel": "manager_webhook", "message": message})
+        return "DISPATCHED"
+
+    rr_notif.dispatch_reminder = fake_dispatch
+    renewal_service.dispatch_reminder = fake_dispatch
+    AlertService._post_team_webhook = staticmethod(fake_webhook)
+    return sent_log
+
+
 def rent_reminder_mode(args):
     """Pure decision-logic test of the rent_reminder graph. DB writes are
     replaced with a no-op so nothing is changed and nothing is sent."""
@@ -347,6 +373,7 @@ def rent_reminder_mode(args):
 
     db_calls = []
     rr_nodes.update_tenant_reminder_status = lambda **kw: db_calls.append(kw)
+    sent = install_outbound_mocks()
     graph = build_rent_reminder_graph()
 
     today = date(2026, 8, 5)
@@ -381,6 +408,7 @@ def rent_reminder_mode(args):
     for name in names:
         overrides, expected = cases[name]
         db_calls.clear()
+        sent.clear()
         state = {**base, **overrides, "logs": []}
         out = graph.invoke(state)
         ok = out.get("action") == expected
@@ -388,6 +416,8 @@ def rent_reminder_mode(args):
         print(f"{green('PASS') if ok else red('FAIL')}  {name:<18} action={out.get('action')}  expected={expected}")
         for line in out.get("logs", []):
             print(dim(f"      {line}"))
+        if sent:
+            print(dim(f"      notification_status={out.get('notification_status')}  (mocked sends) {sent}"))
         if db_calls:
             print(dim(f"      (mocked DB write) {db_calls[-1]}"))
     print(f"\n{passed}/{len(names)} passed")
@@ -400,15 +430,9 @@ async def job_mode(args):
     from app.jobs.registry import JOB_REGISTRY, run_registered_job
 
     if args.dry_run:
-        import app.core_workflows.rent_renewal.renewal_reminder.service as rr_service
-        from app.core_workflows.rent_renewal.renewal_reminder.channels import _dispatch_mock
-
-        async def fake_dispatch(recipient, subject, body, channel="email"):
-            print(yellow(f"   [DRY-RUN] {channel} -> {recipient}: {subject}"))
-            return _dispatch_mock(recipient, subject, body, channel="mock")
-
-        rr_service.dispatch_reminder = fake_dispatch
-        print(yellow("DRY-RUN: renewal reminders bheje nahi jayenge (DB writes phir bhi hongi)."))
+        sent = install_outbound_mocks()
+        print(yellow("DRY-RUN: rent/renewal reminders aur manager alerts bheje nahi jayenge "
+                     "(DB writes phir bhi hongi)."))
 
     names = list(JOB_REGISTRY) if args.name == "all" else [args.name]
     for name in names:
@@ -429,6 +453,9 @@ async def job_mode(args):
                 print(red(f"error: {telemetry['error']}"))
         except Exception as e:
             print(red(f"ERROR: {type(e).__name__}: {e}"))
+        if args.dry_run and sent:
+            print(yellow(f"   [DRY-RUN] {len(sent)} mocked send(s): {short_json(sent, 1500)}"))
+            sent.clear()
 
     try:
         from app.checkpointer import close_checkpointer

@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 
 from app.core_workflows.rent_reminder.state import RentReminderState
 from database.rent_models import update_tenant_reminder_status
+from app.core_workflows.rent_reminder.notifications import send_tenant_notice, send_manager_escalation
 
 logger = logging.getLogger(__name__)
 
@@ -125,46 +126,65 @@ def reminder_send_node(state: RentReminderState) -> Dict[str, Any]:
     logs = state.get("logs", [])
 
     if action == "SEND_REMINDER":
+        subject = "Important: Rent Payment Due (30th Day Billing Cycle Notice)"
         message_body = (
-            f"Subject: Important: Rent Payment Due (30th Day Billing Cycle Notice)\n\n"
             f"Dear {tenant_name},\n"
             f"This is a friendly automated reminder that your monthly rent of PKR {rent_amount:,.2f} for "
             f"{property_address} has reached its 30th day billing cycle (due date: {due_date}).\n"
             f"Please arrange payment at your earliest convenience to maintain an active account."
         )
-        status = "reminder_sent"
-        update_tenant_reminder_status(
-            tenant_id=tenant_id,
-            last_reminder_status=status,
-            reminder_30_sent_at=curr_date,
-            payment_status="reminder_sent"
-        )
-        logs.append(f"[reminder_send_node] Dispatched 30-Day Rent Reminder #1 to tenant {tenant_id}")
-
+        sent_status, label = "reminder_sent", "30-Day Rent Reminder #1"
+        db_fields = {"reminder_30_sent_at": curr_date}
     elif action == "SEND_FOLLOWUP":
+        subject = "URGENT: Rent Unpaid Notice (Days 31-35 Overdue Window)"
         message_body = (
-            f"Subject: URGENT: Rent Unpaid Notice (Days 31-35 Overdue Window)\n\n"
             f"Dear {tenant_name},\n"
             f"Our records indicate that your rent payment of PKR {rent_amount:,.2f} for {property_address} "
             f"remains unpaid during the Days 31-35 grace period.\n"
             f"Please submit payment immediately. If payment is not cleared by Day 36, your account will be "
             f"transferred directly to human property management for legal/formal intervention."
         )
-        status = "followup_sent"
+        sent_status, label = "followup_sent", "Days 31-35 Warning Notice #2"
+        db_fields = {"reminder_5_sent_at": curr_date}
+    else:
+        return {
+            "last_reminder_status": state.get("last_reminder_status", "none"),
+            "notification_status": "not_sent",
+            "logs": logs,
+        }
+
+    result = send_tenant_notice(
+        phone=state.get("tenant_phone"),
+        email=state.get("tenant_email"),
+        subject=subject,
+        body=message_body,
+    )
+    notification_status = str(result.get("status", "FAILED")).lower()  # sent | mocked | failed | no_contact
+
+    if result.get("success"):
+        status = sent_status
         update_tenant_reminder_status(
             tenant_id=tenant_id,
             last_reminder_status=status,
-            reminder_5_sent_at=curr_date,
-            payment_status="followup_sent"
+            payment_status=sent_status,
+            **db_fields,
         )
-        logs.append(f"[reminder_send_node] Dispatched Days 31-35 Warning Notice #2 to tenant {tenant_id}")
+        logs.append(
+            f"[reminder_send_node] Dispatched {label} to tenant {tenant_id} via "
+            f"{result.get('channel')} ({notification_status})"
+        )
     else:
-        message_body = None
-        status = state.get("last_reminder_status", "none")
+        # Do NOT stamp reminder_*_sent_at: the next daily scan will retry.
+        status = "send_failed"
+        update_tenant_reminder_status(tenant_id=tenant_id, last_reminder_status=status)
+        logs.append(
+            f"[reminder_send_node] FAILED to dispatch {label} to tenant {tenant_id}: "
+            f"{result.get('error') or notification_status}"
+        )
 
     return {
         "last_reminder_status": status,
-        "notification_status": "delivered",
+        "notification_status": notification_status,
         "logs": logs
     }
 
@@ -213,12 +233,23 @@ def human_escalation_node(state: RentReminderState) -> Dict[str, Any]:
         payment_status="escalated"
     )
 
-    logs.append(f"[human_escalation_node] Day 36 direct human transfer executed for tenant {tenant_id}")
+    alert = send_manager_escalation(escalation_alert_payload)
+    alert_status = str(alert.get("status", "FAILED"))
+    notification_status = {
+        "DISPATCHED": "manager_notified",
+        "LOGGED_ONLY": "manager_alert_logged_only",
+    }.get(alert_status, "manager_alert_failed")
+
+    logs.append(
+        f"[human_escalation_node] Day 36 direct human transfer executed for tenant {tenant_id} "
+        f"(manager alert: {alert_status})"
+    )
 
     return {
         "human_escalated": True,
         "escalation_reason": escalation_reason,
         "last_reminder_status": "escalated",
-        "notification_status": "human_manager_notified",
+        "notification_status": notification_status,
+        "escalation_alert_payload": escalation_alert_payload,
         "logs": logs
     }

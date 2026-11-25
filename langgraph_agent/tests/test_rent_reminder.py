@@ -29,6 +29,26 @@ def setup_test_db():
     if os.path.exists(TEST_DB):
         os.remove(TEST_DB)
 
+@pytest.fixture(autouse=True)
+def mock_outbound(monkeypatch):
+    """Never send real WhatsApp/Email/webhook traffic from tests."""
+    import app.core_workflows.rent_reminder.notifications as rr_notif
+    from app.jobs.alerts import AlertService
+    sent = {"tenant": [], "manager": []}
+
+    async def fake_dispatch(recipient, subject, body, channel="email"):
+        sent["tenant"].append({"recipient": recipient, "channel": channel, "subject": subject, "body": body})
+        return {"success": True, "status": "SENT", "channel": channel, "recipient": recipient, "message_id": "test"}
+
+    def fake_webhook(message, metadata):
+        sent["manager"].append({"message": message, "metadata": metadata})
+        return "DISPATCHED"
+
+    monkeypatch.setattr(rr_notif, "dispatch_reminder", fake_dispatch)
+    monkeypatch.setattr(AlertService, "_post_team_webhook", staticmethod(fake_webhook))
+    return sent
+
+
 def test_decision_node_unit_tests():
     """Tests all pure rule decisions in reminder_decision_node."""
     # Test Ali Ahmed (Joined 1st): Day 30 Billing Cycle Reminder #1
@@ -120,6 +140,53 @@ def test_daily_scheduler_batch_execution():
     assert t103["human_escalated"] == 1
     assert t103["last_reminder_status"] == "escalated"
     assert "Day 36 Threshold Reached" in t103["escalation_reason"]
+
+def test_reminder_actually_dispatched_to_tenant(mock_outbound):
+    """reminder_send_node must hand the message to the channel dispatcher and
+    report the dispatcher's real status."""
+    out = rent_reminder_graph.invoke({
+        "tenant_id": "T-101", "tenant_name": "Ali Ahmed", "tenant_phone": "+923001112233",
+        "property_address": "Unit 1", "rent_amount": 45000.0, "rent_due_date": "2026-08-05",
+        "current_date": "2026-08-05", "payment_status": "overdue", "logs": [],
+    })
+    assert out["action"] == "SEND_REMINDER"
+    assert out["notification_status"] == "sent"
+    assert len(mock_outbound["tenant"]) == 1
+    msg = mock_outbound["tenant"][0]
+    assert msg["recipient"] == "+923001112233" and msg["channel"] == "whatsapp"
+    assert "Ali Ahmed" in msg["body"]
+
+
+def test_reminder_falls_back_to_email_and_reports_failure(mock_outbound, monkeypatch):
+    import app.core_workflows.rent_reminder.notifications as rr_notif
+
+    async def failing(recipient, subject, body, channel="email"):
+        return {"success": False, "status": "FAILED", "channel": channel, "recipient": recipient, "error": "boom"}
+
+    monkeypatch.setattr(rr_notif, "dispatch_reminder", failing)
+    out = rent_reminder_graph.invoke({
+        "tenant_id": "T-101", "tenant_name": "Ali", "tenant_email": "ali@example.com",
+        "property_address": "Unit 1", "rent_amount": 45000.0, "rent_due_date": "2026-08-05",
+        "current_date": "2026-08-05", "payment_status": "overdue", "logs": [],
+    })
+    assert out["notification_status"] == "failed"
+    assert out["last_reminder_status"] == "send_failed"
+    t101 = get_tenant_by_id("T-101", db_path=TEST_DB)
+    assert t101["reminder_30_sent_at"] is None  # not stamped -> retried next scan
+
+
+def test_escalation_alerts_manager(mock_outbound):
+    out = rent_reminder_graph.invoke({
+        "tenant_id": "T-103", "tenant_name": "Late Tenant", "tenant_phone": "+923000000000",
+        "property_address": "Unit 3", "rent_amount": 50000.0, "rent_due_date": "2026-07-29",
+        "reminder_30_sent_at": "2026-07-29", "current_date": "2026-08-05",
+        "payment_status": "reminder_sent", "logs": [],
+    })
+    assert out["action"] == "ESCALATE"
+    assert out["notification_status"] == "manager_notified"
+    assert len(mock_outbound["manager"]) == 1
+    assert mock_outbound["manager"][0]["metadata"]["alert_type"] == "HUMAN_TRANSFER_OVERDUE_RENT_DAY36"
+
 
 def test_automated_rent_scheduler_service():
     """Tests starting and stopping the AutomatedRentScheduler background task."""

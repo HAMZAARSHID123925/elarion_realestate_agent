@@ -7,6 +7,7 @@ Handles multi-domain alerting for:
   3. Background Job Dead-Letter & Failure Alerts
 """
 import logging
+import os
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
@@ -43,10 +44,13 @@ class AlertService:
         property_address: str,
         rent_amount: float,
         days_overdue: int,
-        reason: str
+        reason: str,
+        payload: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """
         Dispatches escalation dossier when a tenant reaches chronic overdue status (Day 35+).
+        The alert is recorded/logged and posted to TEAM_ALERT_WEBHOOK_URL when configured.
+        `payload` (optional) is the full escalation dossier from the workflow node.
         """
         dossier = {
             "tenant_id": tenant_id,
@@ -56,13 +60,36 @@ class AlertService:
             "days_overdue": days_overdue,
             "escalation_reason": reason
         }
+        if payload:
+            dossier = {**payload, **{k: v for k, v in dossier.items() if v is not None}}
         msg = f"Tenant {tenant_name} ({tenant_id}) is {days_overdue} days overdue (PKR {rent_amount:,.2f}). Human manager intervention required."
-        return self._record_alert(
+        record = self._record_alert(
             alert_type="RENT_ARREARS_ESCALATION",
             severity="HIGH",
             message=msg,
             metadata=dossier
         )
+        record["status"] = self._post_team_webhook(msg, dossier)
+        return record
+
+    @staticmethod
+    def _post_team_webhook(message: str, metadata: Dict[str, Any]) -> str:
+        """Posts an alert to the manager/team webhook (Slack-compatible {"text": ...}).
+
+        Returns DISPATCHED | LOGGED_ONLY (no webhook configured) | FAILED.
+        """
+        url = os.getenv("TEAM_ALERT_WEBHOOK_URL")
+        if not url:
+            logger.critical(f"[TEAM ALERT -- no TEAM_ALERT_WEBHOOK_URL configured] {message}")
+            return "LOGGED_ONLY"
+        try:
+            import httpx
+            resp = httpx.post(url, json={"text": message, "metadata": metadata}, timeout=5.0)
+            resp.raise_for_status()
+            return "DISPATCHED"
+        except Exception as e:
+            logger.error(f"Failed to post team alert to TEAM_ALERT_WEBHOOK_URL: {e}")
+            return "FAILED"
 
     def send_maintenance_emergency_alert(
         self,
