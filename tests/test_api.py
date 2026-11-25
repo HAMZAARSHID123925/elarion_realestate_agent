@@ -1,95 +1,82 @@
+"""
+API smoke tests for the current FastAPI app (langgraph_agent/app/server.py).
+
+Replaces the old tests for the removed port-8001 `langgraph_agent.api` module.
+The pipeline and DB are mocked, so these run offline.
+"""
+import os
+import sys
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from fastapi.testclient import TestClient
-from unittest.mock import patch, MagicMock
-from langchain_core.messages import AIMessage
 
-# We import the app from api.py. Make sure to run this from root dir.
-from langgraph_agent.api import app
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+AGENT_DIR = os.path.join(ROOT, "langgraph_agent")
+for p in (ROOT, AGENT_DIR):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-client = TestClient(app)
+os.environ.setdefault("ENABLE_BACKGROUND_SCHEDULER", "false")
 
-def test_health_endpoint():
+from app.server import app  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def client():
+    # Context manager runs lifespan startup/shutdown.
+    with patch("app.server.close_checkpointer", new=AsyncMock()):
+        with TestClient(app) as c:
+            yield c
+
+
+def test_health_endpoint(client):
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "healthy"}
+    data = response.json()
+    assert data["status"] == "healthy"
+    assert data["service"] == "elarion-core-api"
 
-@patch("langgraph_agent.api.graph")
-def test_chat_endpoint_full_message(mock_graph):
-    # Mock the graph execution
-    mock_result_state = {
-        "conversation_id": "test-001",
-        "user_name": "Ali",
-        "location": "Lahore",
-        "budget": "200 lakhs",
-        "property_type": "house",
-        "messages": [AIMessage(content="I found properties in Lahore.")],
-        "voice_response": "I found three houses in Lahore under two hundred lakhs. Which one interests you?",
-        "is_conversation_complete": True
-    }
-    mock_graph.invoke.return_value = mock_result_state
-    
-    payload = {
-        "conversation_id": "test-001",
-        "message": "Hi I am Ali I want a house in Lahore under 200 lakhs",
-        "state": {}
-    }
-    
-    response = client.post("/chat", json=payload)
-    
+
+def test_ready_endpoint_reports_db_down(client):
+    with patch("app.api.routers.health.tenant_repository.check_connection",
+               new=AsyncMock(side_effect=RuntimeError("db down"))):
+        response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_ready"
+
+
+def test_ready_endpoint_reports_db_up(client):
+    with patch("app.api.routers.health.tenant_repository.check_connection",
+               new=AsyncMock(return_value=True)):
+        response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json()["database"] == "connected"
+
+
+def test_pipeline_message_returns_pipeline_reply(client):
+    with patch("app.pipeline.handle_request",
+               new=AsyncMock(return_value="Your ticket #TKT-1 has been logged.")) as handle:
+        response = client.post("/api/v1/pipeline/message", json={
+            "channel": "api", "user_id": "+923001234567",
+            "text": "My kitchen sink is leaking",
+        })
     assert response.status_code == 200
     data = response.json()
-    
-    assert "voice_response" in data
-    assert data["voice_response"] == "I found three houses in Lahore under two hundred lakhs. Which one interests you?"
-    
-    assert "state" in data
-    assert data["state"]["conversation_id"] == "test-001"
-    assert data["state"]["user_name"] == "Ali"
-    assert data["state"]["is_conversation_complete"] is True
+    assert data["final_response"] == "Your ticket #TKT-1 has been logged."
+    assert data["user_id"] == "+923001234567"
+    handle.assert_awaited_once()
+    assert handle.await_args.kwargs["raw_text"] == "My kitchen sink is leaking"
 
-@patch("langgraph_agent.api.graph")
-def test_chat_endpoint_state_preservation(mock_graph):
-    # First request mock
-    mock_graph.invoke.return_value = {
-        "conversation_id": "test-002",
-        "user_name": "Sara",
-        "messages": [AIMessage(content="What is your budget?")],
-        "is_conversation_complete": False
-    }
-    
-    payload1 = {
-        "conversation_id": "test-002",
-        "message": "Hi, I am Sara.",
-        "state": {}
-    }
-    
-    response1 = client.post("/chat", json=payload1)
-    state1 = response1.json()["state"]
-    
-    assert state1["user_name"] == "Sara"
-    assert state1["is_conversation_complete"] is False
-    
-    # Second request mock, simulating state passed back
-    mock_graph.invoke.return_value = {
-        "conversation_id": "test-002",
-        "user_name": "Sara",
-        "budget": "150 lakhs",
-        "messages": [AIMessage(content="What city?")],
-        "is_conversation_complete": False
-    }
-    
-    payload2 = {
-        "conversation_id": "test-002",
-        "message": "My budget is 150 lakhs.",
-        "state": state1
-    }
-    
-    response2 = client.post("/chat", json=payload2)
-    state2 = response2.json()["state"]
-    
-    assert state2["user_name"] == "Sara"
-    assert state2["budget"] == "150 lakhs"
-    
-    # Verify that the graph was called with the state from request 1
-    call_args = mock_graph.invoke.call_args[0][0]
-    assert call_args["user_name"] == "Sara"
+
+def test_pipeline_message_error_returns_500(client):
+    with patch("app.pipeline.handle_request", new=AsyncMock(side_effect=RuntimeError("boom"))):
+        response = client.post("/api/v1/pipeline/message", json={
+            "user_id": "u1", "text": "hello",
+        })
+    assert response.status_code == 500
+
+
+def test_pipeline_message_validation_error(client):
+    response = client.post("/api/v1/pipeline/message", json={"text": "missing user_id"})
+    assert response.status_code in (400, 422)

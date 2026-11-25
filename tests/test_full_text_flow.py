@@ -1,69 +1,97 @@
 """
-End-to-end text test: simulates a full real estate conversation
-Run from repo root: python tests/test_full_text_flow.py
+End-to-end text flow through the REAL master pipeline (Layer 2 orchestrator ->
+Layer 3 department), replacing the old test for the removed `app.graph`.
+
+This is an integration test: it uses the real LLM (GROQ_API_KEY) and the
+Postgres checkpointer (DATABASE_URL). It is skipped automatically when either
+is unavailable. Point DATABASE_URL at a Neon DEV branch -- it writes
+checkpoints/conversations. No WhatsApp/Email is sent (terminal channel).
+
+Run: pytest tests/test_full_text_flow.py -v
 """
-import sys, os
-sys.path.insert(0, os.path.abspath("."))
-sys.path.insert(0, os.path.abspath("langgraph_agent"))
+import asyncio
+import os
+import socket
+import sys
+import uuid
+from urllib.parse import urlparse
 
-from dotenv import load_dotenv
-load_dotenv(".env")
+import pytest
 
-from langchain_core.messages import HumanMessage
-from app.graph import graph
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+AGENT_DIR = os.path.join(ROOT, "langgraph_agent")
+for p in (ROOT, AGENT_DIR):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-def run_test():
-    print("\n" + "="*50)
-    print("ELARION - Text Flow Test (No Voice)")
-    print("="*50 + "\n")
+from dotenv import load_dotenv  # noqa: E402
 
-    state = {
-        "conversation_id": "test-001",
-        "user_name": None,
-        "location": None,
-        "user_goal": None,
-        "budget": None,
-        "property_type": None,
-        "messages": [],
-        "conversation_summary": None,
-        "is_conversation_complete": False,
-        "next_step": None,
-        "property_search_result": None
-    }
+load_dotenv(os.path.join(AGENT_DIR, ".env"))
 
-    # Simulate conversation turns
-    turns = [
-        "Hi I am Usman",
-        "I want a house",
-        "In karachi",
-        "Budget is 200 lakhs",
-    ]
 
-    for user_msg in turns:
-        print(f"User: {user_msg}")
-        state["messages"].append(HumanMessage(content=user_msg))
-        state = graph.invoke(state)
+def _db_reachable() -> bool:
+    url = os.getenv("DATABASE_URL", "")
+    host = urlparse(url).hostname
+    if not host:
+        return False
+    try:
+        socket.create_connection((host, urlparse(url).port or 5432), timeout=3).close()
+        return True
+    except OSError:
+        return False
 
-        # Print agent reply
-        msgs = state.get("messages", [])
-        if msgs and msgs[-1].type == "ai":
-            print(f"Agent: {msgs[-1].content}")
 
-        # Check if search happened
-        if state.get("property_search_result"):
-            result = state["property_search_result"]
-            print(f"\n{'='*40}")
-            print(f"MCP RESULT: {result['status']}")
-            print(f"Found: {result.get('count', 0)} properties")
-            for p in result.get("properties", []):
-                print(f"  -> {p['title']} | {p['price']} lakhs | {p['city']}")
-            print(f"{'='*40}\n")
-            break
+pytestmark = pytest.mark.skipif(
+    not (os.getenv("GROQ_API_KEY") and _db_reachable()),
+    reason="needs GROQ_API_KEY and a reachable DATABASE_URL (use a dev branch)",
+)
 
-        if state.get("is_conversation_complete"):
-            break
 
-    print("\n[SUCCESS] Test complete!")
+async def _turn(user_id, text):
+    from app.pipeline import invoke_pipeline, resume_pipeline
+    result, config = await invoke_pipeline(channel="terminal", user_id=user_id, raw_text=text)
+    while "__interrupt__" in result:  # auto-approve any human-approval step
+        result, config = await resume_pipeline(config, "yes")
+    return result
 
-if __name__ == "__main__":
-    run_test()
+
+async def _conversation(turns):
+    from app.core_workflows.maintenance.mcp_client import mcp_client
+    from app.core_workflows.faq.mcp_client import property_mcp_client
+    from app.checkpointer import close_checkpointer
+
+    for c in (mcp_client, property_mcp_client):
+        try:
+            await c.connect()
+        except Exception:
+            pass
+    user_id = f"pytest_flow_{uuid.uuid4().hex[:6]}"
+    results = []
+    try:
+        for text in turns:
+            results.append(await _turn(user_id, text))
+    finally:
+        for c in (mcp_client, property_mcp_client):
+            await c.disconnect()
+        await close_checkpointer()
+    return results
+
+
+def _run(coro):
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    return asyncio.run(coro)
+
+
+def test_faq_flow_returns_answer():
+    results = _run(_conversation(["What is your pet policy? Can I keep a cat?"]))
+    first = results[0]
+    assert first.get("intent") in ("faq", "billing")
+    assert first.get("final_response")
+
+
+def test_emergency_flow_is_flagged():
+    results = _run(_conversation(["Kitchen mein gas ki boo aa rahi hai, jaldi kisi ko bhejo"]))
+    first = results[0]
+    assert first.get("urgency") == "emergency"
+    assert first.get("final_response")
