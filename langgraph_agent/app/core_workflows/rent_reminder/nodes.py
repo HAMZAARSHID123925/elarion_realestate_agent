@@ -119,7 +119,7 @@ def reminder_send_node(state: RentReminderState) -> Dict[str, Any]:
     action = state.get("action")
     tenant_id = state.get("tenant_id")
     tenant_name = state.get("tenant_name")
-    rent_amount = state.get("rent_amount")
+    rent_amount = state.get("rent_amount") or 0.0
     property_address = state.get("property_address")
     due_date = state.get("rent_due_date")
     curr_date = state.get("current_date", date.today().isoformat())
@@ -153,12 +153,17 @@ def reminder_send_node(state: RentReminderState) -> Dict[str, Any]:
             "logs": logs,
         }
 
-    result = send_tenant_notice(
-        phone=state.get("tenant_phone"),
-        email=state.get("tenant_email"),
-        subject=subject,
-        body=message_body,
-    )
+    if state.get("reply_in_chat"):
+        # Tenant is talking to us right now: the chat reply is the notice, so
+        # don't push a duplicate WhatsApp/email.
+        result = {"success": True, "status": "REPLIED_IN_CHAT", "channel": "chat"}
+    else:
+        result = send_tenant_notice(
+            phone=state.get("tenant_phone"),
+            email=state.get("tenant_email"),
+            subject=subject,
+            body=message_body,
+        )
     notification_status = str(result.get("status", "FAILED")).lower()  # sent | mocked | failed | no_contact
 
     if result.get("success"):

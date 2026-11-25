@@ -187,3 +187,27 @@ def get_tenant_by_id(tenant_id: str, db_path: Optional[str] = None) -> Optional[
     conn.close()
     return dict(row) if row else None
 
+
+def get_tenant_by_contact(contact: str, db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """Finds a tenant rent record by tenant_id or phone number (formatting-insensitive)."""
+    if not contact:
+        return None
+    by_id = get_tenant_by_id(contact, db_path=db_path)
+    if by_id:
+        return by_id
+    digits = "".join(ch for ch in contact if ch.isdigit())
+    if len(digits) < 7:
+        return None
+    target_path = get_db_path(db_path)
+    conn = sqlite3.connect(target_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute("SELECT * FROM tenants;").fetchall()
+    finally:
+        conn.close()
+    for row in rows:
+        phone_digits = "".join(ch for ch in (row["tenant_phone"] or "") if ch.isdigit())
+        # compare the last 10 digits so +92300... and 0300... match
+        if phone_digits and phone_digits[-10:] == digits[-10:]:
+            return dict(row)
+    return None

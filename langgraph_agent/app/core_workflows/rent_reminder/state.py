@@ -29,4 +29,5 @@ class RentReminderState(TypedDict, total=False):
     last_reminder_status: str
     notification_status: str
     escalation_alert_payload: Optional[dict]
+    reply_in_chat: bool  # True when triggered by an inbound chat message
     logs: List[str]

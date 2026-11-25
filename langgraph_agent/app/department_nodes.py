@@ -17,6 +17,7 @@ supervisor/dispatcher nodes, since it lets one node pick the destination and
 write state in a single return value. No LLM call here -- same "deterministic,
 auditable routing" principle rules_engine_node already follows.
 """
+import asyncio
 import logging
 from datetime import date
 from typing import Literal, Dict, Any
@@ -32,6 +33,7 @@ from app.core_workflows.maintenance.graph import build_maintenance_graph
 from app.core_workflows.faq.graph import build_faq_graph
 from app.core_workflows.rent_renewal.graph import build_rent_renewal_graph
 from app.core_workflows.rent_reminder.graph import build_rent_reminder_graph
+from database.rent_models import get_tenant_by_contact
 
 logger = logging.getLogger(__name__)
 
@@ -202,39 +204,147 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
     }
 
 
+# Renewal slots worth carrying across turns. Deliberately excludes
+# tenant_response (must always be the NEW message -- intent_classification_node
+# prefers it over messages[-1]), final_response, is_complete and logs.
+_RENEWAL_CARRY_KEYS = [
+    "tenant_id", "property_id", "lease_id", "unit_id",
+    "tenant_name", "tenant_contact", "property_address",
+    "lease_start_date", "lease_end_date", "days_to_expiry", "expiry_stage",
+    "monthly_rent", "offered_rent", "proposed_rent",
+    "renewal_term_months", "requested_term_months",
+    "renewal_status", "renewal_intent",
+    "reminder_count", "last_reminder_at", "last_reminder_type",
+    "manager_notification_id", "escalation_id",
+    "required_documents", "received_documents", "missing_documents", "document_status",
+]
+
+_RENEWAL_STATUS_REPLIES = {
+    "PENDING_MANAGER_REVIEW": (
+        "Thank you for confirming. I've passed your renewal request to your property manager, "
+        "who will review it and get back to you with the renewal terms shortly."
+    ),
+    "ESCALATED": "I've escalated your renewal case to a property manager, who will contact you directly.",
+    "TENANT_DECLINED": "Thank you for letting us know. We've noted that you don't plan to renew your lease.",
+    "COMPLETED": "Your lease renewal is complete. Thank you for staying with us!",
+}
+
+
+def _renewal_reply(result: Dict[str, Any]) -> str:
+    """The subgraph's own reply, or one generated from its result state."""
+    reply = result.get("final_response") or _RENEWAL_STATUS_REPLIES.get(result.get("renewal_status"))
+    if reply:
+        return reply
+    return "Thank you for inquiring about your rent renewal. Our team will present your options shortly."
+
+
 async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
     request = state["request"]
     sub_graph = await _get_rent_renewal_graph()
 
-    sub_input = {
-        "messages": [HumanMessage(content=request.raw_text)],
+    # Only resume from department_result if it was produced by a renewal turn
+    # (other departments also write department_result).
+    prev = state.get("department_result") or {}
+    if prev.get("_department") != "rent_renewal":
+        prev = {}
+
+    current_human = HumanMessage(content=request.raw_text)
+    sub_input: Dict[str, Any] = {
+        "messages": list(prev.get("messages") or []) + [current_human],
         "user_id": request.user_id,
+        "tenant_response": request.raw_text,
+        # Per-turn outputs: reset explicitly, because the checkpointed subgraph
+        # would otherwise keep the previous turn's values (e.g. a stale
+        # clarification reply leaking into a YES turn).
+        "final_response": None,
+        "is_complete": False,
+        "logs": [],
     }
+    for key in _RENEWAL_CARRY_KEYS:
+        if prev.get(key) is not None:
+            sub_input[key] = prev[key]
+
+    user_profile = state.get("user_profile") or {}
+    if user_profile.get("status") == "known":
+        for key, profile_key in (("tenant_id", "user_id"), ("tenant_name", "name"), ("unit_id", "unit_id")):
+            if key not in sub_input and user_profile.get(profile_key):
+                sub_input[key] = user_profile[profile_key]
+
     result = await sub_graph.ainvoke(sub_input, config)
 
     is_complete = result.get("is_complete", True)
-    active_dept = None if is_complete else "rent_renewal"
+    department_result = {**result, "messages": sub_input["messages"], "_department": "rent_renewal"}
     return {
-        "active_department": active_dept,
-        "department_result": result,
-        "final_response": "Thank you for inquiring about your rent renewal. Our team will present your options shortly.",
+        "active_department": None if is_complete else "rent_renewal",
+        "department_result": None if is_complete else department_result,
+        "final_response": _renewal_reply(result),
     }
+
+
+def _rent_reminder_reply(result: Dict[str, Any]) -> str:
+    """The subgraph's own reply, or one generated from its result state."""
+    if result.get("final_response"):
+        return result["final_response"]
+
+    action = result.get("action")
+    amount = result.get("rent_amount")
+    amount_txt = f"PKR {amount:,.2f}" if isinstance(amount, (int, float)) else "your rent"
+    due = result.get("rent_due_date")
+    due_txt = f" (due {due})" if due else ""
+
+    if result.get("payment_status") == "paid":
+        return "Our records show your rent for this cycle is already paid. Thank you!"
+    if result.get("manual_hold"):
+        return "Your rent account is currently on hold with our team, so no reminders will be sent. A manager will follow up if needed."
+    if action == "ESCALATE" or result.get("human_escalated"):
+        return (f"Your rent payment of {amount_txt}{due_txt} is overdue and your account has been referred "
+                "to your property manager, who will contact you directly.")
+    if action in ("SEND_REMINDER", "SEND_FOLLOWUP"):
+        return (f"Thanks for reaching out. Our records show {amount_txt}{due_txt} is outstanding. "
+                "Please arrange payment as soon as possible; reply here if you've already paid.")
+    return "Thanks for your message about rent. We've noted it and our team will follow up if anything is needed."
 
 
 async def run_rent_reminder(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
     request = state["request"]
     sub_graph = await _get_rent_reminder_graph()
 
+    tenant = await asyncio.to_thread(get_tenant_by_contact, request.user_id)
+    if not tenant:
+        return {
+            "active_department": None,
+            "department_result": None,
+            "final_response": (
+                "I couldn't find a rent account linked to this number. Please share your full name "
+                "and unit number so our team can check your rent status."
+            ),
+        }
+
     sub_input = {
-        "tenant_id": request.user_id,
+        "tenant_id": tenant["tenant_id"],
+        "tenant_name": tenant["tenant_name"],
+        "tenant_phone": tenant["tenant_phone"],
+        "property_address": tenant["property_address"],
+        "joining_date": tenant.get("joining_date"),
+        "rent_amount": tenant["rent_amount"],
+        "rent_due_date": tenant["rent_due_date"],
+        "reminder_30_sent_at": tenant.get("reminder_30_sent_at"),
+        "reminder_5_sent_at": tenant.get("reminder_5_sent_at"),
+        "response_received": True,  # the tenant is messaging us right now
+        "human_escalated": bool(tenant.get("human_escalated")),
+        "manual_hold": bool(tenant.get("manual_hold")),
+        "payment_status": tenant.get("payment_status") or "overdue",
+        "last_reminder_status": tenant.get("last_reminder_status") or "none",
         "current_date": date.today().isoformat(),
+        "reply_in_chat": True,
+        "logs": [],
     }
     result = await sub_graph.ainvoke(sub_input, config)
 
     return {
         "active_department": None,
         "department_result": result,
-        "final_response": "Your rent reminder inquiry has been processed.",
+        "final_response": _rent_reminder_reply(result),
     }
 
 
