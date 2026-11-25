@@ -70,6 +70,20 @@ async def test_sla_monitor_alerts_emergency_tickets(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_sla_monitor_raises_when_tickets_cannot_be_queried(monkeypatch):
+    """A failed query must surface as a job failure (retry/dead-letter), not SUCCESS."""
+    import app.jobs.maintenance_monitor as mm
+
+    class BrokenRepo:
+        async def list_tickets(self, *a, **k):
+            raise RuntimeError('column "last_escalated_at" does not exist')
+
+    monkeypatch.setattr(mm, "maintenance_repository", BrokenRepo())
+    with pytest.raises(RuntimeError, match="could not query tickets"):
+        await mm.check_stale_maintenance_tickets()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("text,llm_urgency,expected", [
     ("Kitchen mein gas ki boo aa rahi hai", "medium", "emergency"),
     ("I smell gas in my apartment", "HIGH", "emergency"),

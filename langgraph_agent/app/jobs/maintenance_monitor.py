@@ -26,14 +26,11 @@ async def check_stale_maintenance_tickets() -> Dict[str, Any]:
     try:
         open_tickets = await maintenance_repository.list_tickets(status="OPEN", limit=100)
     except Exception as e:
+        # Raise instead of returning {"status": "FAILED"}: the job runner then
+        # records a real failure, retries, and dead-letters/alerts -- before,
+        # telemetry showed SUCCESS while no ticket was ever checked.
         logger.error(f"Failed to query maintenance tickets for SLA check: {e}")
-        return {
-            "status": "FAILED",
-            "error": str(e),
-            "scanned": 0,
-            "emergency_alerts": 0,
-            "stale_alerts": 0
-        }
+        raise RuntimeError(f"Maintenance SLA check could not query tickets: {e}") from e
 
     now = datetime.now(timezone.utc)
     emergency_alerts = 0
