@@ -161,10 +161,15 @@
 Elarion Real Estate MCP Server
 Production-grade: SQLite backend, proper error handling, 3 tools.
 """
+import sys
+import os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
+
 from fastmcp import FastMCP
 from mcp_servers.property_search.database import (
     search_properties_db,
-    get_property_by_id_db
+    get_property_by_id_db,
+    get_connection,
 )
 
 mcp = FastMCP("Elarion Property Search Server")
@@ -248,11 +253,8 @@ def get_available_cities() -> dict:
     Returns:
         List of available cities with property counts
     """
-    import sqlite3, os
-    DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "elarion.db")
-
     try:
-        conn = sqlite3.connect(DB_PATH)
+        conn = get_connection()
         cursor = conn.cursor()
         cursor.execute("""
             SELECT city, COUNT(*) as count

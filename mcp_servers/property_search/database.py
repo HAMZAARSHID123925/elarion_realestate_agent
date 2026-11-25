@@ -11,10 +11,35 @@ DB_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "elarion.db"
 )
 
+SCHEMA_SQL = os.path.join(os.path.dirname(__file__), "..", "..", "database", "schema.sql")
+SEED_SQL = os.path.join(os.path.dirname(__file__), "..", "..", "database", "seed.sql")
+
+
+def ensure_listings_table(conn: sqlite3.Connection) -> None:
+    """Creates and seeds the `properties` listings table if it is missing.
+
+    elarion.db is shared with the rent-reminder `tenants` table (and is
+    gitignored), so a fresh checkout had no `properties` table and every
+    property search failed with "no such table: properties". schema.sql /
+    seed.sql only touch `properties`, so this is safe to run on the shared file.
+    """
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='properties'"
+    ).fetchone()
+    if not exists:
+        with open(SCHEMA_SQL, encoding="utf-8") as f:
+            conn.executescript(f.read())
+    if conn.execute("SELECT COUNT(*) FROM properties").fetchone()[0] == 0:
+        with open(SEED_SQL, encoding="utf-8") as f:
+            conn.executescript(f.read())
+    conn.commit()
+
+
 def get_connection() -> sqlite3.Connection:
     """Get a database connection with row factory (returns dicts not tuples)."""
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(os.environ.get("PROPERTY_DB_PATH", DB_PATH))
     conn.row_factory = sqlite3.Row   # makes rows behave like dicts
+    ensure_listings_table(conn)
     return conn
 
 def parse_budget(budget_str: str) -> Optional[float]:
