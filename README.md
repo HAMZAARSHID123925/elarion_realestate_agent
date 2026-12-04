@@ -53,7 +53,7 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 
 pip install fastapi uvicorn requests python-dotenv "psycopg[binary]" psycopg_pool \
-            mcp langgraph langchain-core langchain-groq pydantic
+            mcp langgraph langgraph-checkpoint-postgres langchain-core langchain-groq pydantic
 pip install -r requirements-faq.txt   # only needed for the FAQ/RAG workflow
 ```
 

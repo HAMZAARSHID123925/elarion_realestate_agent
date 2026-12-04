@@ -239,7 +239,10 @@ def run():
     import uvicorn
     port = int(os.getenv("API_PORT") or os.getenv("PORT") or 8080)
     host = os.getenv("API_HOST", "0.0.0.0")
-    uvicorn.run("app.server:app", host=host, port=port, reload=False)
+    # On Windows, Uvicorn 0.51 defaults to ProactorEventLoop which is
+    # incompatible with psycopg async mode.  Force SelectorEventLoop.
+    loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else "auto"
+    uvicorn.run("app.server:app", host=host, port=port, reload=False, loop=loop_factory)
 
 
 if __name__ == "__main__":

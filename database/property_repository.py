@@ -15,7 +15,7 @@ from database.pool import get_db_connection, get_database_url
 
 # Ensure root directories are loaded
 root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-for env_path in [os.path.join(root_dir, ".env"), os.path.join(root_dir, "langgraph_agent", ".env")]:
+for env_path in [os.path.join(root_dir, "langgraph_agent", ".env"), os.path.join(root_dir, ".env")]:
     if os.path.exists(env_path):
         load_dotenv(env_path)
 
@@ -70,19 +70,24 @@ class PropertyRepository:
             conditions.append("LOWER(status) = LOWER(%s)")
             params.append(status)
         if search:
-            conditions.append("(LOWER(title) LIKE LOWER(%s) OR LOWER(city) LIKE LOWER(%s) OR LOWER(address) LIKE LOWER(%s))")
+            conditions.append("(LOWER(address) LIKE LOWER(%s))")
             search_term = f"%{search}%"
-            params.extend([search_term, search_term, search_term])
+            params.append(search_term)
 
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         sql = f"""
-            SELECT property_id, title, address, city, property_type, price_lakhs,
+            SELECT property_id,
+                   NULL as title,
+                   address,
+                   NULL as city,
+                   NULL as property_type,
+                   0 as price_lakhs,
                    COALESCE(status, 'Active') as status,
                    COALESCE(units_count, 0) as units_count,
-                   created_at
+                   NULL as created_at
             FROM properties
             {where_clause}
-            ORDER BY created_at DESC
+            ORDER BY property_id DESC
             LIMIT %s;
         """
         params.append(limit)
@@ -101,10 +106,15 @@ class PropertyRepository:
             async with conn.cursor(row_factory=dict_row) as cur:
                 await cur.execute(
                     """
-                    SELECT property_id, title, address, city, property_type, price_lakhs,
+                    SELECT property_id,
+                           NULL as title,
+                           address,
+                           NULL as city,
+                           NULL as property_type,
+                           0 as price_lakhs,
                            COALESCE(status, 'Active') as status,
                            COALESCE(units_count, 0) as units_count,
-                           created_at
+                           NULL as created_at
                     FROM properties
                     WHERE property_id = %s;
                     """,
@@ -293,18 +303,16 @@ class PropertyRepository:
         params: List[Any] = []
 
         if search:
-            conditions.append("(LOWER(p.title) LIKE LOWER(%s) OR LOWER(p.city) LIKE LOWER(%s) OR LOWER(p.address) LIKE LOWER(%s))")
+            conditions.append("(LOWER(p.address) LIKE LOWER(%s))")
             search_term = f"%{search}%"
-            params.extend([search_term, search_term, search_term])
+            params.append(search_term)
         if status:
             conditions.append("LOWER(p.status) = LOWER(%s)")
             params.append(status)
         if property_type:
-            conditions.append("LOWER(p.property_type) = LOWER(%s)")
-            params.append(property_type)
+            pass  # property_type column does not exist in the current schema
         if city:
-            conditions.append("LOWER(p.city) = LOWER(%s)")
-            params.append(city)
+            pass  # city column does not exist in the current schema
 
         where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         params.append(limit)
@@ -312,14 +320,14 @@ class PropertyRepository:
         sql = f"""
             SELECT
                 p.property_id,
-                p.title,
+                NULL as title,
                 p.address,
-                p.city,
-                p.property_type,
-                p.price_lakhs,
+                NULL as city,
+                NULL as property_type,
+                0 as price_lakhs,
                 COALESCE(p.status, 'Active') AS status,
                 COALESCE(p.units_count, 0) AS units_count,
-                p.created_at,
+                NULL as created_at,
                 -- Real conversation stats from PostgreSQL conversations table
                 COALESCE(conv_stats.conversations_count, 0) AS conversations_count,
                 COALESCE(conv_stats.maintenance_count, 0) AS maintenance_count,
@@ -335,7 +343,7 @@ class PropertyRepository:
                 GROUP BY property_id
             ) conv_stats ON conv_stats.property_id = p.property_id
             {where_clause}
-            ORDER BY p.created_at DESC
+            ORDER BY p.property_id DESC
             LIMIT %s;
         """
 

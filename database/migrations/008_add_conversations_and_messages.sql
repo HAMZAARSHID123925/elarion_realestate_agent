@@ -57,11 +57,7 @@ INSERT INTO conversations (
     channel, intent, urgency, status, workflow_triggered, human_intervention, is_reviewed, last_message_at
 ) VALUES
     ('TF-10482', 'T-100', 'P-100', 'U-4B', 'Sarah Johnson',
-     'WhatsApp', 'Maintenance Request', 'High', 'AI Resolved', 'Maintenance Request', 'None', FALSE, '2026-08-17 10:43:00'),
-    ('TF-10483', 'T-101', 'P-201', 'U-201', 'John Davis',
-     'Email', 'Rent Follow-up', 'High', 'Escalated', 'Rent Follow-up', 'Property Manager', FALSE, '2026-08-17 10:31:00'),
-    ('TF-10484', 'T-105', 'P-205', 'U-205', 'David Smith',
-     'Website', 'Lease Question', 'Normal', 'AI Resolved', 'Resident Support', 'None', TRUE, '2026-08-17 10:18:00')
+     'WhatsApp', 'Maintenance Request', 'High', 'AI Resolved', 'Maintenance Request', 'None', FALSE, '2026-08-17 10:43:00')
 ON CONFLICT (conversation_id) DO NOTHING;
 
 INSERT INTO conversation_messages (

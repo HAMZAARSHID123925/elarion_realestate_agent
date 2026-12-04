@@ -165,24 +165,25 @@ async def init_db():
                 );
             """)
 
-            if allow_reset:
-                print("Seeding initial reference records...")
-                await cur.execute("INSERT INTO properties (property_id, address) VALUES ('P-100', '123 Main St Building') ON CONFLICT DO NOTHING;")
-                await cur.execute("INSERT INTO units (unit_id, property_id, unit_number) VALUES ('U-4B', 'P-100', 'Apt 4B') ON CONFLICT DO NOTHING;")
-                await cur.execute("INSERT INTO units (unit_id, property_id, unit_number) VALUES ('U-12', 'P-100', 'House 12') ON CONFLICT DO NOTHING;")
-                await cur.execute("INSERT INTO tenants (tenant_id, phone_or_email, name, unit_id) VALUES ('T-100', '+923001234567', 'Hamza Arshid', 'U-4B') ON CONFLICT DO NOTHING;")
-                await cur.execute("INSERT INTO tenants (tenant_id, phone_or_email, name, unit_id) VALUES ('T-101', 'tenant@example.com', 'John Doe', 'U-12') ON CONFLICT DO NOTHING;")
-                await cur.execute("""
-                    INSERT INTO vendors (vendor_id, name, phone, category, service_area, is_contracted, contracted_property_id, accepts_emergency, capacity, active_jobs, active)
-                    VALUES
-                        ('V-100', 'Ali Plumbing Co.',       '+923001112221', 'plumbing',   'P-100', TRUE,  'P-100', TRUE,  5, 1, TRUE),
-                        ('V-101', 'Rapid Fix Plumbers',      '+923001112222', 'plumbing',   'P-100', FALSE, NULL,    TRUE,  3, 0, TRUE),
-                        ('V-102', 'Bright Spark Electrical', '+923001112223', 'electrical', 'P-100', FALSE, NULL,    TRUE,  4, 0, TRUE),
-                        ('V-103', 'CoolAir HVAC Services',   '+923001112224', 'hvac',       'P-100', FALSE, NULL,    FALSE, 2, 2, TRUE),
-                        ('V-104', 'Handy Malik Services',    '+923001112225', 'general',    'P-100', FALSE, NULL,    FALSE, 2, 1, TRUE),
-                        ('V-105', 'CityWide On-Call Pool',   '+923001112226', 'general',    'FALLBACK_POOL', FALSE, NULL, TRUE, 10, 0, TRUE)
-                    ON CONFLICT DO NOTHING;
-                """)
+            # Always seed (idempotent via ON CONFLICT DO NOTHING): migration 001's
+            # sample leases reference T-100/T-101 and fail on a fresh DB without them.
+            print("Seeding initial reference records...")
+            await cur.execute("INSERT INTO properties (property_id, address) VALUES ('P-100', '123 Main St Building') ON CONFLICT DO NOTHING;")
+            await cur.execute("INSERT INTO units (unit_id, property_id, unit_number) VALUES ('U-4B', 'P-100', 'Apt 4B') ON CONFLICT DO NOTHING;")
+            await cur.execute("INSERT INTO units (unit_id, property_id, unit_number) VALUES ('U-12', 'P-100', 'House 12') ON CONFLICT DO NOTHING;")
+            await cur.execute("INSERT INTO tenants (tenant_id, phone_or_email, name, unit_id) VALUES ('T-100', '+923001234567', 'Hamza Arshid', 'U-4B') ON CONFLICT DO NOTHING;")
+            await cur.execute("INSERT INTO tenants (tenant_id, phone_or_email, name, unit_id) VALUES ('T-101', 'tenant@example.com', 'John Doe', 'U-12') ON CONFLICT DO NOTHING;")
+            await cur.execute("""
+                INSERT INTO vendors (vendor_id, name, phone, category, service_area, is_contracted, contracted_property_id, accepts_emergency, capacity, active_jobs, active)
+                VALUES
+                    ('V-100', 'Ali Plumbing Co.',       '+923001112221', 'plumbing',   'P-100', TRUE,  'P-100', TRUE,  5, 1, TRUE),
+                    ('V-101', 'Rapid Fix Plumbers',      '+923001112222', 'plumbing',   'P-100', FALSE, NULL,    TRUE,  3, 0, TRUE),
+                    ('V-102', 'Bright Spark Electrical', '+923001112223', 'electrical', 'P-100', FALSE, NULL,    TRUE,  4, 0, TRUE),
+                    ('V-103', 'CoolAir HVAC Services',   '+923001112224', 'hvac',       'P-100', FALSE, NULL,    FALSE, 2, 2, TRUE),
+                    ('V-104', 'Handy Malik Services',    '+923001112225', 'general',    'P-100', FALSE, NULL,    FALSE, 2, 1, TRUE),
+                    ('V-105', 'CityWide On-Call Pool',   '+923001112226', 'general',    'FALLBACK_POOL', FALSE, NULL, TRUE, 10, 0, TRUE)
+                ON CONFLICT DO NOTHING;
+            """)
 
             await conn.commit()
     print("Database schema verification and setup completed successfully.")

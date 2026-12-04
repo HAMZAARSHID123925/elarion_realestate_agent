@@ -37,7 +37,7 @@ async def list_tenants(
 ) -> List[TenantSummaryResponse]:
     try:
         if overdue_only:
-            tenants = await tenant_repository.get_unpaid_overdue_tenants(ref_date=ref_date)
+            tenants = await tenant_repository.get_unpaid_overdue_tenants(ref_date_str=ref_date)
         else:
             tenants = await tenant_repository.list_tenants(limit=limit, offset=offset)
             

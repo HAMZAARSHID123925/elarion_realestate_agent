@@ -79,7 +79,7 @@ async def list_conversations(
     channel: Optional[str] = Query(None, description="Filter by channel (WhatsApp, Email, Voice, Web)"),
     intent: Optional[str] = Query(None, description="Filter by classified intent"),
     urgency: Optional[str] = Query(None, description="Filter by urgency level"),
-    status: Optional[str] = Query(None, description="Filter by conversation status"),
+    status_filter: Optional[str] = Query(None, alias="status", description="Filter by conversation status"),
     date_from: Optional[datetime] = Query(None, description="Filter conversations on or after this ISO datetime"),
     limit: int = Query(10, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -93,7 +93,7 @@ async def list_conversations(
             channel=channel,
             intent=intent,
             urgency=urgency,
-            status=status,
+            status=status_filter,
             date_from=date_from,
             limit=limit,
             offset=offset

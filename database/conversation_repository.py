@@ -52,7 +52,7 @@ class ConversationRepository:
                 params = []
 
                 if search:
-                    where_clauses.append("(c.contact_name ILIKE %s OR c.conversation_id ILIKE %s OR p.title ILIKE %s)")
+                    where_clauses.append("(c.contact_name ILIKE %s OR c.conversation_id ILIKE %s OR p.address ILIKE %s)")
                     pattern = f"%{search}%"
                     params.extend([pattern, pattern, pattern])
 
@@ -103,7 +103,7 @@ class ConversationRepository:
                         c.conversation_id,
                         c.tenant_id,
                         c.property_id,
-                        COALESCE(p.title, c.property_id, 'Sunset Apartments') as property_name,
+                        COALESCE(p.address, c.property_id, 'Sunset Apartments') as property_name,
                         c.unit_id,
                         COALESCE(u.unit_number, c.unit_id, 'Unit 204') as unit_number,
                         c.contact_name,
@@ -144,7 +144,7 @@ class ConversationRepository:
                         c.conversation_id,
                         c.tenant_id,
                         c.property_id,
-                        COALESCE(p.title, 'Sunset Apartments') as property_name,
+                        COALESCE(p.address, 'Sunset Apartments') as property_name,
                         c.unit_id,
                         COALESCE(u.unit_number, '204') as unit_number,
                         c.contact_name,

@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
 
 root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-for env_path in [os.path.join(root_dir, ".env"), os.path.join(root_dir, "langgraph_agent", ".env")]:
+for env_path in [os.path.join(root_dir, "langgraph_agent", ".env"), os.path.join(root_dir, ".env")]:
     if os.path.exists(env_path):
         load_dotenv(env_path)
 

@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 
 # Ensure root directories are on path and load .env
 root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-for env_path in [os.path.join(root_dir, ".env"), os.path.join(root_dir, "langgraph_agent", ".env")]:
+for env_path in [os.path.join(root_dir, "langgraph_agent", ".env"), os.path.join(root_dir, ".env")]:
     if os.path.exists(env_path):
         load_dotenv(env_path)
 
@@ -209,7 +209,8 @@ class TenantRepository:
         try:
             conn = await asyncio.wait_for(
                 psycopg.AsyncConnection.connect(db_url),
-                timeout=1.0
+                # Remote Postgres (e.g. Neon) needs ~1-3s for TCP+TLS; 1s gave false "disconnected".
+                timeout=5.0
             )
             async with conn:
                 async with conn.cursor(row_factory=dict_row) as cur:
