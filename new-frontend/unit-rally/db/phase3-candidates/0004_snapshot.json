@@ -1,0 +1,4140 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.audit_events": {
+      "name": "audit_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provisioning_request_id": {
+          "name": "provisioning_request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_type": {
+          "name": "actor_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_type": {
+          "name": "entity_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "before_ref": {
+          "name": "before_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after_ref": {
+          "name": "after_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "audit_scope_time_idx": {
+          "name": "audit_scope_time_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "audit_events_company_id_companies_id_fk": {
+          "name": "audit_events_company_id_companies_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_events_provisioning_request_id_provisioning_requests_id_fk": {
+          "name": "audit_events_provisioning_request_id_provisioning_requests_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "provisioning_requests",
+          "columnsFrom": ["provisioning_request_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_provisioning_company_fk": {
+          "name": "audit_provisioning_company_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "provisioning_requests",
+          "columnsFrom": ["company_id", "provisioning_request_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_events_company_id_property_id_properties_company_id_id_fk": {
+          "name": "audit_events_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "audit_events",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "audit_context": {
+          "name": "audit_context",
+          "value": "(\"audit_events\".\"company_id\" IS NOT NULL) OR (\"audit_events\".\"provisioning_request_id\" IS NOT NULL AND \"audit_events\".\"property_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "unitrally_auth.account": {
+      "name": "account",
+      "schema": "unitrally_auth",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token_expires_at": {
+          "name": "refresh_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "auth_account_user_idx": {
+          "name": "auth_account_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "account_user_id_user_id_fk": {
+          "name": "account_user_id_user_id_fk",
+          "tableFrom": "account",
+          "tableTo": "user",
+          "schemaTo": "unitrally_auth",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "auth_provider_account_uq": {
+          "name": "auth_provider_account_uq",
+          "nullsNotDistinct": false,
+          "columns": ["provider_id", "account_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "unitrally_auth.session": {
+      "name": "session",
+      "schema": "unitrally_auth",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "name": "token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "auth_session_user_idx": {
+          "name": "auth_session_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "auth_session_expiry_idx": {
+          "name": "auth_session_expiry_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "session_user_id_user_id_fk": {
+          "name": "session_user_id_user_id_fk",
+          "tableFrom": "session",
+          "tableTo": "user",
+          "schemaTo": "unitrally_auth",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "session_token_unique": {
+          "name": "session_token_unique",
+          "nullsNotDistinct": false,
+          "columns": ["token"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "unitrally_auth.user": {
+      "name": "user",
+      "schema": "unitrally_auth",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "auth_user_email_uq": {
+          "name": "auth_user_email_uq",
+          "nullsNotDistinct": false,
+          "columns": ["email"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "unitrally_auth.verification": {
+      "name": "verification",
+      "schema": "unitrally_auth",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "auth_verification_identifier_idx": {
+          "name": "auth_verification_identifier_idx",
+          "columns": [
+            {
+              "expression": "identifier",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.blocks": {
+      "name": "blocks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "pg_catalog.translate(normalize(pg_catalog.btrim(\"name\", U&'\\0009\\000a\\000b\\000c\\000d\\0020\\00a0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200a\\2028\\2029\\202f\\205f\\3000\\feff'), NFC), U&'\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\00c0\\00c1\\00c2\\00c3\\00c4\\00c5\\00c6\\00c7\\00c8\\00c9\\00ca\\00cb\\00cc\\00cd\\00ce\\00cf\\00d0\\00d1\\00d2\\00d3\\00d4\\00d5\\00d6\\00d8\\00d9\\00da\\00db\\00dc\\00dd\\00de\\0178', U&'\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\00e0\\00e1\\00e2\\00e3\\00e4\\00e5\\00e6\\00e7\\00e8\\00e9\\00ea\\00eb\\00ec\\00ed\\00ee\\00ef\\00f0\\00f1\\00f2\\00f3\\00f4\\00f5\\00f6\\00f8\\00f9\\00fa\\00fb\\00fc\\00fd\\00fe\\00ff') COLLATE \"C\"",
+            "type": "stored"
+          }
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_by": {
+          "name": "archived_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archive_reason": {
+          "name": "archive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "block_active_name_uq": {
+          "name": "block_active_name_uq",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"blocks\".\"archived_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "blocks_archived_by_profiles_id_fk": {
+          "name": "blocks_archived_by_profiles_id_fk",
+          "tableFrom": "blocks",
+          "tableTo": "profiles",
+          "columnsFrom": ["archived_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "blocks_company_id_property_id_properties_company_id_id_fk": {
+          "name": "blocks_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "blocks",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "block_parent_id_uq": {
+          "name": "block_parent_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "block_name_nonempty": {
+          "name": "block_name_nonempty",
+          "value": "length(\"name_key\") > 0 AND pg_catalog.translate(\"name_key\", U&'\\0020\\0021\\0022\\0023\\0024\\0025\\0026\\0027\\0028\\0029\\002a\\002b\\002c\\002d\\002e\\002f\\0030\\0031\\0032\\0033\\0034\\0035\\0036\\0037\\0038\\0039\\003a\\003b\\003c\\003d\\003e\\003f\\0040\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\005b\\005c\\005d\\005e\\005f\\0060\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\007b\\007c\\007d\\007e\\0621\\0622\\0623\\0624\\0625\\0626\\0627\\0628\\0629\\062a\\062b\\062c\\062d\\062e\\062f\\0630\\0631\\0632\\0633\\0634\\0635\\0636\\0637\\0638\\0639\\063a\\0641\\0642\\0643\\0644\\0645\\0646\\0647\\0648\\064a\\0649\\067e\\0686\\0698\\06a9\\06af\\06ba\\06be\\06c1\\06c3\\06d2\\06d3\\0679\\0688\\0691\\0660\\0661\\0662\\0663\\0664\\0665\\0666\\0667\\0668\\0669\\06f0\\06f1\\06f2\\06f3\\06f4\\06f5\\06f6\\06f7\\06f8\\06f9\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\00c0\\00c1\\00c2\\00c3\\00c4\\00c5\\00c6\\00c7\\00c8\\00c9\\00ca\\00cb\\00cc\\00cd\\00ce\\00cf\\00d0\\00d1\\00d2\\00d3\\00d4\\00d5\\00d6\\00d8\\00d9\\00da\\00db\\00dc\\00dd\\00de\\0178\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\00e0\\00e1\\00e2\\00e3\\00e4\\00e5\\00e6\\00e7\\00e8\\00e9\\00ea\\00eb\\00ec\\00ed\\00ee\\00ef\\00f0\\00f1\\00f2\\00f3\\00f4\\00f5\\00f6\\00f8\\00f9\\00fa\\00fb\\00fc\\00fd\\00fe\\00ff', '') = ''"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.companies": {
+      "name": "companies",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "suspended_at": {
+          "name": "suspended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_by": {
+          "name": "archived_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archive_reason": {
+          "name": "archive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "companies_archived_by_profiles_id_fk": {
+          "name": "companies_archived_by_profiles_id_fk",
+          "tableFrom": "companies",
+          "tableTo": "profiles",
+          "columnsFrom": ["archived_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.company_memberships": {
+      "name": "company_memberships",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "suspended_at": {
+          "name": "suspended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "authorization_version": {
+          "name": "authorization_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "company_memberships_company_id_companies_id_fk": {
+          "name": "company_memberships_company_id_companies_id_fk",
+          "tableFrom": "company_memberships",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "company_memberships_user_id_profiles_id_fk": {
+          "name": "company_memberships_user_id_profiles_id_fk",
+          "tableFrom": "company_memberships",
+          "tableTo": "profiles",
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "membership_company_id_uq": {
+          "name": "membership_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        },
+        "membership_identity_uq": {
+          "name": "membership_identity_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "user_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "membership_dates": {
+          "name": "membership_dates",
+          "value": "\"company_memberships\".\"valid_to\" IS NULL OR \"company_memberships\".\"valid_to\" > \"company_memberships\".\"valid_from\""
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.delegation_allowed_permissions": {
+      "name": "delegation_allowed_permissions",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delegation_id": {
+          "name": "delegation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_key": {
+          "name": "permission_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "delegation_allowed_permissions_permission_key_permissions_key_fk": {
+          "name": "delegation_allowed_permissions_permission_key_permissions_key_fk",
+          "tableFrom": "delegation_allowed_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": ["permission_key"],
+          "columnsTo": ["key"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "delegation_allowed_permissions_company_id_delegation_id_delegation_authorities_company_id_id_fk": {
+          "name": "delegation_allowed_permissions_company_id_delegation_id_delegation_authorities_company_id_id_fk",
+          "tableFrom": "delegation_allowed_permissions",
+          "tableTo": "delegation_authorities",
+          "columnsFrom": ["company_id", "delegation_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "delegation_allowed_permissions_company_id_delegation_id_permission_key_pk": {
+          "name": "delegation_allowed_permissions_company_id_delegation_id_permission_key_pk",
+          "columns": ["company_id", "delegation_id", "permission_key"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.delegation_allowed_roles": {
+      "name": "delegation_allowed_roles",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delegation_id": {
+          "name": "delegation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "delegation_allowed_roles_company_id_delegation_id_delegation_authorities_company_id_id_fk": {
+          "name": "delegation_allowed_roles_company_id_delegation_id_delegation_authorities_company_id_id_fk",
+          "tableFrom": "delegation_allowed_roles",
+          "tableTo": "delegation_authorities",
+          "columnsFrom": ["company_id", "delegation_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "delegation_allowed_roles_company_id_role_id_roles_company_id_id_fk": {
+          "name": "delegation_allowed_roles_company_id_role_id_roles_company_id_id_fk",
+          "tableFrom": "delegation_allowed_roles",
+          "tableTo": "roles",
+          "columnsFrom": ["company_id", "role_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "delegation_allowed_roles_company_id_delegation_id_role_id_pk": {
+          "name": "delegation_allowed_roles_company_id_delegation_id_role_id_pk",
+          "columns": ["company_id", "delegation_id", "role_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.delegation_authorities": {
+      "name": "delegation_authorities",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "granted_by": {
+          "name": "granted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "delegation_authorities_granted_by_profiles_id_fk": {
+          "name": "delegation_authorities_granted_by_profiles_id_fk",
+          "tableFrom": "delegation_authorities",
+          "tableTo": "profiles",
+          "columnsFrom": ["granted_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "delegation_authorities_company_id_membership_id_company_memberships_company_id_id_fk": {
+          "name": "delegation_authorities_company_id_membership_id_company_memberships_company_id_id_fk",
+          "tableFrom": "delegation_authorities",
+          "tableTo": "company_memberships",
+          "columnsFrom": ["company_id", "membership_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "delegation_authorities_company_id_property_id_properties_company_id_id_fk": {
+          "name": "delegation_authorities_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "delegation_authorities",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "delegation_company_id_uq": {
+          "name": "delegation_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "delegation_dates": {
+          "name": "delegation_dates",
+          "value": "\"delegation_authorities\".\"valid_to\" IS NULL OR \"delegation_authorities\".\"valid_to\" > \"delegation_authorities\".\"valid_from\""
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.floors": {
+      "name": "floors",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "block_id": {
+          "name": "block_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label_key": {
+          "name": "label_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "pg_catalog.translate(normalize(pg_catalog.btrim(\"label\", U&'\\0009\\000a\\000b\\000c\\000d\\0020\\00a0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200a\\2028\\2029\\202f\\205f\\3000\\feff'), NFC), U&'\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\00c0\\00c1\\00c2\\00c3\\00c4\\00c5\\00c6\\00c7\\00c8\\00c9\\00ca\\00cb\\00cc\\00cd\\00ce\\00cf\\00d0\\00d1\\00d2\\00d3\\00d4\\00d5\\00d6\\00d8\\00d9\\00da\\00db\\00dc\\00dd\\00de\\0178', U&'\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\00e0\\00e1\\00e2\\00e3\\00e4\\00e5\\00e6\\00e7\\00e8\\00e9\\00ea\\00eb\\00ec\\00ed\\00ee\\00ef\\00f0\\00f1\\00f2\\00f3\\00f4\\00f5\\00f6\\00f8\\00f9\\00fa\\00fb\\00fc\\00fd\\00fe\\00ff') COLLATE \"C\"",
+            "type": "stored"
+          }
+        },
+        "level_number": {
+          "name": "level_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_by": {
+          "name": "archived_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archive_reason": {
+          "name": "archive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "floor_active_block_label_uq": {
+          "name": "floor_active_block_label_uq",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "block_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "label_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"floors\".\"archived_at\" IS NULL AND \"floors\".\"block_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "floor_active_no_block_label_uq": {
+          "name": "floor_active_no_block_label_uq",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "label_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"floors\".\"archived_at\" IS NULL AND \"floors\".\"block_id\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "floors_archived_by_profiles_id_fk": {
+          "name": "floors_archived_by_profiles_id_fk",
+          "tableFrom": "floors",
+          "tableTo": "profiles",
+          "columnsFrom": ["archived_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "floors_company_id_property_id_properties_company_id_id_fk": {
+          "name": "floors_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "floors",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "floors_company_id_property_id_block_id_blocks_company_id_property_id_id_fk": {
+          "name": "floors_company_id_property_id_block_id_blocks_company_id_property_id_id_fk",
+          "tableFrom": "floors",
+          "tableTo": "blocks",
+          "columnsFrom": ["company_id", "property_id", "block_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "floor_parent_id_uq": {
+          "name": "floor_parent_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "floor_label_nonempty": {
+          "name": "floor_label_nonempty",
+          "value": "length(\"label_key\") > 0 AND pg_catalog.translate(\"label_key\", U&'\\0020\\0021\\0022\\0023\\0024\\0025\\0026\\0027\\0028\\0029\\002a\\002b\\002c\\002d\\002e\\002f\\0030\\0031\\0032\\0033\\0034\\0035\\0036\\0037\\0038\\0039\\003a\\003b\\003c\\003d\\003e\\003f\\0040\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\005b\\005c\\005d\\005e\\005f\\0060\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\007b\\007c\\007d\\007e\\0621\\0622\\0623\\0624\\0625\\0626\\0627\\0628\\0629\\062a\\062b\\062c\\062d\\062e\\062f\\0630\\0631\\0632\\0633\\0634\\0635\\0636\\0637\\0638\\0639\\063a\\0641\\0642\\0643\\0644\\0645\\0646\\0647\\0648\\064a\\0649\\067e\\0686\\0698\\06a9\\06af\\06ba\\06be\\06c1\\06c3\\06d2\\06d3\\0679\\0688\\0691\\0660\\0661\\0662\\0663\\0664\\0665\\0666\\0667\\0668\\0669\\06f0\\06f1\\06f2\\06f3\\06f4\\06f5\\06f6\\06f7\\06f8\\06f9\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\00c0\\00c1\\00c2\\00c3\\00c4\\00c5\\00c6\\00c7\\00c8\\00c9\\00ca\\00cb\\00cc\\00cd\\00ce\\00cf\\00d0\\00d1\\00d2\\00d3\\00d4\\00d5\\00d6\\00d8\\00d9\\00da\\00db\\00dc\\00dd\\00de\\0178\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\00e0\\00e1\\00e2\\00e3\\00e4\\00e5\\00e6\\00e7\\00e8\\00e9\\00ea\\00eb\\00ec\\00ed\\00ee\\00ef\\00f0\\00f1\\00f2\\00f3\\00f4\\00f5\\00f6\\00f8\\00f9\\00fa\\00fb\\00fc\\00fd\\00fe\\00ff', '') = ''"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.invitation_grants": {
+      "name": "invitation_grants",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invitation_id": {
+          "name": "invitation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope_type": {
+          "name": "scope_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grant_valid_from": {
+          "name": "grant_valid_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grant_valid_to": {
+          "name": "grant_valid_to",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "invitation_grants_company_id_invitation_id_invitations_company_id_id_fk": {
+          "name": "invitation_grants_company_id_invitation_id_invitations_company_id_id_fk",
+          "tableFrom": "invitation_grants",
+          "tableTo": "invitations",
+          "columnsFrom": ["company_id", "invitation_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitation_grants_company_id_role_id_roles_company_id_id_fk": {
+          "name": "invitation_grants_company_id_role_id_roles_company_id_id_fk",
+          "tableFrom": "invitation_grants",
+          "tableTo": "roles",
+          "columnsFrom": ["company_id", "role_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitation_grants_company_id_property_id_properties_company_id_id_fk": {
+          "name": "invitation_grants_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "invitation_grants",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "invitation_grant_scope": {
+          "name": "invitation_grant_scope",
+          "value": "(\"invitation_grants\".\"scope_type\" = 'company' AND \"invitation_grants\".\"property_id\" IS NULL) OR (\"invitation_grants\".\"scope_type\" = 'property' AND \"invitation_grants\".\"property_id\" IS NOT NULL)"
+        },
+        "invitation_grant_dates": {
+          "name": "invitation_grant_dates",
+          "value": "isfinite(\"invitation_grants\".\"grant_valid_from\") AND (\"invitation_grants\".\"grant_valid_to\" IS NULL OR (isfinite(\"invitation_grants\".\"grant_valid_to\") AND \"invitation_grants\".\"grant_valid_to\">\"invitation_grants\".\"grant_valid_from\"))"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.invitations": {
+      "name": "invitations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "inviter_membership_id": {
+          "name": "inviter_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recipient_email": {
+          "name": "recipient_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_digest": {
+          "name": "token_digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumed_at": {
+          "name": "consumed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "superseded_at": {
+          "name": "superseded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_by": {
+          "name": "accepted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "invitations_company_id_companies_id_fk": {
+          "name": "invitations_company_id_companies_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitations_accepted_by_profiles_id_fk": {
+          "name": "invitations_accepted_by_profiles_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "profiles",
+          "columnsFrom": ["accepted_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invitations_company_id_inviter_membership_id_company_memberships_company_id_id_fk": {
+          "name": "invitations_company_id_inviter_membership_id_company_memberships_company_id_id_fk",
+          "tableFrom": "invitations",
+          "tableTo": "company_memberships",
+          "columnsFrom": ["company_id", "inviter_membership_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "invitations_token_digest_unique": {
+          "name": "invitations_token_digest_unique",
+          "nullsNotDistinct": false,
+          "columns": ["token_digest"]
+        },
+        "invitation_company_id_uq": {
+          "name": "invitation_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        },
+        "invite_dedupe_uq": {
+          "name": "invite_dedupe_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "dedupe_key"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "invite_expiry": {
+          "name": "invite_expiry",
+          "value": "\"invitations\".\"expires_at\" > \"invitations\".\"created_at\""
+        },
+        "invite_consumption": {
+          "name": "invite_consumption",
+          "value": "(\"invitations\".\"consumed_at\" IS NULL) = (\"invitations\".\"accepted_by\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.membership_roles": {
+      "name": "membership_roles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "membership_id": {
+          "name": "membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope_type": {
+          "name": "scope_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "granted_by": {
+          "name": "granted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "grant_member_scope_idx": {
+          "name": "grant_member_scope_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "membership_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "membership_roles_granted_by_profiles_id_fk": {
+          "name": "membership_roles_granted_by_profiles_id_fk",
+          "tableFrom": "membership_roles",
+          "tableTo": "profiles",
+          "columnsFrom": ["granted_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "membership_roles_company_id_membership_id_company_memberships_company_id_id_fk": {
+          "name": "membership_roles_company_id_membership_id_company_memberships_company_id_id_fk",
+          "tableFrom": "membership_roles",
+          "tableTo": "company_memberships",
+          "columnsFrom": ["company_id", "membership_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "membership_roles_company_id_role_id_roles_company_id_id_fk": {
+          "name": "membership_roles_company_id_role_id_roles_company_id_id_fk",
+          "tableFrom": "membership_roles",
+          "tableTo": "roles",
+          "columnsFrom": ["company_id", "role_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "membership_roles_company_id_property_id_properties_company_id_id_fk": {
+          "name": "membership_roles_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "membership_roles",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "grant_company_id_uq": {
+          "name": "grant_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "grant_scope": {
+          "name": "grant_scope",
+          "value": "(\"membership_roles\".\"scope_type\" = 'company' AND \"membership_roles\".\"property_id\" IS NULL) OR (\"membership_roles\".\"scope_type\" = 'property' AND \"membership_roles\".\"property_id\" IS NOT NULL)"
+        },
+        "grant_dates": {
+          "name": "grant_dates",
+          "value": "isfinite(\"membership_roles\".\"valid_from\") AND (\"membership_roles\".\"valid_to\" IS NULL OR (isfinite(\"membership_roles\".\"valid_to\") AND \"membership_roles\".\"valid_to\" > \"membership_roles\".\"valid_from\")) AND (\"membership_roles\".\"revoked_at\" IS NULL OR isfinite(\"membership_roles\".\"revoked_at\"))"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.permissions": {
+      "name": "permissions",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "catalog_version": {
+          "name": "catalog_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.profiles": {
+      "name": "profiles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "auth_issuer": {
+          "name": "auth_issuer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "auth_subject": {
+          "name": "auth_subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "suspended_at": {
+          "name": "suspended_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "profiles_auth_subject_user_id_fk": {
+          "name": "profiles_auth_subject_user_id_fk",
+          "tableFrom": "profiles",
+          "tableTo": "user",
+          "schemaTo": "unitrally_auth",
+          "columnsFrom": ["auth_subject"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "profile_identity_uq": {
+          "name": "profile_identity_uq",
+          "nullsNotDistinct": false,
+          "columns": ["auth_issuer", "auth_subject"]
+        },
+        "profile_auth_subject_uq": {
+          "name": "profile_auth_subject_uq",
+          "nullsNotDistinct": false,
+          "columns": ["auth_subject"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.properties": {
+      "name": "properties",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_by": {
+          "name": "archived_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archive_reason": {
+          "name": "archive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "property_company_idx": {
+          "name": "property_company_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "properties_company_id_companies_id_fk": {
+          "name": "properties_company_id_companies_id_fk",
+          "tableFrom": "properties",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "properties_archived_by_profiles_id_fk": {
+          "name": "properties_archived_by_profiles_id_fk",
+          "tableFrom": "properties",
+          "tableTo": "profiles",
+          "columnsFrom": ["archived_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "property_company_id_uq": {
+          "name": "property_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.provisioning_requests": {
+      "name": "provisioning_requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "operator_ref": {
+          "name": "operator_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recipient_email": {
+          "name": "recipient_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "completed_at": {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "provisioning_requests_company_id_companies_id_fk": {
+          "name": "provisioning_requests_company_id_companies_id_fk",
+          "tableFrom": "provisioning_requests",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "provisioning_requests_dedupe_key_unique": {
+          "name": "provisioning_requests_dedupe_key_unique",
+          "nullsNotDistinct": false,
+          "columns": ["dedupe_key"]
+        },
+        "provisioning_company_id_uq": {
+          "name": "provisioning_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.role_permissions": {
+      "name": "role_permissions",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role_id": {
+          "name": "role_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "permission_key": {
+          "name": "permission_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "role_permissions_permission_key_permissions_key_fk": {
+          "name": "role_permissions_permission_key_permissions_key_fk",
+          "tableFrom": "role_permissions",
+          "tableTo": "permissions",
+          "columnsFrom": ["permission_key"],
+          "columnsTo": ["key"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "role_permissions_company_id_role_id_roles_company_id_id_fk": {
+          "name": "role_permissions_company_id_role_id_roles_company_id_id_fk",
+          "tableFrom": "role_permissions",
+          "tableTo": "roles",
+          "columnsFrom": ["company_id", "role_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "role_permissions_company_id_role_id_permission_key_pk": {
+          "name": "role_permissions_company_id_role_id_permission_key_pk",
+          "columns": ["company_id", "role_id", "permission_key"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.roles": {
+      "name": "roles",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_system": {
+          "name": "is_system",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_by": {
+          "name": "archived_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archive_reason": {
+          "name": "archive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "roles_company_id_companies_id_fk": {
+          "name": "roles_company_id_companies_id_fk",
+          "tableFrom": "roles",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "roles_archived_by_profiles_id_fk": {
+          "name": "roles_archived_by_profiles_id_fk",
+          "tableFrom": "roles",
+          "tableTo": "profiles",
+          "columnsFrom": ["archived_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "role_company_id_uq": {
+          "name": "role_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.units": {
+      "name": "units",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "floor_id": {
+          "name": "floor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_number": {
+          "name": "unit_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_number_key": {
+          "name": "unit_number_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "pg_catalog.translate(normalize(pg_catalog.btrim(\"unit_number\", U&'\\0009\\000a\\000b\\000c\\000d\\0020\\00a0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200a\\2028\\2029\\202f\\205f\\3000\\feff'), NFC), U&'\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\00c0\\00c1\\00c2\\00c3\\00c4\\00c5\\00c6\\00c7\\00c8\\00c9\\00ca\\00cb\\00cc\\00cd\\00ce\\00cf\\00d0\\00d1\\00d2\\00d3\\00d4\\00d5\\00d6\\00d8\\00d9\\00da\\00db\\00dc\\00dd\\00de\\0178', U&'\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\00e0\\00e1\\00e2\\00e3\\00e4\\00e5\\00e6\\00e7\\00e8\\00e9\\00ea\\00eb\\00ec\\00ed\\00ee\\00ef\\00f0\\00f1\\00f2\\00f3\\00f4\\00f5\\00f6\\00f8\\00f9\\00fa\\00fb\\00fc\\00fd\\00fe\\00ff') COLLATE \"C\"",
+            "type": "stored"
+          }
+        },
+        "unit_type": {
+          "name": "unit_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "area": {
+          "name": "area",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "area_unit": {
+          "name": "area_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_by": {
+          "name": "archived_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archive_reason": {
+          "name": "archive_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "unit_active_building_number_uq": {
+          "name": "unit_active_building_number_uq",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unit_number_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"units\".\"archived_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "unit_floor_idx": {
+          "name": "unit_floor_idx",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "floor_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "units_archived_by_profiles_id_fk": {
+          "name": "units_archived_by_profiles_id_fk",
+          "tableFrom": "units",
+          "tableTo": "profiles",
+          "columnsFrom": ["archived_by"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "units_company_id_property_id_properties_company_id_id_fk": {
+          "name": "units_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "units",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "units_company_id_property_id_floor_id_floors_company_id_property_id_id_fk": {
+          "name": "units_company_id_property_id_floor_id_floors_company_id_property_id_id_fk",
+          "tableFrom": "units",
+          "tableTo": "floors",
+          "columnsFrom": ["company_id", "property_id", "floor_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "unit_parent_id_uq": {
+          "name": "unit_parent_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "unit_number_nonempty": {
+          "name": "unit_number_nonempty",
+          "value": "length(\"unit_number_key\") > 0 AND pg_catalog.translate(\"unit_number_key\", U&'\\0020\\0021\\0022\\0023\\0024\\0025\\0026\\0027\\0028\\0029\\002a\\002b\\002c\\002d\\002e\\002f\\0030\\0031\\0032\\0033\\0034\\0035\\0036\\0037\\0038\\0039\\003a\\003b\\003c\\003d\\003e\\003f\\0040\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\005b\\005c\\005d\\005e\\005f\\0060\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\007b\\007c\\007d\\007e\\0621\\0622\\0623\\0624\\0625\\0626\\0627\\0628\\0629\\062a\\062b\\062c\\062d\\062e\\062f\\0630\\0631\\0632\\0633\\0634\\0635\\0636\\0637\\0638\\0639\\063a\\0641\\0642\\0643\\0644\\0645\\0646\\0647\\0648\\064a\\0649\\067e\\0686\\0698\\06a9\\06af\\06ba\\06be\\06c1\\06c3\\06d2\\06d3\\0679\\0688\\0691\\0660\\0661\\0662\\0663\\0664\\0665\\0666\\0667\\0668\\0669\\06f0\\06f1\\06f2\\06f3\\06f4\\06f5\\06f6\\06f7\\06f8\\06f9\\0041\\0042\\0043\\0044\\0045\\0046\\0047\\0048\\0049\\004a\\004b\\004c\\004d\\004e\\004f\\0050\\0051\\0052\\0053\\0054\\0055\\0056\\0057\\0058\\0059\\005a\\00c0\\00c1\\00c2\\00c3\\00c4\\00c5\\00c6\\00c7\\00c8\\00c9\\00ca\\00cb\\00cc\\00cd\\00ce\\00cf\\00d0\\00d1\\00d2\\00d3\\00d4\\00d5\\00d6\\00d8\\00d9\\00da\\00db\\00dc\\00dd\\00de\\0178\\0061\\0062\\0063\\0064\\0065\\0066\\0067\\0068\\0069\\006a\\006b\\006c\\006d\\006e\\006f\\0070\\0071\\0072\\0073\\0074\\0075\\0076\\0077\\0078\\0079\\007a\\00e0\\00e1\\00e2\\00e3\\00e4\\00e5\\00e6\\00e7\\00e8\\00e9\\00ea\\00eb\\00ec\\00ed\\00ee\\00ef\\00f0\\00f1\\00f2\\00f3\\00f4\\00f5\\00f6\\00f8\\00f9\\00fa\\00fb\\00fc\\00fd\\00fe\\00ff', '') = ''"
+        },
+        "unit_area_pair": {
+          "name": "unit_area_pair",
+          "value": "(\"units\".\"area\" IS NULL AND \"units\".\"area_unit\" IS NULL) OR (\"units\".\"area\" IS NOT NULL AND \"units\".\"area\" > 0 AND \"units\".\"area\" < 'Infinity'::numeric AND \"units\".\"area_unit\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.occupancies": {
+      "name": "occupancies",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "primary_person_id": {
+          "name": "primary_person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "p2_occupancy_unit_history": {
+          "name": "p2_occupancy_unit_history",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "start_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "occupancies_company_id_property_id_unit_id_units_company_id_property_id_id_fk": {
+          "name": "occupancies_company_id_property_id_unit_id_units_company_id_property_id_id_fk",
+          "tableFrom": "occupancies",
+          "tableTo": "units",
+          "columnsFrom": ["company_id", "property_id", "unit_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "occupancies_company_id_property_id_primary_person_id_person_properties_company_id_property_id_person_id_fk": {
+          "name": "occupancies_company_id_property_id_primary_person_id_person_properties_company_id_property_id_person_id_fk",
+          "tableFrom": "occupancies",
+          "tableTo": "person_properties",
+          "columnsFrom": ["company_id", "property_id", "primary_person_id"],
+          "columnsTo": ["company_id", "property_id", "person_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "p2_occupancy_scope_id": {
+          "name": "p2_occupancy_scope_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "p2_occupancy_dates": {
+          "name": "p2_occupancy_dates",
+          "value": "\"occupancies\".\"end_date\" IS NULL OR \"occupancies\".\"end_date\">\"occupancies\".\"start_date\""
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.occupancy_members": {
+      "name": "occupancy_members",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occupancy_id": {
+          "name": "occupancy_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "p2_members_person": {
+          "name": "p2_members_person",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "person_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "occupancy_members_company_id_property_id_occupancy_id_occupancies_company_id_property_id_id_fk": {
+          "name": "occupancy_members_company_id_property_id_occupancy_id_occupancies_company_id_property_id_id_fk",
+          "tableFrom": "occupancy_members",
+          "tableTo": "occupancies",
+          "columnsFrom": ["company_id", "property_id", "occupancy_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "occupancy_members_company_id_property_id_person_id_person_properties_company_id_property_id_person_id_fk": {
+          "name": "occupancy_members_company_id_property_id_person_id_person_properties_company_id_property_id_person_id_fk",
+          "tableFrom": "occupancy_members",
+          "tableTo": "person_properties",
+          "columnsFrom": ["company_id", "property_id", "person_id"],
+          "columnsTo": ["company_id", "property_id", "person_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "occupancy_members_company_id_property_id_occupancy_id_person_id_pk": {
+          "name": "occupancy_members_company_id_property_id_occupancy_id_person_id_pk",
+          "columns": ["company_id", "property_id", "occupancy_id", "person_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.occupancy_movements": {
+      "name": "occupancy_movements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occupancy_id": {
+          "name": "occupancy_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_date": {
+          "name": "effective_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "p2_movement_scope": {
+          "name": "p2_movement_scope",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "effective_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "occupancy_movements_company_id_property_id_occupancy_id_occupancies_company_id_property_id_id_fk": {
+          "name": "occupancy_movements_company_id_property_id_occupancy_id_occupancies_company_id_property_id_id_fk",
+          "tableFrom": "occupancy_movements",
+          "tableTo": "occupancies",
+          "columnsFrom": ["company_id", "property_id", "occupancy_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "p2_movement_once": {
+          "name": "p2_movement_once",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "occupancy_id", "kind"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "p2_movement_kind": {
+          "name": "p2_movement_kind",
+          "value": "\"occupancy_movements\".\"kind\" IN ('move-in','move-out')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.occupancy_requests": {
+      "name": "occupancy_requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "digest": {
+          "name": "digest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "occupancy_requests_company_id_property_id_properties_company_id_id_fk": {
+          "name": "occupancy_requests_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "occupancy_requests",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "p2_request_digest": {
+          "name": "p2_request_digest",
+          "value": "\"occupancy_requests\".\"digest\" ~ '^[a-f0-9]{64}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.occupancy_workspaces": {
+      "name": "occupancy_workspaces",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "occupancy_workspaces_company_id_property_id_properties_company_id_id_fk": {
+          "name": "occupancy_workspaces_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "occupancy_workspaces",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "occupancy_workspaces_company_id_property_id_pk": {
+          "name": "occupancy_workspaces_company_id_property_id_pk",
+          "columns": ["company_id", "property_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "p2_workspace_revision": {
+          "name": "p2_workspace_revision",
+          "value": "\"occupancy_workspaces\".\"revision\">=0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.people": {
+      "name": "people",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "resident": {
+          "name": "resident",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "p2_person_directory": {
+          "name": "p2_person_directory",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "archived_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "full_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "people_company_id_companies_id_fk": {
+          "name": "people_company_id_companies_id_fk",
+          "tableFrom": "people",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "p2_person_company_id_uq": {
+          "name": "p2_person_company_id_uq",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "p2_person_name": {
+          "name": "p2_person_name",
+          "value": "length(btrim(\"people\".\"full_name\")) BETWEEN 1 AND 200"
+        },
+        "p2_person_role": {
+          "name": "p2_person_role",
+          "value": "\"people\".\"resident\" OR \"people\".\"owner\""
+        },
+        "p2_person_version": {
+          "name": "p2_person_version",
+          "value": "\"people\".\"version\">0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.person_contacts": {
+      "name": "person_contacts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "person_contacts_company_id_person_id_people_company_id_id_fk": {
+          "name": "person_contacts_company_id_person_id_people_company_id_id_fk",
+          "tableFrom": "person_contacts",
+          "tableTo": "people",
+          "columnsFrom": ["company_id", "person_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "p2_person_contact_kind": {
+          "name": "p2_person_contact_kind",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "person_id", "kind"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "p2_contact_kind": {
+          "name": "p2_contact_kind",
+          "value": "\"person_contacts\".\"kind\" IN ('email','phone')"
+        },
+        "p2_contact_size": {
+          "name": "p2_contact_size",
+          "value": "length(\"person_contacts\".\"value\") BETWEEN 1 AND 320"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.person_properties": {
+      "name": "person_properties",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "person_properties_company_id_person_id_people_company_id_id_fk": {
+          "name": "person_properties_company_id_person_id_people_company_id_id_fk",
+          "tableFrom": "person_properties",
+          "tableTo": "people",
+          "columnsFrom": ["company_id", "person_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "person_properties_company_id_property_id_properties_company_id_id_fk": {
+          "name": "person_properties_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "person_properties",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "person_properties_company_id_property_id_person_id_pk": {
+          "name": "person_properties_company_id_property_id_person_id_pk",
+          "columns": ["company_id", "property_id", "person_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.unit_ownerships": {
+      "name": "unit_ownerships",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "person_id": {
+          "name": "person_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "p2_owner_unit_history": {
+          "name": "p2_owner_unit_history",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "unit_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "start_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "unit_ownerships_company_id_property_id_unit_id_units_company_id_property_id_id_fk": {
+          "name": "unit_ownerships_company_id_property_id_unit_id_units_company_id_property_id_id_fk",
+          "tableFrom": "unit_ownerships",
+          "tableTo": "units",
+          "columnsFrom": ["company_id", "property_id", "unit_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "unit_ownerships_company_id_property_id_person_id_person_properties_company_id_property_id_person_id_fk": {
+          "name": "unit_ownerships_company_id_property_id_person_id_person_properties_company_id_property_id_person_id_fk",
+          "tableFrom": "unit_ownerships",
+          "tableTo": "person_properties",
+          "columnsFrom": ["company_id", "property_id", "person_id"],
+          "columnsTo": ["company_id", "property_id", "person_id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "p2_ownership_dates": {
+          "name": "p2_ownership_dates",
+          "value": "\"unit_ownerships\".\"end_date\" IS NULL OR \"unit_ownerships\".\"end_date\">\"unit_ownerships\".\"start_date\""
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.billing_allocations": {
+      "name": "billing_allocations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_allocations_company_id_companies_id_fk": {
+          "name": "billing_allocations_company_id_companies_id_fk",
+          "tableFrom": "billing_allocations",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_allocations_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_allocations_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_allocations",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_allocations_company_id_property_id_payment_id_billing_payments_company_id_property_id_id_fk": {
+          "name": "billing_allocations_company_id_property_id_payment_id_billing_payments_company_id_property_id_id_fk",
+          "tableFrom": "billing_allocations",
+          "tableTo": "billing_payments",
+          "columnsFrom": ["company_id", "property_id", "payment_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_allocations_company_id_property_id_invoice_id_billing_invoices_company_id_property_id_id_fk": {
+          "name": "billing_allocations_company_id_property_id_invoice_id_billing_invoices_company_id_property_id_id_fk",
+          "tableFrom": "billing_allocations",
+          "tableTo": "billing_invoices",
+          "columnsFrom": ["company_id", "property_id", "invoice_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_allocations_tenant_id": {
+          "name": "billing_allocations_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        },
+        "billing_allocation_once": {
+          "name": "billing_allocation_once",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "payment_id", "invoice_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_allocation_amount": {
+          "name": "billing_allocation_amount",
+          "value": "\"billing_allocations\".\"amount_minor\">0 AND \"billing_allocations\".\"amount_minor\"<=999999999999999"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_invoices": {
+      "name": "billing_invoices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_name": {
+          "name": "unit_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "billing_period": {
+          "name": "billing_period",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_date": {
+          "name": "due_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "total_minor": {
+          "name": "total_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "billing_invoice_due": {
+          "name": "billing_invoice_due",
+          "columns": [
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "property_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "due_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "billing_invoices_company_id_companies_id_fk": {
+          "name": "billing_invoices_company_id_companies_id_fk",
+          "tableFrom": "billing_invoices",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_invoices_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_invoices_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_invoices",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_invoices_company_id_property_id_unit_id_units_company_id_property_id_id_fk": {
+          "name": "billing_invoices_company_id_property_id_unit_id_units_company_id_property_id_id_fk",
+          "tableFrom": "billing_invoices",
+          "tableTo": "units",
+          "columnsFrom": ["company_id", "property_id", "unit_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_invoices_tenant_id": {
+          "name": "billing_invoices_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        },
+        "billing_invoice_natural": {
+          "name": "billing_invoice_natural",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "unit_id", "billing_period"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_invoice_state": {
+          "name": "billing_invoice_state",
+          "value": "(\"billing_invoices\".\"state\"='draft' AND \"billing_invoices\".\"issued_at\" IS NULL) OR (\"billing_invoices\".\"state\"='issued' AND \"billing_invoices\".\"issued_at\" IS NOT NULL AND isfinite(\"billing_invoices\".\"issued_at\"))"
+        },
+        "billing_invoice_total": {
+          "name": "billing_invoice_total",
+          "value": "\"billing_invoices\".\"total_minor\">0 AND \"billing_invoices\".\"total_minor\"<=999999999999999"
+        },
+        "billing_invoice_dates": {
+          "name": "billing_invoice_dates",
+          "value": "isfinite(\"billing_invoices\".\"billing_period\") AND extract(day FROM \"billing_invoices\".\"billing_period\")=1 AND isfinite(\"billing_invoices\".\"due_date\") AND \"billing_invoices\".\"due_date\">=\"billing_invoices\".\"billing_period\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_invoice_lines": {
+      "name": "billing_invoice_lines",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rate_id": {
+          "name": "rate_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_invoice_lines_company_id_companies_id_fk": {
+          "name": "billing_invoice_lines_company_id_companies_id_fk",
+          "tableFrom": "billing_invoice_lines",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_invoice_lines_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_invoice_lines_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_invoice_lines",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_invoice_lines_company_id_property_id_invoice_id_billing_invoices_company_id_property_id_id_fk": {
+          "name": "billing_invoice_lines_company_id_property_id_invoice_id_billing_invoices_company_id_property_id_id_fk",
+          "tableFrom": "billing_invoice_lines",
+          "tableTo": "billing_invoices",
+          "columnsFrom": ["company_id", "property_id", "invoice_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_invoice_lines_company_id_property_id_rate_id_billing_rates_company_id_property_id_id_fk": {
+          "name": "billing_invoice_lines_company_id_property_id_rate_id_billing_rates_company_id_property_id_id_fk",
+          "tableFrom": "billing_invoice_lines",
+          "tableTo": "billing_rates",
+          "columnsFrom": ["company_id", "property_id", "rate_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_lines_tenant_id": {
+          "name": "billing_lines_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        },
+        "billing_line_code": {
+          "name": "billing_line_code",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "invoice_id", "code"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_line_amount": {
+          "name": "billing_line_amount",
+          "value": "\"billing_invoice_lines\".\"amount_minor\">0 AND \"billing_invoice_lines\".\"amount_minor\"<=999999999999999"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_payments": {
+      "name": "billing_payments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invoice_id": {
+          "name": "invoice_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payer_snapshot": {
+          "name": "payer_snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference": {
+          "name": "reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference_key": {
+          "name": "reference_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_date": {
+          "name": "received_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "recorded_by": {
+          "name": "recorded_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verified_by": {
+          "name": "verified_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "verification": {
+          "name": "verification",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_payments_company_id_companies_id_fk": {
+          "name": "billing_payments_company_id_companies_id_fk",
+          "tableFrom": "billing_payments",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_payments_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_payments_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_payments",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_payments_company_id_property_id_invoice_id_billing_invoices_company_id_property_id_id_fk": {
+          "name": "billing_payments_company_id_property_id_invoice_id_billing_invoices_company_id_property_id_id_fk",
+          "tableFrom": "billing_payments",
+          "tableTo": "billing_invoices",
+          "columnsFrom": ["company_id", "property_id", "invoice_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_payments_tenant_id": {
+          "name": "billing_payments_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        },
+        "billing_payment_reference": {
+          "name": "billing_payment_reference",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "method", "reference_key"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_payment_amount": {
+          "name": "billing_payment_amount",
+          "value": "\"billing_payments\".\"amount_minor\">0 AND \"billing_payments\".\"amount_minor\"<=999999999999999"
+        },
+        "billing_payment_method": {
+          "name": "billing_payment_method",
+          "value": "\"billing_payments\".\"method\" IN ('cash','bank_transfer')"
+        },
+        "billing_payment_state": {
+          "name": "billing_payment_state",
+          "value": "(\"billing_payments\".\"state\"='pending' AND \"billing_payments\".\"verified_by\" IS NULL AND \"billing_payments\".\"verification\" IS NULL) OR (\"billing_payments\".\"state\" IN ('verified','posted') AND \"billing_payments\".\"verified_by\" IS NOT NULL AND \"billing_payments\".\"verified_by\"<>\"billing_payments\".\"recorded_by\" AND length(\"billing_payments\".\"verification\")>=3)"
+        },
+        "billing_payment_date": {
+          "name": "billing_payment_date",
+          "value": "isfinite(\"billing_payments\".\"received_date\")"
+        },
+        "billing_payment_ref_key": {
+          "name": "billing_payment_ref_key",
+          "value": "\"billing_payments\".\"reference\" ~ '^[A-Za-z0-9 ./_-]{1,100}$' AND \"billing_payments\".\"reference_key\"=upper(regexp_replace(btrim(\"billing_payments\".\"reference\"),' +',' ','g') COLLATE \"C\") AND length(\"billing_payments\".\"reference_key\")>0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_rates": {
+      "name": "billing_rates",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_minor": {
+          "name": "amount_minor",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_rates_company_id_companies_id_fk": {
+          "name": "billing_rates_company_id_companies_id_fk",
+          "tableFrom": "billing_rates",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_rates_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_rates_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_rates",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_rates_company_id_property_id_unit_id_units_company_id_property_id_id_fk": {
+          "name": "billing_rates_company_id_property_id_unit_id_units_company_id_property_id_id_fk",
+          "tableFrom": "billing_rates",
+          "tableTo": "units",
+          "columnsFrom": ["company_id", "property_id", "unit_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_rates_tenant_id": {
+          "name": "billing_rates_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_rate_amount": {
+          "name": "billing_rate_amount",
+          "value": "\"billing_rates\".\"amount_minor\">0 AND \"billing_rates\".\"amount_minor\"<=999999999999999"
+        },
+        "billing_rate_period": {
+          "name": "billing_rate_period",
+          "value": "isfinite(\"billing_rates\".\"start_date\") AND (\"billing_rates\".\"end_date\" IS NULL OR (isfinite(\"billing_rates\".\"end_date\") AND \"billing_rates\".\"end_date\">\"billing_rates\".\"start_date\"))"
+        },
+        "billing_rate_code": {
+          "name": "billing_rate_code",
+          "value": "\"billing_rates\".\"code\" ~ '^[A-Z][A-Z0-9_-]{0,39}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_receipts": {
+      "name": "billing_receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_number": {
+          "name": "receipt_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "receipt_date": {
+          "name": "receipt_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_receipts_company_id_companies_id_fk": {
+          "name": "billing_receipts_company_id_companies_id_fk",
+          "tableFrom": "billing_receipts",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_receipts_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_receipts_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_receipts",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_receipts_company_id_property_id_payment_id_billing_payments_company_id_property_id_id_fk": {
+          "name": "billing_receipts_company_id_property_id_payment_id_billing_payments_company_id_property_id_id_fk",
+          "tableFrom": "billing_receipts",
+          "tableTo": "billing_payments",
+          "columnsFrom": ["company_id", "property_id", "payment_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_receipts_tenant_id": {
+          "name": "billing_receipts_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        },
+        "billing_receipt_number": {
+          "name": "billing_receipt_number",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "receipt_number"]
+        },
+        "billing_receipt_payment": {
+          "name": "billing_receipt_payment",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "payment_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_receipt_date": {
+          "name": "billing_receipt_date",
+          "value": "isfinite(\"billing_receipts\".\"receipt_date\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_requests": {
+      "name": "billing_requests",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_requests_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_requests_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_requests",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_requests_company_id_request_id_pk": {
+          "name": "billing_requests_company_id_request_id_pk",
+          "columns": ["company_id", "request_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.billing_reversals": {
+      "name": "billing_reversals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reversal_date": {
+          "name": "reversal_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_reversals_company_id_companies_id_fk": {
+          "name": "billing_reversals_company_id_companies_id_fk",
+          "tableFrom": "billing_reversals",
+          "tableTo": "companies",
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_reversals_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_reversals_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_reversals",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "billing_reversals_company_id_property_id_payment_id_billing_payments_company_id_property_id_id_fk": {
+          "name": "billing_reversals_company_id_property_id_payment_id_billing_payments_company_id_property_id_id_fk",
+          "tableFrom": "billing_reversals",
+          "tableTo": "billing_payments",
+          "columnsFrom": ["company_id", "property_id", "payment_id"],
+          "columnsTo": ["company_id", "property_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "billing_reversals_tenant_id": {
+          "name": "billing_reversals_tenant_id",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "property_id", "id"]
+        },
+        "billing_reversal_once": {
+          "name": "billing_reversal_once",
+          "nullsNotDistinct": false,
+          "columns": ["company_id", "payment_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "billing_reversal_reason": {
+          "name": "billing_reversal_reason",
+          "value": "length(btrim(\"billing_reversals\".\"reason\"))>=3 AND isfinite(\"billing_reversals\".\"reversal_date\")"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.billing_workspaces": {
+      "name": "billing_workspaces",
+      "schema": "",
+      "columns": {
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "property_id": {
+          "name": "property_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "billing_workspaces_company_id_property_id_properties_company_id_id_fk": {
+          "name": "billing_workspaces_company_id_property_id_properties_company_id_id_fk",
+          "tableFrom": "billing_workspaces",
+          "tableTo": "properties",
+          "columnsFrom": ["company_id", "property_id"],
+          "columnsTo": ["company_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "billing_workspaces_company_id_property_id_pk": {
+          "name": "billing_workspaces_company_id_property_id_pk",
+          "columns": ["company_id", "property_id"]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "billing_revision": {
+          "name": "billing_revision",
+          "value": "\"billing_workspaces\".\"revision\">=0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": { "unitrally_auth": "unitrally_auth" },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": { "schemas": {}, "tables": {}, "columns": {} },
+  "id": "3c6d724c-a628-4469-8ef8-93cb0f9fc9c5",
+  "prevId": "ae1c1ebc-2f78-42ab-8ef4-dccc1c757257"
+}

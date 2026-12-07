@@ -1,0 +1,64 @@
+{
+  "databaseACL": [
+    {
+      "acl": "{=Tc/neondb_owner,neondb_owner=CTc/neondb_owner,neon_superuser=CTc/neondb_owner,unitrally_runtime=c/neondb_owner}"
+    }
+  ],
+  "schemas": [
+    {
+      "nspname": "drizzle",
+      "owner": "neondb_owner",
+      "acl": "{neondb_owner=UC/neondb_owner}"
+    },
+    {
+      "nspname": "public",
+      "owner": "pg_database_owner",
+      "acl": "{pg_database_owner=UC/pg_database_owner,=U/pg_database_owner,unitrally_runtime=U/pg_database_owner}"
+    },
+    {
+      "nspname": "unitrally_auth",
+      "owner": "neondb_owner",
+      "acl": "{neondb_owner=UC/neondb_owner}"
+    },
+    {
+      "nspname": "unitrally_extensions",
+      "owner": "neondb_owner",
+      "acl": "{neondb_owner=UC/neondb_owner}"
+    }
+  ],
+  "defaults": [
+    {
+      "rolname": "cloud_admin",
+      "schema": "public",
+      "type": "S",
+      "acl": "{neon_superuser=r*w*U*/cloud_admin}"
+    },
+    {
+      "rolname": "cloud_admin",
+      "schema": "public",
+      "type": "r",
+      "acl": "{neon_superuser=a*r*w*d*D*m*/cloud_admin}"
+    },
+    {
+      "rolname": "neondb_owner",
+      "schema": "global",
+      "type": "T",
+      "acl": "{neondb_owner=U/neondb_owner}"
+    },
+    {
+      "rolname": "neondb_owner",
+      "schema": "global",
+      "type": "f",
+      "acl": "{neondb_owner=X/neondb_owner}"
+    }
+  ],
+  "memberships": [
+    {
+      "granted_role": "unitrally_runtime",
+      "member": "neondb_owner",
+      "admin_option": true,
+      "inherit_option": false,
+      "set_option": false
+    }
+  ]
+}

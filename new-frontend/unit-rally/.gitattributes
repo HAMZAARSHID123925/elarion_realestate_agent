@@ -1,0 +1,34 @@
+# Canonical LF keeps source/package hashes and Prettier stable on Windows.
+* text=auto eol=lf
+# Migration hashes must remain identical across Windows and Unix checkouts.
+db/migrations/*.sql text eol=lf
+db/migrations/phase1-package.json text eol=lf
+docs/02-management/security/milestone2*.sql text eol=lf
+docs/02-management/security/milestone2b-package.json text eol=lf
+docs/02-management/security/milestone-a*.sql text eol=lf
+docs/02-management/security/milestone-a-package.json text eol=lf
+docs/02-management/security/milestone-b*.sql text eol=lf
+docs/02-management/security/milestone-b-package.json text eol=lf
+docs/02-management/security/milestone-c*.sql text eol=lf
+docs/02-management/security/milestone-c-package.json text eol=lf
+docs/02-management/security/phase1-worker*.sql text eol=lf
+docs/02-management/security/phase1-worker-package.json text eol=lf
+db/activation-head/*.json text eol=lf
+# Execution-source hashes must also survive Windows/Linux checkouts.
+scripts/*.ts text eol=lf
+scripts/lib/*.ts text eol=lf
+src/lib/db/environment.ts text eol=lf
+src/lib/db/security.ts text eol=lf
+src/server/auth/environment.ts text eol=lf
+docs/02-management/security/phase1-execution-package.json text eol=lf
+docs/02-management/security/phase1-activation-approval.example.json text eol=lf
+
+# Phase 2 offline candidate bytes must survive Windows checkout unchanged.
+db/phase2-candidates/*.sql text eol=lf
+db/phase2-candidates/*.json text eol=lf
+docs/02-management/security/phase2-integrity.sql text eol=lf
+
+# Phase 3 offline candidate bytes must remain stable across checkouts.
+db/phase3-candidates/*.sql text eol=lf
+db/phase3-candidates/*.json text eol=lf
+docs/02-management/security/phase3-integrity.sql text eol=lf

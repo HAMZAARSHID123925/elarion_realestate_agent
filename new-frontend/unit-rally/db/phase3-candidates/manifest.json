@@ -1,0 +1,7 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "parent": "db/phase2-candidates/0003_snapshot.json",
+  "migration": "0004_billing_candidate.sql",
+  "sha256": "4f51032c617815ee490f008770464f649d4aebeee00ed0d4b224c3bbc696a07e",
+  "execution": "NONE; not in the applied journal"
+}

@@ -1,0 +1,31 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "target": {
+    "project": "damp-sun-42828904",
+    "branch": "br-solitary-dawn-b400xlnv",
+    "database": "neondb",
+    "operator": "neondb_owner"
+  },
+  "files": [
+    {
+      "path": "docs/02-management/security/milestone2-security-candidate.sql",
+      "sha256": "61251c00b7880f819a836138aff1b8771a6fd547ab461c015acddc462b3efbbd"
+    },
+    {
+      "path": "docs/02-management/security/milestone2b-invitation-candidate.sql",
+      "sha256": "a0068fe2122901f9288fdf2f023ceb6eb26d803077a2f974e3c741a48bf8924b"
+    },
+    {
+      "path": "docs/02-management/security/milestone2b-temp-candidate.sql",
+      "sha256": "42747d4bcd6f07df1a2ec77995e062eb82db08ea4b0c555c521dc4756151371d"
+    },
+    {
+      "path": "docs/02-management/security/milestone2b-login-candidate.sql",
+      "sha256": "950558e21ee09ae34e46b9c10ccf3a2bd9079ebddfd7e761a8db161487ec7fbe"
+    },
+    {
+      "path": "docs/02-management/security/milestone2b-verification.sql",
+      "sha256": "7f95dcdd7b5a1e7a77c4f61f21b21368aaf98521ded4458adeebd98d29ec004b"
+    }
+  ]
+}

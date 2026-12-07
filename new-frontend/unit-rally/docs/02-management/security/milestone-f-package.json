@@ -1,0 +1,166 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "target": {
+    "project": "damp-sun-42828904",
+    "branch": "br-solitary-dawn-b400xlnv",
+    "database": "neondb"
+  },
+  "files": [
+    {
+      "path": "docs/02-management/security/milestone-f-development-access-candidate.sql",
+      "sha256": "efb826780d896347ba4941867a061f4d851646161aa7a4e9de142b7bb14e4cf5"
+    },
+    {
+      "path": "src/server/development/bootstrap-plan.ts",
+      "sha256": "e521419e6ead7dfa4a7f01d02a79b183a76970e1c0aded9ce71e2a8bbb54097a"
+    },
+    {
+      "path": "src/server/development/application.ts",
+      "sha256": "6b1d5348559063935f6fbd52af3cfb1404cca4aafc59e47a8d196dde443b45d4"
+    },
+    {
+      "path": "src/server/development/configuration.ts",
+      "sha256": "eba83c5f35891bd6fd3aa9aa18bdc6b3673749a09e2d1ced1794f6d7a81e053a"
+    },
+    {
+      "path": "src/server/development/database-target.ts",
+      "sha256": "c034e0f07cddcea98f737f2d020e054e56491f0d2b168186380ccd8b804aed7f"
+    },
+    {
+      "path": "src/server/development/approved-binding.ts",
+      "sha256": "74ca14fcc21820d4e4aaa45454dcb0435550c579c363e005b249c45aef796cce"
+    },
+    {
+      "path": "src/server/development/route-adapters.ts",
+      "sha256": "bb71943f919a1affe7a8a4a75a60580d30b578f208c44918a62def717de6fe8b"
+    },
+    {
+      "path": "src/server/development/inbox-http.ts",
+      "sha256": "cad96de3c85f16679309364bb802c6db17d9e7af8392abcada4aee66373d6b64"
+    },
+    {
+      "path": "src/server/development/email-sink.ts",
+      "sha256": "85f23ccb8a73e4ad6e5572e5f3c229f6ab9a2656f6dc9e92ab4f347800cfc94a"
+    },
+    {
+      "path": "src/app/api/development/inbox/route.ts",
+      "sha256": "4b1fe74f8212658d2893b5ced0af3d97e964d8627a36e3d8f4f976f1348aabaf"
+    },
+    {
+      "path": "src/server/auth/database.ts",
+      "sha256": "29947d611ec42bee5840b0e4bf4568cbaa2661f496d3c13a9de4c523805f14f9"
+    },
+    {
+      "path": "src/server/auth/restricted-runtime.ts",
+      "sha256": "14d0d9ba09bfa1390ac2e006b4d72efda2ea77c14a678e43d0f7cf4cfca6a5c2"
+    },
+    {
+      "path": "src/server/auth/runtime.ts",
+      "sha256": "2d8594c184627354f99884c83cc0f182eaf6bd972ecc2017296e225359fea169"
+    },
+    {
+      "path": "src/server/auth/onboarding-runtime.ts",
+      "sha256": "29b4b8b89c3d55067aa8f1c531713f32b4ac3f620122256277a5559523225a91"
+    },
+    {
+      "path": "src/server/buildings/runtime.ts",
+      "sha256": "80c593bdcd493a4eeb8b0d6ccfa97f6f16f00873c935d7c6cd2714ddc993cfbc"
+    },
+    {
+      "path": "src/server/staff/runtime.ts",
+      "sha256": "2d0b5ed88d9ebad66b2f8cfd508cfcef177d0b7f1ac3c9c374e29fe1702247a8"
+    },
+    {
+      "path": "src/server/staff/mail-connection.ts",
+      "sha256": "fdd1df3c2006c9c587644110959f8bf9f524c2ccf6cab7512700a5fb56d67a2d"
+    },
+    {
+      "path": "scripts/check-milestone-f.ts",
+      "sha256": "a015b2c4d516b25bae15d9e641c2b345c3f8071a7a03cdd51325970a271292bd"
+    },
+    {
+      "path": "scripts/execute-milestone-f.ts",
+      "sha256": "f9305561b1f0514d346f2d8fa4bcdfd48de2f9161af95f559d6e773e2699c8f5"
+    },
+    {
+      "path": "scripts/lib/milestone-f-execution.ts",
+      "sha256": "3fa5897c1ca1bbe4fb660c91bb66a1cd4fbedab1da372041bfe78dbfa5d6cf31"
+    },
+    {
+      "path": "scripts/accept-neon-development.ts",
+      "sha256": "54343f60481c031c96009f8a4f2f9937ef9d3af8e061c63d777a290f7e1c8e5c"
+    },
+    {
+      "path": "scripts/lib/neon-acceptance.ts",
+      "sha256": "baca2a8a754541b3b1826228612b5a2f11c392d4b8da7bdf800863319c5884ee"
+    },
+    {
+      "path": "scripts/lib/f-synthetic-role.ts",
+      "sha256": "d1aeeae2721e5531c764098208f800f328a3276a96671785df56aeb2158ea765"
+    },
+    {
+      "path": "playwright.neon.config.ts",
+      "sha256": "f5f8fd096e82820099fad5f6065dd8e828cc506dfb9fff5364da06303c687f29"
+    },
+    {
+      "path": "tests/neon/persistence.spec.ts",
+      "sha256": "db9de0bae541ec8dbbda0ee6d3c8a841c2292de0f6feaf68aaf9840b2dc52901"
+    },
+    {
+      "path": "src/server/auth/role-proposals.ts",
+      "sha256": "b1634c3d6a615486c377fbfbd3d9437a20866cc039303fc3a50ce32af5ef3792"
+    },
+    {
+      "path": "scripts/execute-activation.ts",
+      "sha256": "963944b9a3c45a9832e04f882bff7fc22cf3aec4962c7134b103ce20409003b8"
+    },
+    {
+      "path": "scripts/lib/execution-package.ts",
+      "sha256": "8d6a6bb44e78d4111e948ed8fb760bbed54602e497f01844e3b7158aee3a27e4"
+    },
+    {
+      "path": "scripts/lib/phase1-activation-execution.ts",
+      "sha256": "474d03a6505a7bfda9f35157033d7fa1a1305a1efb03174a000fcb7f428c107f"
+    },
+    {
+      "path": "scripts/phase1-activation-plan.ts",
+      "sha256": "4ac35c2f2d46140e79c49d529e5ef619b3f5380bb520ac6b35753c32c69c2805"
+    },
+    {
+      "path": "scripts/milestone-a-package.ts",
+      "sha256": "51d80c87261da9032c8a386ffda8d889ba694573fdf1fe23307a8c3a008d120c"
+    },
+    {
+      "path": "scripts/check-security-activation.ts",
+      "sha256": "8aae592d283f02d7a9d1481348f31c024b90a60c4106f625d6b4e56dc6c06caa"
+    },
+    {
+      "path": "scripts/lib/phase1-migration-package.ts",
+      "sha256": "0362d967df86f604a02a11208ba2a8b03365b38fe10f0bea7b15942490d9ba24"
+    },
+    {
+      "path": "scripts/lib/function-security.ts",
+      "sha256": "2d2095f8ae12e46da0781817e71b0a398152472c20d7ec8b437759de8dce3b2a"
+    },
+    {
+      "path": "scripts/lib/milestone-a-execution.ts",
+      "sha256": "4f5978e3ca09ccda3e43631cdab724ced2a1700e05b83fd49679512d8d9b8bab"
+    },
+    {
+      "path": "src/lib/db/environment.ts",
+      "sha256": "185740b066450059484d429b8d2209e7e341b446d7477429c3aaee4c9f45ff6a"
+    },
+    {
+      "path": "src/lib/db/security.ts",
+      "sha256": "31c9f3a51b82042574a7531d116a9f84aa7a83a7eaef84a157b30619980eb7cf"
+    },
+    {
+      "path": "src/server/auth/environment.ts",
+      "sha256": "dace7c28d967a6c312e515bc898d72d1616a3767e3c339bcd31a41683c8682be"
+    },
+    {
+      "path": "docs/02-management/security/phase1-execution-package.json",
+      "sha256": "ff9f0184df6ab9fc35db00ef74855d2bc790f444c2308337d7e5d5bba7d6359f"
+    }
+  ]
+}

@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>UnitRally Phase 3 — Receipt Detail and Print</title>
+<!-- Google Fonts: Geist Sans and Public Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=Public+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "on-primary-fixed": "#181e00",
+            "tertiary": "#3f6372",
+            "secondary": "#586421",
+            "on-tertiary": "#ffffff",
+            "error-container": "#ffdad6",
+            "on-surface-variant": "#454935",
+            "on-tertiary-container": "#486c7c",
+            "on-tertiary-fixed": "#001f29",
+            "tertiary-fixed": "#c2e8fa",
+            "on-background": "#171d13",
+            "surface-container-highest": "#dde5d4",
+            "surface-container-high": "#e3ebda",
+            "surface-variant": "#dde5d4",
+            "inverse-on-surface": "#ecf3e2",
+            "on-secondary-container": "#5d6a27",
+            "surface-tint": "#556500",
+            "surface-dim": "#d5ddcc",
+            "primary-fixed": "#d1f045",
+            "on-surface": "#171d13",
+            "surface-container": "#e9f1df",
+            "on-primary-fixed-variant": "#3f4c00",
+            "error": "#ba1a1a",
+            "surface-container-low": "#eff6e5",
+            "on-primary": "#ffffff",
+            "primary": "#556500",
+            "surface": "#f4fceb",
+            "on-secondary": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "on-error": "#ffffff",
+            "tertiary-fixed-dim": "#a7ccde",
+            "on-secondary-fixed-variant": "#404c0a",
+            "on-tertiary-fixed-variant": "#264b5a",
+            "on-primary-container": "#5d6f00",
+            "surface-bright": "#f4fceb",
+            "outline": "#767963",
+            "background": "#f4fceb",
+            "secondary-container": "#dbea98",
+            "primary-fixed-dim": "#b6d327",
+            "tertiary-container": "#c7edff",
+            "secondary-fixed-dim": "#bfce7f",
+            "on-error-container": "#93000a",
+            "secondary-fixed": "#dbea98",
+            "outline-variant": "#c6c9af",
+            "inverse-primary": "#b6d327",
+            "on-secondary-fixed": "#181e00",
+            "inverse-surface": "#2b3227",
+            "primary-container": "#d6f54a"
+          },
+          borderRadius: {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            headline: ["Geist", "sans-serif"],
+            display: ["Geist", "sans-serif"],
+            body: ["Geist", "sans-serif"],
+            label: ["Public Sans", "sans-serif"]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+    }
+    .material-symbols-outlined.fill-icon {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    /* Tabular numerals for dense operational metrics */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Print media styles */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-voucher, #printable-voucher * {
+        visibility: visible;
+      }
+      #printable-voucher {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 24px;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body antialiased min-h-screen flex flex-col selection:bg-primary-container selection:text-inverse-surface">
+<!-- ========================================================================= -->
+<!-- TOP DEMO WARNING BANNER (Sticky across all Phase 3 interfaces)           -->
+<!-- ========================================================================= -->
+<div class="no-print bg-inverse-surface text-surface-container-high px-4 py-1.5 text-xs font-label tracking-wide flex items-center justify-between border-b border-outline/30 z-40 select-none">
+<div class="flex items-center gap-2">
+<span class="inline-block w-2 h-2 rounded-full bg-primary-container animate-pulse"></span>
+<span class="font-semibold text-primary-container">SYNTHETIC DEMO ONLY</span>
+<span class="text-outline-variant">·</span>
+<span class="text-surface-container-highest">Changes reset on refresh · No Neon data loaded · No live banking or automatic payment gateways active.</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="text-[11px] font-mono text-outline-variant">READ-ONLY AUDIT STATUS | v3.4-SYNTHETIC</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-variant/20 text-primary-container text-[10px] font-mono font-medium">PHASE 3 CERTIFIED</span>
+</div>
+</div>
+<div class="flex flex-1 min-h-[calc(100vh-32px)]">
+<!-- ========================================================================= -->
+<!-- SIDE NAVIGATION BAR (As dictated by Shared Components JSON)              -->
+<!-- ========================================================================= -->
+<aside class="no-print bg-inverse-surface fixed top-0 bottom-0 left-0 w-60 z-30 border-r border-outline-variant/20 flex flex-col h-full justify-between p-4 pt-11 select-none">
+<!-- Sidebar Header & Brand -->
+<div class="space-y-6">
+<div class="px-2 pt-2">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-inverse-surface shadow-sm">
+<span class="material-symbols-outlined fill-icon text-inverse-surface text-xl">corporate_fare</span>
+</div>
+<div>
+<div class="font-headline text-lg font-bold text-surface-container-lowest tracking-tight leading-none">UnitRally</div>
+<div class="text-[11px] text-outline-variant font-label mt-1">Frontier Property Management · Demo</div>
+</div>
+</div>
+</div>
+<!-- Scope Badge / Fast Indicator -->
+<div class="bg-surface-variant/10 rounded-lg p-2.5 border border-outline-variant/15">
+<div class="text-[10px] uppercase font-mono tracking-wider text-outline-variant">Active Workspace</div>
+<div class="text-xs font-semibold text-surface-container-lowest mt-0.5 flex items-center justify-between">
+<span>Gulmohar Heights</span>
+<span class="text-[10px] font-mono bg-surface-variant/25 text-primary-container px-1.5 py-0.5 rounded">BLD-0045</span>
+</div>
+</div>
+<!-- Main Navigation Links -->
+<nav class="space-y-1">
+<!-- Overview -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm font-medium" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Overview</span>
+</a>
+<!-- Buildings -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm font-medium" href="#">
+<span class="material-symbols-outlined">apartment</span>
+<span>Buildings</span>
+</a>
+<!-- Units -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm font-medium" href="#">
+<span class="material-symbols-outlined">door_front</span>
+<span>Units</span>
+</a>
+<!-- Billing (Active Phase 3 Tab) -->
+<a class="bg-primary-container text-inverse-surface font-semibold rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm shadow-sm" href="#">
+<span class="material-symbols-outlined fill-icon">receipt_long</span>
+<span class="flex-1">Billing</span>
+<span class="text-[10px] font-mono bg-inverse-surface/15 px-1.5 py-0.2 rounded font-bold">P3</span>
+</a>
+<!-- Staff & Access -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm font-medium" href="#">
+<span class="material-symbols-outlined">badge</span>
+<span>Staff &amp; Access</span>
+</a>
+<!-- Activity -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm font-medium" href="#">
+<span class="material-symbols-outlined">history</span>
+<span>Activity</span>
+</a>
+<!-- Settings -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors text-sm font-medium" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Sidebar Footer Section -->
+<div class="pt-4 border-t border-outline-variant/15 space-y-3">
+<button class="w-full bg-surface-variant/15 hover:bg-surface-variant/25 text-surface-container-lowest text-xs font-semibold py-2 px-3 rounded-lg border border-outline-variant/20 flex items-center justify-center gap-2 transition-colors">
+<span class="material-symbols-outlined text-sm">add</span>
+<span>Add Building</span>
+</button>
+<div class="flex items-center gap-3 px-2 py-2 rounded-lg bg-surface-variant/5">
+<div class="w-8 h-8 rounded-full bg-primary-container text-inverse-surface flex items-center justify-center font-bold text-xs">
+            AK
+          </div>
+<div class="flex-1 min-w-0">
+<div class="text-xs font-semibold text-surface-container-lowest truncate">Ayesha Khan</div>
+<div class="text-[10px] text-outline-variant truncate">Company Admin · Lead</div>
+</div>
+<span class="material-symbols-outlined text-outline-variant text-base">expand_more</span>
+</div>
+</div>
+</aside>
+<!-- ========================================================================= -->
+<!-- MAIN WORKSPACE CANVAS                                                     -->
+<!-- ========================================================================= -->
+<div class="flex-1 ml-60 flex flex-col min-w-0">
+<!-- TOP NAV / BREADCRUMB BAR (Per JSON specs: docked full-width pl-0 inside wrapper) -->
+<header class="no-print h-14 bg-surface-container-lowest border-b border-outline-variant/30 flex items-center justify-between px-8 z-20">
+<!-- Breadcrumbs -->
+<nav class="flex items-center gap-2 text-xs font-label text-on-surface-variant">
+<span class="hover:text-on-surface transition-colors cursor-pointer">Frontier Property Management</span>
+<span class="material-symbols-outlined text-xs text-outline">chevron_right</span>
+<span class="hover:text-on-surface transition-colors cursor-pointer">Billing</span>
+<span class="material-symbols-outlined text-xs text-outline">chevron_right</span>
+<span class="hover:text-on-surface transition-colors cursor-pointer">Monthly Bills</span>
+<span class="material-symbols-outlined text-xs text-outline">chevron_right</span>
+<span class="font-mono text-on-surface font-medium hover:underline cursor-pointer">BILL-GHM-202611-E101</span>
+<span class="material-symbols-outlined text-xs text-outline">chevron_right</span>
+<span class="font-semibold text-on-surface">Receipt RCT-9021</span>
+</nav>
+<!-- Right Quick Actions -->
+<div class="flex items-center gap-3">
+<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container text-xs font-medium text-on-surface border border-outline-variant/40">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Gulmohar Heights (Karachi)</span>
+<span class="font-mono text-[10px] text-on-surface-variant bg-surface-container-highest px-1 rounded">BLD-0045</span>
+</div>
+<button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="Notifications">
+<span class="material-symbols-outlined text-lg">notifications</span>
+</button>
+<button class="p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors" title="Audit Help Desk">
+<span class="material-symbols-outlined text-lg">help_outline</span>
+</button>
+</div>
+</header>
+<!-- MAIN CONTENT AREA -->
+<main class="flex-1 p-8 space-y-6 max-w-[1520px] w-full">
+<!-- Page Header & Action Controls Bar -->
+<div class="no-print flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2 border-b border-outline-variant/30">
+<div>
+<div class="flex items-center gap-3">
+<h1 class="text-2xl md:text-[28px] font-headline font-semibold text-on-surface tracking-tight">Receipt Detail &amp; Print Preview</h1>
+<span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-medium bg-primary-container text-inverse-surface border border-primary/20">
+                Phase 3 Billing Module
+              </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-container-highest text-secondary border border-outline-variant/40">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                Cleared Operational Receipt
+              </span>
+</div>
+<p class="text-xs text-on-surface-variant mt-1 font-label flex items-center gap-2">
+<span>Receipt Record: <strong class="font-mono text-on-surface">RCT-DEMO-9021-GHM</strong></span>
+<span class="text-outline">·</span>
+<span>Synthetic UUID: <code class="font-mono bg-surface-container px-1 py-0.5 rounded text-[11px]">uuid_rcpt_9021_8f9a_demo_v3</code></span>
+</p>
+</div>
+<!-- Controls -->
+<div class="flex items-center gap-2.5">
+<button class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-on-surface bg-surface-container-lowest border border-outline hover:bg-surface-container transition-colors rounded-lg">
+<span class="material-symbols-outlined text-base">arrow_back</span>
+<span>Back to Bill Details</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-on-surface bg-surface-container-lowest border border-outline hover:bg-surface-container transition-colors rounded-lg">
+<span class="material-symbols-outlined text-base">table_view</span>
+<span>Export Voucher CSV</span>
+</button>
+<!-- Direct Print Dialog Primary Button -->
+<button class="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-inverse-surface bg-primary-container hover:bg-primary-fixed-dim transition-colors rounded-lg shadow-sm border border-secondary/20" onclick="window.print()">
+<span class="material-symbols-outlined text-base">print</span>
+<span>Print Receipt (Local Browser Dialog)</span>
+</button>
+</div>
+</div>
+<!-- Print Guardrail Information Alert (Non-printable) -->
+<div class="no-print bg-surface-container-low border border-outline-variant/40 rounded-xl p-3.5 flex items-center justify-between gap-4">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-tertiary text-xl">info</span>
+<div class="text-xs">
+<span class="font-semibold text-on-surface">Offline-Safe Local Print:</span>
+<span class="text-on-surface-variant ml-1">Triggers native <code>window.print()</code> directly in your browser. Zero third-party cloud PDF renderers or outbound network calls are invoked. CSS print styles automatically strip navigation chrome for an A4/Letter memo slip.</span>
+</div>
+</div>
+<div class="text-[11px] font-mono text-tertiary bg-surface-container-lowest px-2 py-1 rounded border border-outline-variant/30 shrink-0">
+            MEDIA: @media print ready
+          </div>
+</div>
+<!-- 2-COLUMN BALANCED WORKSPACE GRID -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+<!-- ================================================================= -->
+<!-- COLUMN 1: SYNTHETIC PRINTABLE OFFICIAL VOUCHER DOCUMENT (7 Cols)   -->
+<!-- ================================================================= -->
+<div class="xl:col-span-7 space-y-4">
+<!-- Official Document Card (This part has the @media print selector) -->
+<div class="relative bg-surface-container-lowest rounded-xl border border-outline-variant/60 shadow-sm p-8 overflow-hidden select-text" id="printable-voucher">
+<!-- Translucent Diagonal Watermark -->
+<div class="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden z-10 opacity-[0.07] rotate-[-28deg]">
+<span class="text-5xl md:text-6xl font-headline font-black uppercase tracking-widest text-on-surface whitespace-nowrap border-8 border-current px-8 py-3">
+                  DEMO ONLY — NOT VALID FOR FINANCIAL SETTLEMENT
+                </span>
+</div>
+<!-- Top Perforation / Tear indicator -->
+<div class="no-print border-b-2 border-dashed border-outline-variant/40 -mx-8 -mt-2 pb-3 mb-6 px-8 flex items-center justify-between text-[11px] font-mono text-outline">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">content_cut</span>
+<span>DETACHABLE AUDIT COPY — TEAR ALONG PERFORATION FOR HARDCOPY ARCHIVE</span>
+</span>
+<span>SYSTEM SLIP #9021-P3</span>
+</div>
+<!-- Voucher Header -->
+<div class="flex items-start justify-between pb-6 border-b border-outline-variant/40">
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-xl text-primary">apartment</span>
+<h2 class="text-lg font-headline font-bold text-on-surface tracking-tight">Frontier Property Management Pvt. Ltd.</h2>
+</div>
+<p class="text-xs text-on-surface-variant font-medium">Operational Service Charge Cashier Memo &amp; Collection Receipt</p>
+<p class="text-[11px] text-outline font-mono">Building: Gulmohar Heights (BLD-0045) · Karachi South Operations Desk</p>
+</div>
+<div class="text-right">
+<div class="inline-block bg-surface-container px-3 py-1.5 rounded-lg border border-outline-variant/50">
+<div class="text-[10px] uppercase font-mono tracking-wider text-outline">Receipt Number</div>
+<div class="text-base font-mono font-bold text-on-surface tabular-nums">RCT-9021</div>
+</div>
+<div class="text-[11px] text-on-surface-variant mt-1.5 font-mono">
+                    Ref Bill: <span class="font-semibold text-on-surface">BILL-GHM-202611-E101</span>
+</div>
+</div>
+</div>
+<!-- Frozen Metadata Grid (2x3 key-value matrix) -->
+<div class="my-6 grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 rounded-lg bg-surface-container-low border border-outline-variant/30 text-xs">
+<div>
+<span class="text-[11px] text-outline font-label block">Unit Reference</span>
+<span class="font-semibold text-on-surface mt-0.5 block">Unit E-101 (Floor 1, Block E)</span>
+<span class="text-[10px] text-on-surface-variant font-mono">2-Bed Residential Flat</span>
+</div>
+<div>
+<span class="text-[11px] text-outline font-label block">Assessment Cycle</span>
+<span class="font-semibold text-on-surface mt-0.5 block">November 2026</span>
+<span class="text-[10px] text-on-surface-variant font-mono">01 Nov 2026 – 30 Nov 2026</span>
+</div>
+<div>
+<span class="text-[11px] text-outline font-label block">Received &amp; Posted Date</span>
+<span class="font-semibold text-on-surface mt-0.5 block">02 Nov 2026</span>
+<span class="text-[10px] text-on-surface-variant font-mono">11:42 PKT (Timestamp Locked)</span>
+</div>
+<div>
+<span class="text-[11px] text-outline font-label block">Synthetic Payer Contact</span>
+<span class="font-semibold text-on-surface mt-0.5 block">Synthetic Ayesha Khan</span>
+<span class="text-[9px] text-outline italic leading-tight block mt-0.5">Operational contact only; personal legal liability decoupled.</span>
+</div>
+<div>
+<span class="text-[11px] text-outline font-label block">Instrument Type &amp; Ref</span>
+<span class="font-semibold text-on-surface mt-0.5 block">Bank Transfer Deposit Slip</span>
+<span class="text-[10px] text-on-surface-variant font-mono">Slip Ref: SLIP-PKR-202611-1029</span>
+</div>
+<div>
+<span class="text-[11px] text-outline font-label block">Receiving Account / Desk</span>
+<span class="font-semibold text-on-surface mt-0.5 block">Meezan Bank Escrow</span>
+<span class="text-[10px] text-on-surface-variant font-mono">Branch #0418 · Ops Acc</span>
+</div>
+</div>
+<!-- Allocation Breakdown Table -->
+<div class="space-y-2">
+<div class="text-xs font-semibold text-on-surface uppercase tracking-wider font-mono">Allocation Breakdown (Nov 2026 Bill)</div>
+<div class="overflow-x-auto border border-outline-variant/40 rounded-lg">
+<table class="w-full text-left text-xs">
+<thead class="bg-surface-container font-mono text-[11px] text-on-surface-variant border-b border-outline-variant/40">
+<tr>
+<th class="py-2.5 px-3">Item Description</th>
+<th class="py-2.5 px-3 text-right">Assessed Total</th>
+<th class="py-2.5 px-3 text-right">Cleared Amount</th>
+<th class="py-2.5 px-3 text-right">Post-Receipt Balance</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/20 font-body">
+<tr>
+<td class="py-3 px-3">
+<div class="font-medium text-on-surface">Building Operating &amp; Maintenance Sinking Share</div>
+<div class="text-[10px] text-outline">Category: Routine communal maintenance fee (Elevator, security, janitorial)</div>
+</td>
+<td class="py-3 px-3 text-right font-mono tabular-nums text-on-surface">PKR 8,000</td>
+<td class="py-3 px-3 text-right font-mono tabular-nums font-semibold text-primary">PKR 4,000</td>
+<td class="py-3 px-3 text-right font-mono tabular-nums text-on-surface">PKR 4,000</td>
+</tr>
+<tr class="bg-surface-container-low/50">
+<td class="py-2 px-3 text-[11px] text-outline italic">
+                          Taxes, Penalties, Late Fines &amp; Surcharges (Strictly Excluded by System Rule)
+                        </td>
+<td class="py-2 px-3 text-right font-mono tabular-nums text-outline">PKR 0</td>
+<td class="py-2 px-3 text-right font-mono tabular-nums text-outline">PKR 0</td>
+<td class="py-2 px-3 text-right font-mono tabular-nums text-outline">PKR 0</td>
+</tr>
+</tbody>
+<tfoot class="bg-surface-container font-semibold border-t border-outline-variant/40 text-on-surface">
+<tr>
+<td class="py-3 px-3 text-xs">Total Cleared Allocation (This Receipt)</td>
+<td class="py-3 px-3 text-right font-mono tabular-nums text-outline">PKR 8,000</td>
+<td class="py-3 px-3 text-right font-mono tabular-nums text-sm text-on-surface bg-primary-container/40">PKR 4,000</td>
+<td class="py-3 px-3 text-right font-mono tabular-nums text-error">PKR 4,000 (Due)</td>
+</tr>
+</tfoot>
+</table>
+</div>
+</div>
+<!-- Sign-off Stamp & Dual Verification Block -->
+<div class="mt-8 pt-6 border-t border-outline-variant/40 grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+<div class="space-y-3">
+<div class="border border-outline-variant/40 rounded-lg p-3 bg-surface-container-low/60 text-[11px]">
+<div class="font-semibold text-on-surface flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm text-primary">verified_user</span>
+<span>Dual-Control Audit Signature Verification</span>
+</div>
+<div class="mt-2 space-y-1 text-on-surface-variant font-mono text-[10px]">
+<div>Intake Cashier: <span class="text-on-surface">Synthetic Ayesha Khan (Admin #AK-01)</span></div>
+<div>Second Verifier: <span class="text-on-surface">Audit Protocol Protocol #VER-8821</span></div>
+<div>Hash: <span class="text-outline">sha256-7fa98c41d019fba2488a09</span></div>
+</div>
+</div>
+</div>
+<div class="text-right space-y-2">
+<div class="inline-block border-2 border-primary/40 rounded-lg p-2.5 bg-primary-container/15 text-center min-w-[200px]">
+<div class="text-[9px] uppercase font-mono tracking-widest text-primary font-bold">FRONTIER CASHIER DESK</div>
+<div class="text-sm font-headline font-bold text-on-surface uppercase tracking-wider my-0.5">CLEARED &amp; POSTED</div>
+<div class="text-[10px] font-mono text-outline">02-NOV-2026 · KARACHI</div>
+</div>
+<div class="text-[10px] text-outline font-mono">Official Electronic Ledger Stamp</div>
+</div>
+</div>
+<!-- Legal & Non-Negotiable Disclaimer Footer -->
+<div class="mt-6 pt-4 border-t border-outline-variant/30 text-[10px] text-outline leading-relaxed space-y-1">
+<p>
+<strong>AUDIT NOTICE:</strong> This document is an internal operational record of manual offline payment evidence logged at the building management office. This document does not constitute a negotiable banking instrument, promissory note, or live automated clearance. Personal legal liability for unit assessments is decoupled from individual contact names shown herein.
+                </p>
+<div class="flex justify-between items-center font-mono text-[9px] text-outline-variant pt-1">
+<span>UnitRally P3 Voucher Engine</span>
+<span>Form-VCH-882 · Validated Offline</span>
+<span>Synthetic Dataset v3.4</span>
+</div>
+</div>
+</div>
+<!-- Helpful Document Interaction Note -->
+<div class="no-print bg-surface-container rounded-lg p-3 text-xs text-on-surface-variant flex items-center justify-between border border-outline-variant/30">
+<span class="flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-secondary">tune</span>
+<span>Need an adjusted print layout? Use your browser's Print Dialog (Destination: Save as PDF or Letter / A4).</span>
+</span>
+<button class="text-xs font-semibold text-primary hover:underline" onclick="window.print()">Launch Print Preview</button>
+</div>
+</div>
+<!-- ================================================================= -->
+<!-- COLUMN 2: OPERATIONAL CONTEXT, AUDIT TRACE & VOID GUARDRAILS      -->
+<!-- ================================================================= -->
+<div class="xl:col-span-5 space-y-6">
+<!-- 1. Summary KPI Metric Quad -->
+<div class="grid grid-cols-2 gap-3">
+<div class="bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/40 shadow-sm">
+<div class="text-[11px] font-label text-outline">Assessed Total</div>
+<div class="text-lg font-bold font-headline text-on-surface mt-0.5 tabular-nums">PKR 8,000</div>
+<div class="text-[10px] text-outline mt-1 font-mono">Full Nov 2026 Bill</div>
+</div>
+<div class="bg-surface-container-lowest p-3.5 rounded-xl border border-primary/30 shadow-sm relative overflow-hidden">
+<div class="absolute top-0 right-0 w-2 h-full bg-primary-container"></div>
+<div class="text-[11px] font-label text-primary font-medium">Verified Cleared</div>
+<div class="text-lg font-bold font-headline text-on-surface mt-0.5 tabular-nums">PKR 4,000</div>
+<div class="text-[10px] text-secondary font-mono">Partial Settlement</div>
+</div>
+<div class="bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/40 shadow-sm">
+<div class="text-[11px] font-label text-outline">Pending Balance</div>
+<div class="text-lg font-bold font-headline text-error mt-0.5 tabular-nums">PKR 4,000</div>
+<div class="text-[10px] text-outline mt-1 font-mono">50% Remaining Unpaid</div>
+</div>
+<div class="bg-surface-container-lowest p-3.5 rounded-xl border border-outline-variant/40 shadow-sm">
+<div class="text-[11px] font-label text-outline">Ledger Audit State</div>
+<div class="text-sm font-semibold text-on-surface mt-1 flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+<span>Cleared &amp; Locked</span>
+</div>
+<div class="text-[10px] text-outline mt-1 font-mono">Dual-Control Stamped</div>
+</div>
+</div>
+<!-- 2. Dual-Control Verification Step Trail -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-5 shadow-sm space-y-4">
+<div class="flex items-center justify-between border-b border-outline-variant/30 pb-3">
+<h3 class="text-sm font-headline font-semibold text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-primary">rule</span>
+<span>Operational Verification Audit Trail</span>
+</h3>
+<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-surface-container text-on-surface-variant">Step 3 of 3 Completed</span>
+</div>
+<!-- Stepper -->
+<div class="relative pl-6 space-y-5 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-outline-variant/40">
+<!-- Step 1 -->
+<div class="relative">
+<div class="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-primary flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[10px] fill-icon">check</span>
+</div>
+<div class="text-xs font-semibold text-on-surface">Step 1: Physical Slip Intake Logged</div>
+<p class="text-[11px] text-on-surface-variant mt-0.5">
+                    Cashier received Meezan Bank deposit counterfoil <code>#SLIP-PKR-202611-1029</code> at building desk. Amount recorded: PKR 4,000.
+                  </p>
+<div class="text-[10px] font-mono text-outline mt-1">Logged by Ayesha Khan · 02 Nov 2026, 11:20 PKT</div>
+</div>
+<!-- Step 2 -->
+<div class="relative">
+<div class="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-primary flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[10px] fill-icon">check</span>
+</div>
+<div class="text-xs font-semibold text-on-surface">Step 2: Ledger Cross-Verification Matched</div>
+<p class="text-[11px] text-on-surface-variant mt-0.5">
+                    Cross-referenced against Escrow account statement #0418 entry date. Verified non-duplication of slip reference.
+                  </p>
+<div class="text-[10px] font-mono text-outline mt-1">Protocol #VER-8821 · 02 Nov 2026, 11:38 PKT</div>
+</div>
+<!-- Step 3 -->
+<div class="relative">
+<div class="absolute -left-6 top-0.5 w-4 h-4 rounded-full bg-primary flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[10px] fill-icon">check</span>
+</div>
+<div class="text-xs font-semibold text-on-surface">Step 3: Cleared &amp; Balance Reduced</div>
+<p class="text-[11px] text-on-surface-variant mt-0.5">
+                    Receipt RCT-9021 issued. Unit E-101 pending bill balance reduced from PKR 8,000 to PKR 4,000. Immutable ledger hash logged.
+                  </p>
+<div class="text-[10px] font-mono text-outline mt-1">Status: Verified &amp; Cleared · 02 Nov 2026, 11:42 PKT</div>
+</div>
+</div>
+</div>
+<!-- 3. Reversal & Void Guardrail Lifecycle Callout -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-5 shadow-sm space-y-4">
+<div class="flex items-start justify-between">
+<div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-error text-lg">cancel_presentation</span>
+<h3 class="text-sm font-headline font-semibold text-on-surface">Reversal &amp; Void State Lifecycle</h3>
+</div>
+<p class="text-[11px] text-on-surface-variant mt-1">
+                    Standard operating procedure for misfiled, bouncing, or duplicate deposit slips.
+                  </p>
+</div>
+<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-error-container text-on-error-container font-semibold">
+                  AUDIT GUARDRAIL
+                </span>
+</div>
+<!-- Educational Architecture Explanation -->
+<div class="bg-surface-container-low rounded-lg p-3 text-xs space-y-2 border border-outline-variant/30">
+<div class="font-medium text-on-surface flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm text-tertiary">lock_reset</span>
+<span>How Voiding Works in UnitRally Ledger:</span>
+</div>
+<ul class="text-[11px] text-on-surface-variant space-y-1.5 list-disc list-inside">
+<li><strong>Original Record Retained:</strong> RCT-9021 is never deleted from database tables; it is flagged as <code>VOID (Reversed)</code>.</li>
+<li><strong>Reason Required:</strong> Requires mandatory justification memo (e.g. <em>"Duplicate bank slip entered in error"</em>).</li>
+<li><strong>Automatic Balance Restoration:</strong> Unit E-101 unpaid bill balance immediately restores back to PKR 8,000.</li>
+<li><strong>Strictly Non-Financial:</strong> Voiding does NOT initiate bank refunds or automated cash transfers.</li>
+</ul>
+</div>
+<!-- Reversal Action Button (Simulation Guardrail) -->
+<div class="pt-2 flex flex-col gap-2">
+<button class="w-full py-2.5 px-4 rounded-lg bg-surface-container-high text-outline cursor-not-allowed text-xs font-semibold flex items-center justify-center gap-2 border border-outline-variant/40" disabled="">
+<span class="material-symbols-outlined text-base">block</span>
+<span>Simulate Void / Reversal Action (Read-Only Demo)</span>
+</button>
+<div class="text-[10px] text-outline text-center font-mono">
+                  Disabled in demonstration canvas. Requires verified Company Admin dual-authorization.
+                </div>
+</div>
+</div>
+<!-- 4. Linked Bill Reference Widget -->
+<div class="bg-surface-container-low rounded-xl border border-outline-variant/40 p-4 flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-surface-container-highest flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-lg">receipt</span>
+</div>
+<div>
+<div class="text-xs font-semibold text-on-surface">Parent Bill: BILL-GHM-202611-E101</div>
+<div class="text-[11px] text-on-surface-variant font-mono">Cycle: Nov 2026 · Total Assessed: PKR 8,000</div>
+</div>
+</div>
+<a class="text-xs font-semibold text-primary hover:underline flex items-center gap-1" href="#">
+<span>Inspect Bill</span>
+<span class="material-symbols-outlined text-sm">arrow_forward</span>
+</a>
+</div>
+</div>
+</div>
+<!-- ========================================================================= -->
+<!-- BOTTOM PANEL: EDGE STATES & ARCHITECTURAL SYSTEM PREVIEWS                 -->
+<!-- ========================================================================= -->
+<div class="no-print pt-6 border-t border-outline-variant/30 space-y-4">
+<div class="flex items-center justify-between">
+<h3 class="text-sm font-headline font-semibold text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-base text-tertiary">layers</span>
+<span>Phase 3 System Previews &amp; Edge-State Specifications</span>
+</h3>
+<span class="text-xs text-outline font-mono">Visual specifications for edge-case rendering</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<!-- Card 1: VOID Receipt Variant Preview -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-4 shadow-sm relative overflow-hidden">
+<div class="flex items-center justify-between mb-2">
+<span class="text-xs font-semibold text-on-surface">Preview: Void Receipt State</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-error-container text-on-error-container">VOID APPLIED</span>
+</div>
+<p class="text-[11px] text-on-surface-variant leading-relaxed mb-3">
+                When a cashier flags a receipt as VOID, a bold red cancellation stamp is watermarked across the document. The original voucher remains accessible for forensic accounting.
+              </p>
+<div class="border border-error/30 rounded p-2.5 bg-error-container/20 text-[10px] font-mono space-y-1">
+<div class="text-error font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-xs">warning</span>
+<span>STATUS: VOIDED ON 03-NOV-2026</span>
+</div>
+<div class="text-on-surface-variant">Reason: "Slip Ref 1029 duplicated in teller batch"</div>
+<div class="text-outline">Authorized by: Auditor S. Malik (#AUD-09)</div>
+</div>
+</div>
+<!-- Card 2: Local Print Media Query Guardrail -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-4 shadow-sm">
+<div class="flex items-center justify-between mb-2">
+<span class="text-xs font-semibold text-on-surface">Print Media Architecture</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-surface-container text-tertiary">@media print</span>
+</div>
+<p class="text-[11px] text-on-surface-variant leading-relaxed mb-2">
+                The layout relies on clean Tailwind-compatible print utility overrides:
+              </p>
+<div class="bg-surface-container font-mono text-[10px] p-2.5 rounded text-on-surface space-y-1 border border-outline-variant/20">
+<div>• Sidebar &amp; top banners: <code>.no-print { display: none }</code></div>
+<div>• Voucher sheet: <code>width: 100%; box-shadow: none</code></div>
+<div>• Pure local layout: Zero outbound PDF generation APIs.</div>
+<div>• Clean 1-page fit on standard A4 or Letter physical paper.</div>
+</div>
+</div>
+<!-- Card 3: Non-Settlement Guardrail -->
+<div class="bg-surface-container-lowest rounded-xl border border-outline-variant/40 p-4 shadow-sm">
+<div class="flex items-center justify-between mb-2">
+<span class="text-xs font-semibold text-on-surface">Non-Settlement Boundary</span>
+<span class="px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-secondary-container text-on-secondary-container">COMPLIANCE</span>
+</div>
+<p class="text-[11px] text-on-surface-variant leading-relaxed mb-2">
+                UnitRally maintains strict architectural separation from transactional payment processors:
+              </p>
+<div class="space-y-1 text-[11px] text-on-surface-variant">
+<div class="flex items-center gap-1.5 text-on-surface font-medium">
+<span class="material-symbols-outlined text-xs text-primary">check_circle</span>
+<span>Zero payment gateways integrated</span>
+</div>
+<div class="flex items-center gap-1.5 text-on-surface font-medium">
+<span class="material-symbols-outlined text-xs text-primary">check_circle</span>
+<span>Zero rental / tenant legal claims</span>
+</div>
+<div class="flex items-center gap-1.5 text-on-surface font-medium">
+<span class="material-symbols-outlined text-xs text-primary">check_circle</span>
+<span>Pure communal expense logging</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- ========================================================================= -->
+<!-- FOOTER COMPLIANCE & REPOSITORY AUDIT STRIP                                -->
+<!-- ========================================================================= -->
+<footer class="no-print pt-6 pb-4 border-t border-outline-variant/20 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-outline font-label">
+<div class="flex items-center gap-2">
+<span class="font-semibold text-on-surface font-headline">UnitRally Operations</span>
+<span>·</span>
+<span>Phase 3 Billing &amp; Vouchers Module</span>
+<span>·</span>
+<span class="font-mono text-[11px]">Build v3.4.1-rc5</span>
+</div>
+<div class="flex items-center gap-4 text-[11px] font-mono">
+<span>AUDIT ID: <span class="text-on-surface">RCT-9021-DEMO</span></span>
+<span>·</span>
+<span>IMMUTABLE RECEIPT RECORD</span>
+<span>·</span>
+<span class="text-secondary font-medium">READ-ONLY AUDIT ENGINE</span>
+</div>
+</footer>
+</main>
+</div>
+</div>
+<script>
+    // Lightweight atmospheric interaction: Confirm print dialog triggered locally
+    window.addEventListener('beforeprint', () => {
+      console.log('UnitRally: Initiating clean local print rendering pass...');
+    });
+  </script>
+</body></html>

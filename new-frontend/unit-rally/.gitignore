@@ -1,0 +1,43 @@
+# Dependencies and package-manager caches
+/node_modules/
+/.unitrally/
+/.npm-cache/
+/.cache/
+
+# Next.js, build and test output
+/.next/
+/out/
+/build/
+/dist/
+/coverage/
+/playwright-report/
+/test-results/
+*.tsbuildinfo
+/next-env.d.ts
+
+# Local configuration and secrets (safe names-only example is versioned)
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local databases, exports and private attachments
+/supabase/.temp/
+/supabase/.branches/
+/backups/
+/private/
+/uploads/
+*.dump
+*.sql.gz
+
+# Logs, editor and OS files
+*.log
+.DS_Store
+Thumbs.db
+/.idea/
+/.vscode/
+
+# Hosting configuration is not part of local initialization
+/.vercel/

@@ -1,0 +1,16 @@
+node_modules/
+.unitrally/
+.next/
+.cache/
+.npm-cache/
+out/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+next-env.d.ts
+docs/
+AGENTS.md
+
+# Preserve exact generated design reference assets
+.stitch/designs/

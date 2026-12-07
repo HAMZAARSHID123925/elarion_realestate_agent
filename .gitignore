@@ -34,3 +34,15 @@ _DELETE_ME_leftover_files/
 
 # Project virtualenv
 elarion_realestate/
+
+# Local env files anywhere (keep the names-only examples)
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Any local SQLite / scratch databases
+*.db
+
+# Redundant archive of UnitRally_Dashboard_Source/ (the extracted folder is committed)
+UnitRally_Dashboard_Source.zip

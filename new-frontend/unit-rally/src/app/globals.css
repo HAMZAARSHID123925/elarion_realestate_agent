@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #fffbef;
+  --surface: #ffffff;
+  --surface-muted: #f3f4eb;
+  --foreground: #22291e;
+  --muted-foreground: #68705f;
+  --primary: #d6f54a;
+  --primary-foreground: #22291e;
+  --border: #e6e7de;
+  --focus: #657523;
+  --success: #206b46;
+  --warning: #9c5b12;
+  --danger: #b42318;
+  --info: #235a91;
+  --radius: 0.75rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-muted: var(--surface-muted);
+  --color-accent: var(--surface-muted);
+  --color-accent-foreground: var(--foreground);
+  --color-input: var(--border);
+  --color-ring: var(--focus);
+  --radius-lg: var(--radius);
+  --radius-md: 0.5rem;
+  --font-sans: Geist, Arial, Helvetica, sans-serif;
+}
+
+@font-face {
+  font-family: Geist;
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.text-primary {
+  color: #526212;
+}
+.workspace-content h1 {
+  letter-spacing: -0.035em;
+}
+.workspace-content :is(input, select, textarea) {
+  background-color: white;
+}
+button:not(:disabled),
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+dialog::backdrop {
+  backdrop-filter: blur(3px);
+}
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+.data-table th {
+  padding: 1rem 1.25rem;
+  background: #f8f9f3;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #68705f;
+  font-weight: 600;
+}
+.data-table td {
+  padding: 1.15rem 1.25rem;
+  border-top: 1px solid var(--border);
+}
+.data-table tbody tr:hover {
+  background: #fcfdf8;
+}
+.data-table caption {
+  text-align: left;
+  padding: 1rem 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    margin: 0;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+@media print {
+  body:has(.billing-print-receipt) * {
+    visibility: hidden;
+  }
+  body:has(.billing-print-receipt) .billing-print-receipt,
+  body:has(.billing-print-receipt) .billing-print-receipt * {
+    visibility: visible;
+  }
+  .billing-print-receipt {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+  }
+  .billing-print-receipt .billing-no-print {
+    display: none;
+  }
+}

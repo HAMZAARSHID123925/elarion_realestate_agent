@@ -1,0 +1,7 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "parent": "db/activation-head/0002_snapshot.json",
+  "migration": "0003_people_occupancy.sql",
+  "sha256": "8342f210cb53f494e67b6bf8aeb1074fe7678fa178677ee76e04e630987ae9f9",
+  "execution": "NONE; not in the applied journal"
+}

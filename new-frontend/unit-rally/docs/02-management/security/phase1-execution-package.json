@@ -1,0 +1,53 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "files": [
+    {
+      "path": "scripts/execute-activation.ts",
+      "sha256": "963944b9a3c45a9832e04f882bff7fc22cf3aec4962c7134b103ce20409003b8"
+    },
+    {
+      "path": "scripts/lib/execution-package.ts",
+      "sha256": "8d6a6bb44e78d4111e948ed8fb760bbed54602e497f01844e3b7158aee3a27e4"
+    },
+    {
+      "path": "scripts/lib/phase1-activation-execution.ts",
+      "sha256": "474d03a6505a7bfda9f35157033d7fa1a1305a1efb03174a000fcb7f428c107f"
+    },
+    {
+      "path": "scripts/phase1-activation-plan.ts",
+      "sha256": "4ac35c2f2d46140e79c49d529e5ef619b3f5380bb520ac6b35753c32c69c2805"
+    },
+    {
+      "path": "scripts/milestone-a-package.ts",
+      "sha256": "51d80c87261da9032c8a386ffda8d889ba694573fdf1fe23307a8c3a008d120c"
+    },
+    {
+      "path": "scripts/check-security-activation.ts",
+      "sha256": "8aae592d283f02d7a9d1481348f31c024b90a60c4106f625d6b4e56dc6c06caa"
+    },
+    {
+      "path": "scripts/lib/phase1-migration-package.ts",
+      "sha256": "0362d967df86f604a02a11208ba2a8b03365b38fe10f0bea7b15942490d9ba24"
+    },
+    {
+      "path": "scripts/lib/function-security.ts",
+      "sha256": "2d2095f8ae12e46da0781817e71b0a398152472c20d7ec8b437759de8dce3b2a"
+    },
+    {
+      "path": "scripts/lib/milestone-a-execution.ts",
+      "sha256": "4f5978e3ca09ccda3e43631cdab724ced2a1700e05b83fd49679512d8d9b8bab"
+    },
+    {
+      "path": "src/lib/db/environment.ts",
+      "sha256": "185740b066450059484d429b8d2209e7e341b446d7477429c3aaee4c9f45ff6a"
+    },
+    {
+      "path": "src/lib/db/security.ts",
+      "sha256": "31c9f3a51b82042574a7531d116a9f84aa7a83a7eaef84a157b30619980eb7cf"
+    },
+    {
+      "path": "src/server/auth/environment.ts",
+      "sha256": "dace7c28d967a6c312e515bc898d72d1616a3767e3c339bcd31a41683c8682be"
+    }
+  ]
+}

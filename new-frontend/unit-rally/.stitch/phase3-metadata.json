@@ -1,0 +1,76 @@
+{
+  "projectId": "6677561350982159393",
+  "designSystem": "assets/6147309078329308419",
+  "screens": [
+    {
+      "key": "overview",
+      "id": "20b50243899c4e69820223a22230037e",
+      "title": "UnitRally Phase 3 — Billing Overview",
+      "html": ".stitch/designs/phase3-overview.html",
+      "screenshot": ".stitch/designs/phase3-overview.png"
+    },
+    {
+      "key": "bills",
+      "id": "9c318f1da12f462d932a1b26ecbf1644",
+      "title": "UnitRally Phase 3 — Monthly Bills Directory",
+      "html": ".stitch/designs/phase3-bills.html",
+      "screenshot": ".stitch/designs/phase3-bills.png"
+    },
+    {
+      "key": "generate",
+      "id": "9ef135f47d2444cf955698d7870aac9d",
+      "title": "UnitRally Phase 3 — Generate Bills",
+      "html": ".stitch/designs/phase3-generate.html",
+      "screenshot": ".stitch/designs/phase3-generate.png"
+    },
+    {
+      "key": "bill",
+      "id": "0e6d5b245313409d89b18f2eb873a2e6",
+      "title": "UnitRally Phase 3 — Bill Details",
+      "html": ".stitch/designs/phase3-bill.html",
+      "screenshot": ".stitch/designs/phase3-bill.png"
+    },
+    {
+      "key": "record",
+      "id": "2c8f8af66f94431cb82fb6080659c8b1",
+      "title": "UnitRally Phase 3 — Record Payment",
+      "html": ".stitch/designs/phase3-record.html",
+      "screenshot": ".stitch/designs/phase3-record.png"
+    },
+    {
+      "key": "receipt",
+      "id": "70d0e35fe41e4ca19058a9262614193a",
+      "title": "UnitRally Phase 3 — Receipt Detail and Print",
+      "html": ".stitch/designs/phase3-receipt.html",
+      "screenshot": ".stitch/designs/phase3-receipt.png"
+    },
+    {
+      "key": "dues",
+      "id": "e4e834fd04884d3bad5e5742b9423e18",
+      "title": "UnitRally Phase 3 — Outstanding Dues",
+      "html": ".stitch/designs/phase3-dues.html",
+      "screenshot": ".stitch/designs/phase3-dues.png"
+    },
+    {
+      "key": "history",
+      "id": "e0a786f7788340e8b2b87af418044a39",
+      "title": "UnitRally Phase 3 — Payment History",
+      "html": ".stitch/designs/phase3-history.html",
+      "screenshot": ".stitch/designs/phase3-history.png"
+    },
+    {
+      "key": "charges",
+      "id": "93a6e3e0d013470ab832031f108250c9",
+      "title": "UnitRally Phase 3 — Service Charge Settings",
+      "html": ".stitch/designs/phase3-charges.html",
+      "screenshot": ".stitch/designs/phase3-charges.png"
+    },
+    {
+      "key": "dashboard",
+      "id": "d8170b3976564c9a809fc0d3a45dde8d",
+      "title": "UnitRally Phase 3 — Financial Dashboard",
+      "html": ".stitch/designs/phase3-dashboard.html",
+      "screenshot": ".stitch/designs/phase3-dashboard.png"
+    }
+  ]
+}

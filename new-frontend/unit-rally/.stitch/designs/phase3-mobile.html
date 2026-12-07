@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+<title>UnitRally Phase 3 — Mobile Bills and Receipt Companion</title>
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700;800&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed": "#181e00",
+            "surface-container-high": "#e3ebda",
+            "error": "#ba1a1a",
+            "tertiary": "#3f6372",
+            "on-primary-container": "#5d6f00",
+            "on-error-container": "#93000a",
+            "surface-container": "#e9f1df",
+            "tertiary-fixed": "#c2e8fa",
+            "primary-container": "#d6f54a",
+            "tertiary-fixed-dim": "#a7ccde",
+            "surface-variant": "#dde5d4",
+            "on-tertiary": "#ffffff",
+            "primary-fixed-dim": "#b6d327",
+            "primary-fixed": "#d1f045",
+            "surface-container-highest": "#dde5d4",
+            "on-error": "#ffffff",
+            "background": "#f4fceb",
+            "primary": "#556500",
+            "inverse-on-surface": "#ecf3e2",
+            "secondary": "#586421",
+            "tertiary-container": "#c7edff",
+            "secondary-fixed-dim": "#bfce7f",
+            "surface-container-low": "#eff6e5",
+            "surface-bright": "#f4fceb",
+            "surface-container-lowest": "#ffffff",
+            "outline-variant": "#c6c9af",
+            "secondary-fixed": "#dbea98",
+            "on-secondary-fixed-variant": "#404c0a",
+            "on-background": "#171d13",
+            "surface": "#f4fceb",
+            "on-secondary-container": "#5d6a27",
+            "on-secondary": "#ffffff",
+            "on-primary": "#ffffff",
+            "surface-tint": "#556500",
+            "surface-dim": "#d5ddcc",
+            "secondary-container": "#dbea98",
+            "error-container": "#ffdad6",
+            "on-tertiary-fixed": "#001f29",
+            "on-tertiary-container": "#486c7c",
+            "on-primary-fixed-variant": "#3f4c00",
+            "inverse-surface": "#2b3227",
+            "on-surface": "#171d13",
+            "on-secondary-fixed": "#181e00",
+            "inverse-primary": "#b6d327",
+            "on-tertiary-fixed-variant": "#264b5a",
+            "on-surface-variant": "#454935",
+            "outline": "#767963"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "fontFamily": {
+            "headline": ["Geist", "sans-serif"],
+            "display": ["Geist", "sans-serif"],
+            "body": ["Geist", "sans-serif"],
+            "label": ["Public Sans", "sans-serif"]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* Touch friendly custom scrollbar hiding */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-[#FFFBEF] text-[#22291E] font-body min-h-screen antialiased selection:bg-primary-container selection:text-on-primary-fixed pb-24">
+<!-- ========================================== -->
+<!-- 1. TOP APP BAR (from Shared Components JSON) -->
+<!-- ========================================== -->
+<header class="fixed top-0 left-0 right-0 z-40 flex items-center justify-between px-4 h-14 w-full bg-inverse-surface text-surface shadow-sm">
+<div class="flex items-center gap-3">
+<button aria-label="Open Navigation Drawer" class="p-2 -ml-1 rounded-lg hover:bg-surface-variant/20 active:opacity-80 transition-colors flex items-center justify-center" type="button">
+<span class="material-symbols-outlined text-surface text-2xl" data-icon="menu">menu</span>
+</button>
+<div class="flex flex-col leading-none">
+<span class="font-headline text-lg font-bold tracking-tight text-surface">UnitRally</span>
+<span class="text-[10px] text-surface-variant tracking-wider uppercase font-medium">Ops Companion</span>
+</div>
+</div>
+<div class="flex items-center gap-1">
+<div class="hidden sm:flex items-center text-xs font-mono px-2 py-0.5 rounded bg-surface-variant/20 text-surface mr-1 border border-outline-variant/30">
+        PHASE 3
+      </div>
+<button aria-label="Notifications" class="relative p-2 rounded-lg hover:bg-surface-variant/20 active:opacity-80 transition-colors flex items-center justify-center" type="button">
+<span class="material-symbols-outlined text-primary-container text-2xl" data-icon="notifications">notifications</span>
+<span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-primary-container ring-2 ring-inverse-surface"></span>
+</button>
+</div>
+</header>
+<!-- Content Container (Targeted to Mobile 390px, centered on larger screens) -->
+<main class="max-w-[420px] mx-auto px-4 pt-16">
+<!-- Synthetic Demo Banner -->
+<div class="mt-2 mb-3 px-3 py-2 bg-inverse-surface text-surface-variant rounded-xl border border-outline-variant/30 text-[11px] leading-relaxed flex items-start gap-2 shadow-sm">
+<span class="w-2 h-2 rounded-full bg-primary-container animate-pulse mt-1 shrink-0"></span>
+<div>
+<span class="font-bold text-surface tracking-wider">SYNTHETIC DEMO ONLY</span> · Changes reset on refresh · No live banking, money movement, or automatic payment gateways · <span class="font-mono text-primary-container text-[10px]">v3.4-SYNTHETIC</span>
+</div>
+</div>
+<!-- ========================================== -->
+<!-- 2. PROPERTY & PERIOD CONTEXT HEADER -->
+<!-- ========================================== -->
+<section class="bg-surface-container-lowest border border-[#E6E7DE] rounded-2xl p-4 mb-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+<div class="flex items-start justify-between gap-2 border-b border-[#E6E7DE] pb-3 mb-3">
+<div>
+<div class="flex items-center gap-1.5 text-xs text-[#73776E] font-medium mb-0.5">
+<span class="material-symbols-outlined text-sm" data-icon="apartment">apartment</span>
+<span>Residential Asset Portfolio</span>
+</div>
+<h1 class="font-headline text-xl font-bold tracking-tight text-[#22291E] flex items-center gap-1.5">
+            Gulmohar Heights
+            <span class="text-xs font-mono font-medium px-1.5 py-0.5 rounded bg-surface-container text-[#454935] border border-outline-variant/40">BLD-0045</span>
+</h1>
+<p class="text-xs text-[#73776E] mt-0.5">Karachi, Sindh · Residential Block E/W</p>
+</div>
+<div class="shrink-0 text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-secondary-fixed text-on-secondary-fixed border border-secondary/20">
+            Active Cycle
+          </span>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-2 text-xs">
+<div class="bg-[#FFFBEF] p-2.5 rounded-xl border border-[#E6E7DE]">
+<span class="text-[11px] text-[#73776E] block font-medium">Billing Period</span>
+<span class="font-semibold text-[#22291E] text-xs">Nov 2026 Cycle</span>
+<span class="block text-[10px] text-[#73776E] mt-0.5">01 Nov – 30 Nov 2026</span>
+</div>
+<div class="bg-[#FFFBEF] p-2.5 rounded-xl border border-[#E6E7DE]">
+<span class="text-[11px] text-[#73776E] block font-medium">Settlement Due</span>
+<span class="font-semibold text-error text-xs flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]" data-icon="event">event</span>
+            20 Nov 2026
+          </span>
+<span class="block text-[10px] text-[#73776E] mt-0.5">Offline verification window</span>
+</div>
+</div>
+<div class="mt-2.5 pt-2.5 border-t border-[#E6E7DE] flex items-center justify-between text-[11px] text-[#73776E]">
+<span>Phase 3 Billing Module</span>
+<span class="flex items-center gap-1 font-medium text-[#22291E]">
+<span class="material-symbols-outlined text-xs text-primary" data-icon="verified_user">verified_user</span>
+          Cashier Register
+        </span>
+</div>
+</section>
+<!-- ========================================== -->
+<!-- 3. FINANCIAL SUMMARY CARDS (Mobile Stack) -->
+<!-- ========================================== -->
+<section class="space-y-2.5 mb-5">
+<div class="flex items-center justify-between px-1">
+<h2 class="font-headline text-sm font-semibold tracking-tight uppercase text-[#73776E]">Monthly Quota Summary</h2>
+<span class="text-[11px] font-mono text-[#73776E]">2 UNITS TOTAL</span>
+</div>
+<!-- Bento Grid for Key Metrics -->
+<div class="grid grid-cols-2 gap-2.5">
+<!-- Card 1: Total Quota Issued -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-3.5 rounded-2xl flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between text-[#73776E] mb-1">
+<span class="text-xs font-medium">Total Quota</span>
+<span class="material-symbols-outlined text-base" data-icon="receipt_long">receipt_long</span>
+</div>
+<div class="text-lg font-bold font-headline text-[#22291E] tabular-nums tracking-tight">
+              PKR 16,000
+            </div>
+</div>
+<p class="text-[11px] text-[#73776E] mt-2 pt-2 border-t border-surface-container">
+            2 Units assessed @ PKR 8k
+          </p>
+</div>
+<!-- Card 2: Posted Collections -->
+<div class="bg-[#22291E] text-white p-3.5 rounded-2xl flex flex-col justify-between shadow-sm">
+<div>
+<div class="flex items-center justify-between text-surface-variant mb-1">
+<span class="text-xs font-medium">Verified Paid</span>
+<span class="material-symbols-outlined text-base text-primary-container" data-icon="check_circle">check_circle</span>
+</div>
+<div class="text-lg font-bold font-headline text-primary-container tabular-nums tracking-tight">
+              PKR 4,000
+            </div>
+</div>
+<div class="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-surface-variant">
+<span>25.0% Settled</span>
+<span class="font-mono text-[10px] text-primary-container">#RCT-9021</span>
+</div>
+</div>
+<!-- Card 3: Outstanding Quota Balance -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-3.5 rounded-2xl flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between text-[#73776E] mb-1">
+<span class="text-xs font-medium">Remaining Due</span>
+<span class="material-symbols-outlined text-base text-on-surface-variant" data-icon="pending">pending</span>
+</div>
+<div class="text-lg font-bold font-headline text-[#22291E] tabular-nums tracking-tight">
+              PKR 12,000
+            </div>
+</div>
+<p class="text-[11px] text-[#73776E] mt-2 pt-2 border-t border-surface-container">
+            75.0% across 2 units
+          </p>
+</div>
+<!-- Card 4: Overdue Balance & Pending Slips -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-3.5 rounded-2xl flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between text-[#73776E] mb-1">
+<span class="text-xs font-medium">Overdue (Nov 1)</span>
+<span class="material-symbols-outlined text-base text-secondary" data-icon="schedule">schedule</span>
+</div>
+<div class="text-lg font-bold font-headline text-[#22291E] tabular-nums tracking-tight">
+              PKR 0
+            </div>
+</div>
+<div class="mt-2 pt-2 border-t border-surface-container text-[10px] text-tertiary font-medium flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>1 slip in queue (PKR 2k)</span>
+</div>
+</div>
+</div>
+</section>
+<!-- ========================================== -->
+<!-- 4. ISSUED BILLS REGISTER -->
+<!-- ========================================== -->
+<section class="space-y-3 mb-6">
+<div class="flex items-center justify-between px-1">
+<div>
+<h2 class="font-headline text-base font-bold tracking-tight text-[#22291E]">Issued Bills Register</h2>
+<p class="text-xs text-[#73776E]">Assessment ledger by physical residential unit</p>
+</div>
+<span class="text-[11px] bg-surface-container px-2 py-0.5 rounded-md font-medium text-on-surface-variant">Nov Cycle</span>
+</div>
+<!-- Card: Unit E-101 -->
+<article class="bg-surface-container-lowest border border-[#E6E7DE] rounded-2xl p-4 shadow-sm relative overflow-hidden">
+<div class="flex items-start justify-between gap-2 mb-2">
+<div class="flex items-center gap-2">
+<div class="w-9 h-9 rounded-xl bg-secondary-container flex items-center justify-center text-on-secondary-container font-bold text-xs font-mono">
+              E101
+            </div>
+<div>
+<h3 class="font-headline font-bold text-sm text-[#22291E]">Unit E-101</h3>
+<p class="text-[11px] text-[#73776E]">Floor 1, Block E · 2-Bed Flat</p>
+</div>
+</div>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-secondary-fixed text-on-secondary-fixed-variant">
+            Partially Settled
+          </span>
+</div>
+<!-- Occupant details -->
+<div class="bg-[#FFFBEF] rounded-xl p-2.5 border border-[#E6E7DE] mb-3 text-xs">
+<div class="flex justify-between items-center text-[#73776E] mb-1">
+<span>Primary Occupant</span>
+<span class="font-mono text-[10px] text-outline">Synthetic Ref</span>
+</div>
+<div class="font-semibold text-[#22291E] flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm text-outline" data-icon="person">person</span>
+            Ayesha Khan
+            <span class="text-[10px] font-normal text-[#73776E]">(Unit Decoupled)</span>
+</div>
+</div>
+<!-- Balance Metrics row -->
+<div class="grid grid-cols-3 gap-1 py-2 border-y border-[#E6E7DE] mb-3 text-center">
+<div>
+<span class="text-[10px] text-[#73776E] block">Assessed</span>
+<span class="font-semibold text-xs text-[#22291E] tabular-nums">PKR 8,000</span>
+</div>
+<div class="border-x border-[#E6E7DE]">
+<span class="text-[10px] text-primary block">Cleared</span>
+<span class="font-semibold text-xs text-primary tabular-nums">PKR 4,000</span>
+</div>
+<div>
+<span class="text-[10px] text-[#73776E] block">Remaining</span>
+<span class="font-bold text-xs text-[#22291E] tabular-nums">PKR 4,000</span>
+</div>
+</div>
+<!-- Queue Tag -->
+<div class="mb-3 px-2.5 py-1.5 bg-tertiary-fixed/40 border border-tertiary-fixed-dim/60 rounded-lg flex items-center justify-between text-xs">
+<span class="flex items-center gap-1.5 text-on-tertiary-container font-medium text-[11px]">
+<span class="material-symbols-outlined text-sm text-tertiary" data-icon="hourglass_top">hourglass_top</span>
+            1 Slip Pending Verification
+          </span>
+<span class="font-mono font-semibold text-[11px] text-tertiary tabular-nums">PKR 2,000</span>
+</div>
+<!-- Action Buttons -->
+<div class="grid grid-cols-2 gap-2">
+<button class="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E7DE] bg-white hover:bg-surface-container-low text-xs font-semibold text-[#22291E] flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-base" data-icon="menu_book">menu_book</span>
+            View Ledger
+          </button>
+<a class="min-h-[44px] px-3 py-2 rounded-xl bg-primary-container text-on-primary-fixed hover:bg-primary-fixed-dim text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-sm" href="#payment-drawer">
+<span class="material-symbols-outlined text-base" data-icon="add_card">add_card</span>
+            Record Slip
+          </a>
+</div>
+</article>
+<!-- Card: Unit W-201 -->
+<article class="bg-surface-container-lowest border border-[#E6E7DE] rounded-2xl p-4 shadow-sm">
+<div class="flex items-start justify-between gap-2 mb-2">
+<div class="flex items-center gap-2">
+<div class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center text-on-surface-variant font-bold text-xs font-mono">
+              W201
+            </div>
+<div>
+<h3 class="font-headline font-bold text-sm text-[#22291E]">Unit W-201</h3>
+<p class="text-[11px] text-[#73776E]">Floor 2, Block W · 3-Bed Flat</p>
+</div>
+</div>
+<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-error-container text-on-error-container">
+            Unpaid / Issued
+          </span>
+</div>
+<!-- Occupant details -->
+<div class="bg-[#FFFBEF] rounded-xl p-2.5 border border-[#E6E7DE] mb-3 text-xs">
+<div class="flex justify-between items-center text-[#73776E] mb-1">
+<span>Occupant Status</span>
+<span class="font-mono text-[10px] text-outline">Direct Assessment</span>
+</div>
+<div class="font-semibold text-[#73776E] italic flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm text-outline" data-icon="no_accounts">no_accounts</span>
+            Vacant / Unassigned
+          </div>
+</div>
+<!-- Balance Metrics row -->
+<div class="grid grid-cols-3 gap-1 py-2 border-y border-[#E6E7DE] mb-3 text-center">
+<div>
+<span class="text-[10px] text-[#73776E] block">Assessed</span>
+<span class="font-semibold text-xs text-[#22291E] tabular-nums">PKR 8,000</span>
+</div>
+<div class="border-x border-[#E6E7DE]">
+<span class="text-[10px] text-[#73776E] block">Cleared</span>
+<span class="font-semibold text-xs text-[#73776E] tabular-nums">PKR 0</span>
+</div>
+<div>
+<span class="text-[10px] text-error block">Remaining</span>
+<span class="font-bold text-xs text-error tabular-nums">PKR 8,000</span>
+</div>
+</div>
+<!-- Queue Status -->
+<div class="mb-3 px-2.5 py-1.5 bg-surface-container-low rounded-lg flex items-center justify-between text-xs text-[#73776E]">
+<span class="flex items-center gap-1.5 text-[11px]">
+<span class="material-symbols-outlined text-sm" data-icon="history_toggle_off">history_toggle_off</span>
+            Evidence Status
+          </span>
+<span class="text-[11px] font-medium">None Submitted</span>
+</div>
+<!-- Action Buttons -->
+<div class="grid grid-cols-2 gap-2">
+<button class="min-h-[44px] px-3 py-2 rounded-xl border border-[#E6E7DE] bg-white hover:bg-surface-container-low text-xs font-semibold text-[#22291E] flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-base" data-icon="menu_book">menu_book</span>
+            View Ledger
+          </button>
+<button class="min-h-[44px] px-3 py-2 rounded-xl border border-outline-variant bg-[#FFFBEF] hover:bg-surface-container-high text-xs font-semibold text-[#22291E] flex items-center justify-center gap-1.5 transition-colors" type="button">
+<span class="material-symbols-outlined text-base" data-icon="add_circle">add_circle</span>
+            Record Evidence
+          </button>
+</div>
+</article>
+</section>
+<!-- ========================================== -->
+<!-- 5. FOCUSED "RECORD PAYMENT EVIDENCE" INSET -->
+<!-- ========================================== -->
+<section class="bg-surface-container-lowest border-2 border-primary-container rounded-2xl p-4 mb-6 shadow-md scroll-mt-20" id="payment-drawer">
+<div class="flex items-center justify-between border-b border-[#E6E7DE] pb-2.5 mb-3">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
+<h2 class="font-headline text-sm font-bold text-[#22291E]">Record Offline Payment Evidence</h2>
+</div>
+<span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-inverse-surface text-surface">Unit E-101</span>
+</div>
+<!-- Crucial Rule Notice -->
+<div class="p-3 bg-secondary-container/40 border border-secondary/20 rounded-xl mb-4 text-[11px] leading-relaxed text-[#22291E]">
+<div class="flex items-start gap-1.5">
+<span class="material-symbols-outlined text-secondary text-base shrink-0 mt-0.5" data-icon="info">info</span>
+<div>
+<strong class="font-semibold text-secondary">Evidence Decoupling Rule:</strong>
+            Submitting offline payment memo/slip places it into the unverified cashier queue. It does <strong>NOT</strong> decrease the PKR 4,000 remaining balance until certified by an authorized operator.
+          </div>
+</div>
+</div>
+<!-- Simulated Form Controls (Labels Above) -->
+<form class="space-y-3 text-xs" onsubmit="event.preventDefault();">
+<!-- Payment Instrument Toggle -->
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1.5 uppercase tracking-wider">Payment Instrument</label>
+<div class="grid grid-cols-2 gap-2">
+<label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-primary bg-primary-container/20 text-[#22291E] font-semibold cursor-pointer">
+<input checked="" class="accent-primary text-primary focus:ring-0" name="instrument" type="radio"/>
+<span class="text-xs">Bank Deposit Slip</span>
+</label>
+<label class="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-[#E6E7DE] bg-white text-[#73776E] font-medium cursor-pointer">
+<input class="accent-primary text-primary focus:ring-0" name="instrument" type="radio"/>
+<span class="text-xs">Cash Voucher</span>
+</label>
+</div>
+</div>
+<!-- Amount and Date in 2-cols -->
+<div class="grid grid-cols-2 gap-2">
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1">Exact Rupee Amount</label>
+<div class="relative">
+<input class="w-full bg-[#FFFBEF] border border-[#E6E7DE] rounded-xl px-3 py-2 text-xs font-bold text-[#22291E] font-mono tabular-nums focus:outline-none cursor-not-allowed" readonly="" type="text" value="PKR 2,000"/>
+<span class="absolute right-2 top-2 text-[10px] text-outline font-semibold">LOCKED</span>
+</div>
+</div>
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1">Date Received</label>
+<input class="w-full bg-white border border-[#E6E7DE] rounded-xl px-3 py-2 text-xs font-medium text-[#22291E] focus:border-primary focus:ring-1 focus:ring-primary" type="text" value="10/11/2026"/>
+</div>
+</div>
+<!-- Slip Reference Number -->
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1">Slip / Reference Number</label>
+<input class="w-full bg-white border border-[#E6E7DE] rounded-xl px-3 py-2 text-xs font-mono font-medium text-[#22291E] focus:border-primary focus:ring-1 focus:ring-primary" type="text" value="SLIP-PKR-202611-1029"/>
+</div>
+<!-- Depositor Name -->
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1">Depositor Name</label>
+<input class="w-full bg-white border border-[#E6E7DE] rounded-xl px-3 py-2 text-xs font-medium text-[#22291E]" type="text" value="Ayesha Khan (Occupant)"/>
+</div>
+<!-- Escrow Account -->
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1">Deposit Escrow Account</label>
+<div class="bg-[#FFFBEF] border border-[#E6E7DE] rounded-xl p-2.5 flex items-center justify-between text-xs">
+<span class="font-medium text-[#22291E]">Meezan Bank - Gulmohar Escrow</span>
+<span class="text-[10px] text-[#73776E] font-mono">IBAN Verified</span>
+</div>
+</div>
+<!-- Upload Attachment preview -->
+<div>
+<label class="block text-[11px] font-semibold text-[#73776E] mb-1">Uploaded Evidence Document</label>
+<div class="border border-dashed border-outline-variant bg-[#FFFBEF] rounded-xl p-3 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-xl" data-icon="image">image</span>
+<div>
+<p class="text-xs font-semibold text-[#22291E]">deposit_slip_e101.jpg</p>
+<p class="text-[10px] text-[#73776E]">312 KB · JPG image verified</p>
+</div>
+</div>
+<button class="text-xs text-error font-medium hover:underline px-2 py-1" type="button">Replace</button>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="pt-2 space-y-2">
+<button class="w-full min-h-[46px] rounded-xl bg-primary-container text-on-primary-fixed hover:bg-primary-fixed-dim font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.99]" type="button">
+<span class="material-symbols-outlined text-base" data-icon="file_upload">file_upload</span>
+            Submit to Verification Queue (PKR 2,000)
+          </button>
+<button class="w-full min-h-[42px] rounded-xl border border-[#E6E7DE] bg-white hover:bg-surface-container text-[#73776E] font-semibold text-xs flex items-center justify-center transition-colors" type="button">
+            Cancel / Close Drawer
+          </button>
+</div>
+</form>
+</section>
+<!-- ========================================== -->
+<!-- 6. RECEIPT DETAIL & PRINT PREVIEW INSET -->
+<!-- ========================================== -->
+<section class="bg-surface-container-lowest border border-[#E6E7DE] rounded-2xl p-4 mb-6 shadow-sm relative overflow-hidden">
+<!-- Watermark text behind content -->
+<div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-5 rotate-[-25deg] select-none">
+<span class="text-4xl font-extrabold font-mono tracking-widest text-[#22291E]">SYNTHETIC RECEIPT</span>
+</div>
+<!-- Watermark banner top -->
+<div class="bg-error-container/60 border border-error/20 text-on-error-container rounded-lg px-2.5 py-1 text-center text-[10px] font-bold tracking-wider uppercase mb-3">
+        DEMO ONLY · NOT VALID FOR PAYMENT
+      </div>
+<!-- Receipt Header -->
+<div class="flex items-start justify-between border-b border-dashed border-[#E6E7DE] pb-3 mb-3">
+<div>
+<span class="text-[10px] font-bold uppercase tracking-wider text-[#73776E]">Official Cashier Voucher</span>
+<h3 class="font-headline font-mono text-base font-bold text-[#22291E] flex items-center gap-1">
+            Receipt #RCT-9021
+          </h3>
+<span class="text-[10px] text-[#73776E] font-mono">SHA-256: 7f83b1...c209</span>
+</div>
+<div class="text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-primary-container text-on-primary-fixed border border-primary/30">
+            CLEARED &amp; POSTED
+          </span>
+<span class="block text-[10px] text-[#73776E] mt-1 font-mono">03 Nov 2026</span>
+</div>
+</div>
+<!-- Receipt Ledger Details -->
+<div class="space-y-2 text-xs mb-3">
+<div class="flex justify-between py-1 border-b border-[#E6E7DE]/50">
+<span class="text-[#73776E]">Residential Unit</span>
+<span class="font-semibold text-[#22291E]">Unit E-101 (Floor 1, Block E)</span>
+</div>
+<div class="flex justify-between py-1 border-b border-[#E6E7DE]/50">
+<span class="text-[#73776E]">Quota Assessment</span>
+<span class="font-medium text-[#22291E]">November 2026 Communal Charge</span>
+</div>
+<div class="flex justify-between py-1 border-b border-[#E6E7DE]/50">
+<span class="text-[#73776E]">Synthetic Payee Ref</span>
+<span class="font-medium text-[#22291E]">Ayesha Khan (Decoupled)</span>
+</div>
+<div class="flex justify-between py-1.5 bg-[#FFFBEF] px-2 rounded-lg font-medium">
+<span class="text-[#22291E] font-bold">Amount Cleared</span>
+<span class="font-bold text-primary font-mono tabular-nums text-sm">PKR 4,000</span>
+</div>
+<div class="flex justify-between py-1 px-2 text-[11px] text-[#73776E]">
+<span>Post-Receipt Balance Due</span>
+<span class="font-mono font-semibold text-[#22291E]">PKR 4,000 (Due 20 Nov)</span>
+</div>
+</div>
+<!-- Original vs Void Indicator Guide -->
+<div class="p-2.5 rounded-xl bg-surface-container-low border border-[#E6E7DE] mb-3 text-[11px]">
+<div class="flex items-center justify-between mb-1">
+<span class="font-semibold text-[#22291E] flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-primary"></span>
+            Original Cleared Record (Active)
+          </span>
+<span class="font-mono text-[10px] text-[#73776E]">Audit State 01</span>
+</div>
+<p class="text-[10px] text-[#73776E] leading-normal">
+          Toggle preview: In voided state, displays heavy red <strong class="text-error">VOID</strong> watermark and logs cashier correction note <span class="font-mono text-[#22291E]">#REV-8840</span>.
+        </p>
+</div>
+<!-- Action Button -->
+<button class="w-full min-h-[44px] rounded-xl border border-[#22291E] bg-[#22291E] text-white hover:bg-black font-semibold text-xs flex items-center justify-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-base text-primary-container" data-icon="print">print</span>
+        Export Voucher Slip / Local Print
+      </button>
+</section>
+<!-- ========================================== -->
+<!-- 7. ARCHITECTURAL & REGULATORY GUARDRAILS -->
+<!-- ========================================== -->
+<section class="space-y-2 mb-6">
+<h3 class="font-headline text-xs font-bold tracking-wider uppercase text-[#73776E] px-1">Phase 3 Guardrails &amp; Integrity</h3>
+<div class="grid grid-cols-1 gap-2 text-xs">
+<!-- Guardrail 1 -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-3 rounded-xl flex items-start gap-2.5">
+<span class="material-symbols-outlined text-base text-[#73776E] mt-0.5" data-icon="domain_verification">domain_verification</span>
+<div>
+<h4 class="font-semibold text-[#22291E] text-xs">Decoupled Unit Liability</h4>
+<p class="text-[11px] text-[#73776E] mt-0.5">Strict assessment tied directly to the unit parcel. Zero individual personal credit reporting or consumer collections claim.</p>
+</div>
+</div>
+<!-- Guardrail 2 -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-3 rounded-xl flex items-start gap-2.5">
+<span class="material-symbols-outlined text-base text-[#73776E] mt-0.5" data-icon="lock_clock">lock_clock</span>
+<div>
+<h4 class="font-semibold text-[#22291E] text-xs">Offline Cashier Evidence Register</h4>
+<p class="text-[11px] text-[#73776E] mt-0.5">Zero direct payment gateways, ACH debits, or card processing. Only physical slips verified by human operators.</p>
+</div>
+</div>
+<!-- Guardrail 3 -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-3 rounded-xl flex items-start gap-2.5">
+<span class="material-symbols-outlined text-base text-[#73776E] mt-0.5" data-icon="do_not_disturb_on">do_not_disturb_on</span>
+<div>
+<h4 class="font-semibold text-[#22291E] text-xs">Excluded Construct Standard</h4>
+<p class="text-[11px] text-[#73776E] mt-0.5">Strict communal cost recovery only: No late fee markups, compounding interest, GST/VAT margins, or developer royalties.</p>
+</div>
+</div>
+</div>
+</section>
+<!-- Bottom Footer Meta -->
+<div class="text-center text-[10px] text-[#73776E] py-2 mb-2 font-mono">
+      UnitRally Ops v3.4 · Synthetic Karachi Demo · All data simulated
+    </div>
+</main>
+<!-- ========================================== -->
+<!-- 8. BOTTOM NAVIGATION BAR (Shared Components JSON) -->
+<!-- ========================================== -->
+<!-- Destination count: 4, Active logic: Activity / Bills indicator -->
+<nav aria-label="Bottom Navigation" class="fixed bottom-0 left-0 w-full z-40 flex justify-around items-center h-16 px-2 bg-surface-container-lowest border-t border-[#E6E7DE] shadow-[0_-2px_10px_rgba(0,0,0,0.03)]">
+<!-- Tab 1: Overview -->
+<a class="flex flex-col items-center justify-center gap-1 text-on-surface-variant hover:text-primary transition-colors duration-150 active:scale-95 py-1 px-3" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="dashboard">dashboard</span>
+<span class="font-label text-xs font-medium">Overview</span>
+</a>
+<!-- Tab 2: Buildings -->
+<a class="flex flex-col items-center justify-center gap-1 text-on-surface-variant hover:text-primary transition-colors duration-150 active:scale-95 py-1 px-3" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="apartment">apartment</span>
+<span class="font-label text-xs font-medium">Buildings</span>
+</a>
+<!-- Tab 3: Units -->
+<a class="flex flex-col items-center justify-center gap-1 text-on-surface-variant hover:text-primary transition-colors duration-150 active:scale-95 py-1 px-3" href="#">
+<span class="material-symbols-outlined text-xl" data-icon="door_front">door_front</span>
+<span class="font-label text-xs font-medium">Units</span>
+</a>
+<!-- Tab 4: Activity (Active for Bills, Payments & Vouchers register) -->
+<a aria-current="page" class="flex flex-col items-center justify-center gap-1 text-on-surface font-semibold py-1 px-3 relative" href="#">
+<div class="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center text-on-primary-fixed">
+<span class="material-symbols-outlined text-xl" data-icon="history">history</span>
+</div>
+<span class="font-label text-xs font-semibold text-[#22291E]">Activity</span>
+<!-- Dot indicator -->
+<span class="absolute top-1 right-3 w-1.5 h-1.5 rounded-full bg-primary"></span>
+</a>
+</nav>
+</body></html>

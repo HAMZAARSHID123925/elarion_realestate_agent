@@ -1,0 +1,15 @@
+{
+  "migrations": [
+    {
+      "sha256": "c0ad4a8291bc820cefd10a47302cb7852ee206ee07680e7bfd571fb78399533e",
+      "when": 1793188691810,
+      "tag": "0000_p1_foundation_candidate"
+    },
+    {
+      "sha256": "3d38a1c22bc237986f6dc96055c64eba35de8635afe934f8165a5e6e5ad635eb",
+      "when": 1793188736289,
+      "tag": "0001_p1_security_deny_candidate"
+    }
+  ],
+  "status": "PROPOSED_NOT_APPROVED"
+}

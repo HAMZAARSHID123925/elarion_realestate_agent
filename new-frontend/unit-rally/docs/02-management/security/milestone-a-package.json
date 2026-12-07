@@ -1,0 +1,21 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "files": [
+    {
+      "sha256": "61251c00b7880f819a836138aff1b8771a6fd547ab461c015acddc462b3efbbd",
+      "name": "milestone2-security-candidate.sql"
+    },
+    {
+      "sha256": "a0068fe2122901f9288fdf2f023ceb6eb26d803077a2f974e3c741a48bf8924b",
+      "name": "milestone2b-invitation-candidate.sql"
+    },
+    {
+      "sha256": "9118b5f53e4767908ae5b42efccd36b6e54b361f3f00c136a531495d868573fe",
+      "name": "milestone-a-onboarding-candidate.sql"
+    },
+    {
+      "sha256": "cda287256d8bd213a8a9bb1743511b2dfab7eb2709451bb5e091bfbc806ee6f6",
+      "name": "milestone-a-tracking-candidate.sql"
+    }
+  ]
+}

@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>UnitRally · Generate Monthly Service Bills (Phase 3)</title>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Geist & Public Sans typography -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=Public+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-secondary-fixed": "#181e00",
+            "surface-container": "#e9f1df",
+            "error": "#ba1a1a",
+            "surface-container-low": "#eff6e5",
+            "on-error-container": "#93000a",
+            "tertiary-fixed-dim": "#a7ccde",
+            "on-tertiary-container": "#486c7c",
+            "on-surface": "#171d13",
+            "inverse-on-surface": "#ecf3e2",
+            "error-container": "#ffdad6",
+            "surface-variant": "#dde5d4",
+            "surface-container-high": "#e3ebda",
+            "on-primary": "#ffffff",
+            "secondary-container": "#dbea98",
+            "on-tertiary-fixed": "#001f29",
+            "surface-container-highest": "#dde5d4",
+            "surface": "#f4fceb",
+            "tertiary-fixed": "#c2e8fa",
+            "on-tertiary": "#ffffff",
+            "on-primary-fixed-variant": "#3f4c00",
+            "on-primary-container": "#5d6f00",
+            "surface-dim": "#d5ddcc",
+            "background": "#f4fceb",
+            "primary": "#556500",
+            "on-secondary-container": "#5d6a27",
+            "on-secondary": "#ffffff",
+            "surface-container-lowest": "#ffffff",
+            "on-error": "#ffffff",
+            "primary-fixed": "#d1f045",
+            "on-surface-variant": "#454935",
+            "secondary-fixed": "#dbea98",
+            "on-secondary-fixed-variant": "#404c0a",
+            "on-primary-fixed": "#181e00",
+            "primary-fixed-dim": "#b6d327",
+            "outline-variant": "#c6c9af",
+            "surface-tint": "#556500",
+            "on-background": "#171d13",
+            "tertiary-container": "#c7edff",
+            "on-tertiary-fixed-variant": "#264b5a",
+            "tertiary": "#3f6372",
+            "outline": "#767963",
+            "secondary": "#586421",
+            "inverse-surface": "#2b3227",
+            "secondary-fixed-dim": "#bfce7f",
+            "inverse-primary": "#b6d327",
+            "primary-container": "#d6f54a",
+            "surface-bright": "#f4fceb"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "fontFamily": {
+            "headline": ["Geist", "sans-serif"],
+            "display": ["Geist", "sans-serif"],
+            "body": ["Geist", "sans-serif"],
+            "label": ["Public Sans", "sans-serif"]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-[#FFFBEF] text-[#22291E] font-body antialiased min-h-screen flex flex-col selection:bg-primary-container selection:text-inverse-surface">
+<!-- PERSISTENT TOP SYNTHETIC AUDIT BANNER -->
+<header class="w-full bg-[#22291E] text-outline-variant text-[11px] font-mono py-1 px-4 border-b border-outline-variant/20 flex items-center justify-between z-50 select-none">
+<div class="flex items-center gap-2">
+<span class="inline-block w-2 h-2 rounded-full bg-primary-container animate-pulse"></span>
+<span class="text-surface-container-lowest font-medium tracking-wide">SYNTHETIC DEMO ONLY</span>
+<span class="text-outline-variant/60">·</span>
+<span>Changes reset on refresh</span>
+<span class="text-outline-variant/60">·</span>
+<span>No Neon data loaded</span>
+<span class="text-outline-variant/60">·</span>
+<span>No live banking, money movement, or automatic payment gateways active. All numbers synthetic.</span>
+</div>
+<div class="flex items-center gap-3">
+<span class="bg-surface-variant/20 text-primary-container border border-primary-container/30 px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider">READ ONLY AUDIT</span>
+<span class="text-outline-variant/70">ENV: PHASE_3_STAGING</span>
+</div>
+</header>
+<div class="flex flex-1 w-full min-h-[calc(100vh-29px)]">
+<!-- LEFT SIDEBAR (SideNavBar component anchor) -->
+<aside class="fixed top-[29px] bottom-0 left-0 w-60 z-30 bg-inverse-surface border-r border-outline-variant/20 flex flex-col justify-between p-4">
+<!-- Sidebar Header -->
+<div>
+<div class="flex items-center gap-3 px-2 py-3 border-b border-outline-variant/15 mb-4">
+<div class="w-8 h-8 rounded bg-primary-container flex items-center justify-center text-inverse-surface font-headline font-bold text-base shadow-sm">
+            UR
+          </div>
+<div class="overflow-hidden">
+<h1 class="font-headline text-lg font-bold text-surface-container-lowest tracking-tight truncate leading-tight">UnitRally</h1>
+<p class="font-label text-[11px] text-outline-variant truncate">Frontier Property Management · Demo</p>
+</div>
+</div>
+<!-- Quick CTA -->
+<button class="w-full mb-4 bg-surface-variant/15 hover:bg-surface-variant/25 text-surface-container-lowest text-xs font-medium py-2 px-3 rounded-lg border border-outline-variant/30 flex items-center justify-center gap-2 transition-colors">
+<span class="material-symbols-outlined text-[16px]">add_circle</span>
+          Add Building
+        </button>
+<!-- Navigation items list from JSON + Phase 3 Billing Anchor -->
+<nav aria-label="Main Navigation" class="space-y-1 font-body text-sm font-medium tracking-normal">
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span>Overview</span>
+</a>
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">apartment</span>
+<span>Buildings</span>
+</a>
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">door_front</span>
+<span>Units</span>
+</a>
+<!-- Active Primary Operational Journey: Billing with Phase 3 Badge -->
+<a class="bg-primary-container text-inverse-surface font-semibold rounded-lg px-3 py-2 flex items-center justify-between gap-2 transition-colors shadow-sm" href="#">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">receipt_long</span>
+<span>Billing</span>
+</div>
+<span class="bg-inverse-surface text-primary-container text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide">P3</span>
+</a>
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">badge</span>
+<span>Staff &amp; Access</span>
+</a>
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">history</span>
+<span>Activity</span>
+</a>
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Footer profile -->
+<div class="pt-4 border-t border-outline-variant/15">
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-variant/10">
+<div class="flex items-center gap-2 overflow-hidden">
+<span class="material-symbols-outlined text-[22px] text-outline-variant">account_circle</span>
+<div class="truncate">
+<p class="text-xs font-semibold text-surface-container-lowest truncate">Ayesha Khan</p>
+<p class="text-[10px] text-outline-variant truncate">Portfolio Administrator</p>
+</div>
+</div>
+<span class="material-symbols-outlined text-[16px] text-outline-variant">unfold_more</span>
+</div>
+</div>
+</aside>
+<!-- MAIN OPERATIONAL WORKSPACE (pl-60 accounts for fixed SideNavBar) -->
+<div class="flex-1 pl-60 flex flex-col min-w-0">
+<!-- TopNavBar Component Anchor -->
+<div class="h-14 bg-surface-container-lowest border-b border-[#E6E7DE] flex items-center justify-between px-8 sticky top-[29px] z-20">
+<!-- Breadcrumbs & Search context -->
+<div class="flex items-center gap-3 text-sm">
+<div class="flex items-center gap-2 text-on-surface-variant font-medium">
+<span>Frontier Property Management</span>
+<span class="text-outline-variant">/</span>
+<span>Billing</span>
+<span class="text-outline-variant">/</span>
+<span>Monthly Bills</span>
+<span class="text-outline-variant">/</span>
+<span class="text-on-surface font-semibold">Generate Bills</span>
+</div>
+</div>
+<!-- Trailing actions & quick helper status -->
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1.5 bg-[#FFFBEF] border border-[#E6E7DE] text-on-surface-variant px-2.5 py-1 rounded-md text-xs font-mono">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container border border-primary"></span>
+<span>COHORT DISCOVERY: 2 UNITS READY</span>
+</div>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<button class="p-1.5 hover:bg-surface-variant/30 rounded-lg text-outline transition-colors" title="Notifications">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+</button>
+<button class="p-1.5 hover:bg-surface-variant/30 rounded-lg text-outline transition-colors" title="Help Guide">
+<span class="material-symbols-outlined text-[20px]">help_outline</span>
+</button>
+</div>
+<div class="h-6 w-px bg-[#E6E7DE]"></div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container-high rounded-md border border-[#E6E7DE] transition-colors">
+              Quick Action
+            </button>
+<button class="px-3 py-1.5 text-xs font-semibold text-inverse-surface bg-primary-container hover:bg-[#c9e83f] rounded-md transition-colors shadow-xs flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px]">add</span>
+              Create Unit
+            </button>
+</div>
+</div>
+</div>
+<!-- MAIN CONTENT CANVAS -->
+<main class="p-8 max-w-7xl mx-auto w-full space-y-6">
+<!-- HEADER SECTION & CONTEXT SELECTION -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-2 border-b border-[#E6E7DE]">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="text-[11px] font-mono uppercase tracking-wider font-semibold bg-primary-container/30 text-inverse-surface px-2 py-0.5 rounded border border-primary-container">
+                Phase 3 Billing Generator
+              </span>
+<span class="text-xs text-outline font-medium">Standard Operating Charge Run</span>
+</div>
+<h2 class="text-2xl font-bold font-headline text-on-surface tracking-tight">Generate Monthly Service Bills</h2>
+<p class="text-sm text-on-surface-variant mt-1 max-w-3xl">
+              Assess operating service charge cohorts across active units for <strong class="text-on-surface">Gulmohar Heights</strong>. Fixed-rate snapshot generation with staged draft verification before issuance.
+            </p>
+</div>
+<!-- BUILDING CONTEXT SWITCHER -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-3 shadow-xs flex items-center gap-3 shrink-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[24px]">domain</span>
+</div>
+<div>
+<p class="text-[11px] font-label text-outline font-medium">Active Property Context</p>
+<div class="flex items-center gap-1.5">
+<span class="text-sm font-semibold text-on-surface">Gulmohar Heights (Karachi)</span>
+<span class="text-[10px] font-mono text-outline-variant bg-surface-container px-1 py-0.5 rounded">BLD-0045</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[18px] ml-1">expand_more</span>
+</div>
+</div>
+<!-- TWO-STEP STEPPER HEADER -->
+<div class="bg-surface-container-lowest rounded-xl border border-[#E6E7DE] p-4 shadow-xs">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<!-- Step 1: Active/Configured -->
+<div class="flex items-center gap-3 p-2.5 rounded-lg bg-surface-container-low border border-primary-container/60">
+<div class="w-8 h-8 rounded-full bg-primary-container text-inverse-surface font-bold text-sm flex items-center justify-center shrink-0">
+                1
+              </div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<h3 class="text-xs font-bold text-on-surface uppercase tracking-wide">Step 1: Cohort Selection &amp; Rate Snapshotting</h3>
+<span class="bg-primary/10 text-primary text-[10px] font-semibold px-1.5 py-0.2 rounded">In Progress</span>
+</div>
+<p class="text-xs text-on-surface-variant truncate">Cycle window: Nov 01 – Nov 30, 2026 · Fixed Tariff: PKR 8,000</p>
+</div>
+</div>
+<!-- Step 2: Staged Review -->
+<div class="flex items-center gap-3 p-2.5 rounded-lg bg-surface-container-lowest border border-[#E6E7DE] opacity-85">
+<div class="w-8 h-8 rounded-full bg-surface-container text-outline font-bold text-sm flex items-center justify-center shrink-0">
+                2
+              </div>
+<div class="min-w-0">
+<div class="flex items-center gap-2">
+<h3 class="text-xs font-semibold text-on-surface-variant uppercase tracking-wide">Step 2: Review Line Items &amp; Confirm Generation</h3>
+<span class="bg-surface-variant text-on-surface-variant text-[10px] font-medium px-1.5 py-0.2 rounded">Staged Drafts → Issue</span>
+</div>
+<p class="text-xs text-outline truncate">Drafts created as unposted staged items for operator sign-off.</p>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 1: GENERATION PARAMETERS & SNAPSHOT CONFIGURATION -->
+<section class="bg-surface-container-lowest rounded-xl border border-[#E6E7DE] shadow-xs overflow-hidden">
+<div class="px-6 py-4 bg-surface-container-lowest border-b border-[#E6E7DE] flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[20px]">tune</span>
+<h3 class="font-headline text-base font-semibold text-on-surface">1. Billing Parameters &amp; Tariff Snapshot Rules</h3>
+</div>
+<div class="flex items-center gap-2 text-xs text-outline font-medium">
+<span class="material-symbols-outlined text-[16px] text-primary">verified_user</span>
+<span>Guardrails Enforced: Strict Unit-Month Uniqueness</span>
+</div>
+</div>
+<div class="p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- Parameter 1: Cycle Month -->
+<div class="space-y-1.5">
+<label class="block text-xs font-semibold text-on-surface font-label">
+                Billing Cycle Month <span class="text-error">*</span>
+</label>
+<div class="flex items-center justify-between px-3 py-2.5 bg-surface-container-low border border-[#E6E7DE] rounded-lg">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px] text-outline">calendar_month</span>
+<div>
+<p class="text-sm font-semibold text-on-surface">November 2026</p>
+<p class="text-[11px] text-outline font-mono">01 Nov 2026 – 30 Nov 2026 (30 Days)</p>
+</div>
+</div>
+<span class="bg-surface-variant/40 text-on-surface-variant text-[10px] font-mono px-2 py-0.5 rounded border border-outline-variant/30">LOCKED</span>
+</div>
+<p class="text-[11px] text-outline">Cycle window locked to standard calendar monthly bounds.</p>
+</div>
+<!-- Parameter 2: Assessment Due Date -->
+<div class="space-y-1.5">
+<label class="block text-xs font-semibold text-on-surface font-label">
+                Assessment Due Date <span class="text-error">*</span>
+</label>
+<div class="relative">
+<div class="flex items-center justify-between px-3 py-2 bg-surface-container-lowest border border-outline rounded-lg focus-within:ring-2 focus-within:ring-primary focus-within:border-primary">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px] text-primary">event_available</span>
+<input class="text-sm font-semibold text-on-surface bg-transparent border-0 p-0 focus:ring-0 w-36" readonly="" type="text" value="November 20, 2026"/>
+</div>
+<span class="text-xs font-mono text-outline-variant">20-NOV-2026</span>
+</div>
+</div>
+<p class="text-[11px] text-outline">20 calendar days settlement window before follow-up flags trigger.</p>
+</div>
+<!-- Parameter 3: Charge Category / Tariff Model -->
+<div class="space-y-1.5">
+<label class="block text-xs font-semibold text-on-surface font-label">
+                Charge Category / Tariff Model <span class="text-error">*</span>
+</label>
+<div class="p-2.5 bg-surface-container-low border border-[#E6E7DE] rounded-lg">
+<div class="flex items-center justify-between mb-0.5">
+<span class="text-xs font-semibold text-on-surface">Fixed Standard Service Charge</span>
+<span class="text-xs font-mono font-bold text-primary tabular-nums">PKR 8,000 / unit</span>
+</div>
+<p class="text-[11px] text-on-surface-variant">Uniform assessment cohort · Escalation multipliers inactive</p>
+</div>
+<p class="text-[11px] text-outline">Snapshot freezes rate at generation time into immutable invoice record.</p>
+</div>
+</div>
+<!-- COHORT TARGET SCOPE SELECTION & DUAL CHECKBOX SELECTOR -->
+<div class="px-6 pb-6 pt-2">
+<div class="p-4 bg-surface-container-low/60 rounded-xl border border-[#E6E7DE] space-y-4">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div>
+<h4 class="text-xs font-bold uppercase tracking-wider text-on-surface">Eligible Unit Cohort for Assessment</h4>
+<p class="text-xs text-on-surface-variant">2 units detected eligible for November 2026. Prior billing search returned zero conflicts.</p>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-[11px] text-outline font-medium">Select All (2)</span>
+<input checked="" class="rounded border-outline text-primary focus:ring-primary w-4 h-4 cursor-pointer" type="checkbox"/>
+</div>
+</div>
+<!-- UNIT SPECIFIC CHECKBOX CARDS -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+<!-- Unit 1: E-101 -->
+<div class="p-3 bg-surface-container-lowest rounded-lg border border-[#E6E7DE] flex items-start gap-3 hover:border-outline transition-colors">
+<input checked="" class="mt-1 rounded border-outline text-primary focus:ring-primary w-4 h-4 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="text-sm font-bold text-on-surface font-headline">Unit E-101</span>
+<span class="text-[11px] font-mono font-semibold text-on-secondary-container bg-secondary-container/40 px-2 py-0.5 rounded">Eligible</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-0.5">Floor 1, Block E · 2-Bed Flat</p>
+<div class="mt-2 flex items-center justify-between text-[11px] text-outline border-t border-surface-container pt-1.5">
+<span>Ref: Synthetic A. &amp; B. Khan</span>
+<span class="font-mono font-medium text-on-surface">PKR 8,000</span>
+</div>
+</div>
+</div>
+<!-- Unit 2: W-201 -->
+<div class="p-3 bg-surface-container-lowest rounded-lg border border-[#E6E7DE] flex items-start gap-3 hover:border-outline transition-colors">
+<input checked="" class="mt-1 rounded border-outline text-primary focus:ring-primary w-4 h-4 cursor-pointer" type="checkbox"/>
+<div class="flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="text-sm font-bold text-on-surface font-headline">Unit W-201</span>
+<span class="text-[11px] font-mono font-semibold text-on-secondary-container bg-secondary-container/40 px-2 py-0.5 rounded">Eligible</span>
+</div>
+<p class="text-xs text-on-surface-variant mt-0.5">Floor 2, Block W · 3-Bed Flat</p>
+<div class="mt-2 flex items-center justify-between text-[11px] text-outline border-t border-surface-container pt-1.5">
+<span>Ref: Vacant / Unassigned</span>
+<span class="font-mono font-medium text-on-surface">PKR 8,000</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Guardrail notice boxes -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+<div class="flex items-center gap-2 p-2.5 rounded bg-surface-container text-xs text-on-surface-variant border border-outline-variant/30">
+<span class="material-symbols-outlined text-primary text-[18px] shrink-0">shield</span>
+<span><strong>Duplicate Protection:</strong> Existing unit/month bills are skipped automatically; zero duplicate assessments created.</span>
+</div>
+<div class="flex items-center gap-2 p-2.5 rounded bg-surface-container text-xs text-on-surface-variant border border-outline-variant/30">
+<span class="material-symbols-outlined text-tertiary text-[18px] shrink-0">info</span>
+<span><strong>Partial-Month Rule:</strong> Partial-month cycles blocked without approved proration policy. Standard full cycle applied.</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- SECTION 2: TWO-STEP PREVIEW & CONFIRMATION LINE-ITEM REGISTER -->
+<section class="bg-surface-container-lowest rounded-xl border border-[#E6E7DE] shadow-xs overflow-hidden">
+<!-- SUMMARY METRICS BAR -->
+<div class="p-6 bg-surface-container-low border-b border-[#E6E7DE]">
+<div class="grid grid-cols-2 md:grid-cols-5 gap-4 divide-y md:divide-y-0 md:divide-x divide-outline-variant/30">
+<div class="pr-3">
+<p class="text-[11px] font-label font-semibold text-outline uppercase">Eligible Units</p>
+<p class="text-2xl font-bold font-headline text-on-surface mt-1 tabular-nums">2 <span class="text-xs font-normal text-outline">Units</span></p>
+<p class="text-[11px] text-secondary font-medium">100% Cohort Selected</p>
+</div>
+<div class="pt-2 md:pt-0 md:px-3">
+<p class="text-[11px] font-label font-semibold text-outline uppercase">Fixed Rate / Unit</p>
+<p class="text-2xl font-bold font-headline text-on-surface mt-1 tabular-nums">PKR 8,000</p>
+<p class="text-[11px] text-outline">Operating Charge</p>
+</div>
+<div class="pt-2 md:pt-0 md:px-3">
+<p class="text-[11px] font-label font-semibold text-outline uppercase">Total Cohort Assessment</p>
+<p class="text-2xl font-bold font-headline text-primary mt-1 tabular-nums">PKR 16,000</p>
+<p class="text-[11px] text-outline font-mono">Gross Staged Drafts</p>
+</div>
+<div class="pt-2 md:pt-0 md:px-3">
+<p class="text-[11px] font-label font-semibold text-outline uppercase">Target Due Date</p>
+<p class="text-xl font-bold font-headline text-on-surface mt-1 tabular-nums">20 Nov 2026</p>
+<p class="text-[11px] text-outline">Settlement Deadline</p>
+</div>
+<div class="pt-2 md:pt-0 md:pl-3">
+<p class="text-[11px] font-label font-semibold text-outline uppercase">Staging Mode</p>
+<div class="mt-1 flex items-center gap-1.5">
+<span class="inline-block w-2 h-2 rounded-full bg-secondary"></span>
+<p class="text-sm font-bold text-on-surface truncate">Unposted Drafts</p>
+</div>
+<p class="text-[11px] text-on-surface-variant">Manual verification req.</p>
+</div>
+</div>
+</div>
+<!-- LINE-ITEM REGISTER TABLE -->
+<div class="p-6">
+<div class="flex items-center justify-between mb-4">
+<div>
+<h3 class="font-headline text-base font-semibold text-on-surface">Itemized Pre-Issuance Register</h3>
+<p class="text-xs text-on-surface-variant">Review unit ledger allocations prior to batch execution.</p>
+</div>
+<span class="text-xs font-mono text-outline bg-surface-container-high px-2 py-1 rounded">2 Line Items Prepared</span>
+</div>
+<div class="overflow-x-auto border border-[#E6E7DE] rounded-lg">
+<table class="w-full text-left border-collapse text-xs">
+<thead>
+<tr class="bg-surface-container-low text-on-surface-variant font-semibold border-b border-[#E6E7DE]">
+<th class="py-3 px-4 w-12 text-center">
+<input checked="" class="rounded border-outline text-primary focus:ring-primary w-3.5 h-3.5" type="checkbox"/>
+</th>
+<th class="py-3 px-4">Unit &amp; Block</th>
+<th class="py-3 px-4">Occupancy Reference (Operational Record)</th>
+<th class="py-3 px-4 text-right">Fixed Rate Snapshot</th>
+<th class="py-3 px-4">Cycle Period</th>
+<th class="py-3 px-4">Pre-Check Status</th>
+<th class="py-3 px-4 text-right">Line Total</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-[#E6E7DE]">
+<!-- Row 1: E-101 -->
+<tr class="hover:bg-surface-container-lowest transition-colors">
+<td class="py-3.5 px-4 text-center">
+<input checked="" class="rounded border-outline text-primary focus:ring-primary w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-3.5 px-4">
+<div class="font-bold text-sm text-on-surface font-headline">Unit E-101</div>
+<span class="text-[11px] text-outline font-mono">Floor 1 · Block E (2-Bed)</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="font-medium text-on-surface">Synthetic Ayesha Khan &amp; Bilal Khan</div>
+<p class="text-[10px] text-outline leading-tight mt-0.5">Assessed directly against unit account · Payer liability decoupled from personal debt title</p>
+</td>
+<td class="py-3.5 px-4 text-right font-mono tabular-nums text-on-surface font-medium">
+                      PKR 8,000
+                    </td>
+<td class="py-3.5 px-4 font-mono text-[11px] text-on-surface-variant">
+                      01 Nov 2026 – 30 Nov 2026
+                    </td>
+<td class="py-3.5 px-4">
+<div class="flex items-center gap-1.5 text-secondary font-semibold">
+<span class="material-symbols-outlined text-[16px] text-primary">check_circle</span>
+<span>Duplicate Check Passed</span>
+</div>
+<span class="text-[10px] text-outline">Staged as unposted draft</span>
+</td>
+<td class="py-3.5 px-4 text-right font-mono font-bold text-sm text-on-surface tabular-nums">
+                      PKR 8,000
+                    </td>
+</tr>
+<!-- Row 2: W-201 -->
+<tr class="hover:bg-surface-container-lowest transition-colors">
+<td class="py-3.5 px-4 text-center">
+<input checked="" class="rounded border-outline text-primary focus:ring-primary w-3.5 h-3.5" type="checkbox"/>
+</td>
+<td class="py-3.5 px-4">
+<div class="font-bold text-sm text-on-surface font-headline">Unit W-201</div>
+<span class="text-[11px] text-outline font-mono">Floor 2 · Block W (3-Bed)</span>
+</td>
+<td class="py-3.5 px-4">
+<div class="font-medium text-outline">Vacant / Unassigned Household</div>
+<p class="text-[10px] text-outline leading-tight mt-0.5">Direct unit ledger account charge · Billed standard facility maintenance quota</p>
+</td>
+<td class="py-3.5 px-4 text-right font-mono tabular-nums text-on-surface font-medium">
+                      PKR 8,000
+                    </td>
+<td class="py-3.5 px-4 font-mono text-[11px] text-on-surface-variant">
+                      01 Nov 2026 – 30 Nov 2026
+                    </td>
+<td class="py-3.5 px-4">
+<div class="flex items-center gap-1.5 text-secondary font-semibold">
+<span class="material-symbols-outlined text-[16px] text-primary">check_circle</span>
+<span>Duplicate Check Passed</span>
+</div>
+<span class="text-[10px] text-outline">Staged as unposted draft</span>
+</td>
+<td class="py-3.5 px-4 text-right font-mono font-bold text-sm text-on-surface tabular-nums">
+                      PKR 8,000
+                    </td>
+</tr>
+</tbody>
+<tfoot>
+<tr class="bg-surface-container-low/70 border-t-2 border-[#E6E7DE] font-semibold text-xs">
+<td class="py-3 px-4 text-right text-on-surface-variant" colspan="6">
+                      Total Assessment for November 2026 Cohort (2 Units):
+                    </td>
+<td class="py-3 px-4 text-right font-mono font-bold text-base text-primary tabular-nums">
+                      PKR 16,000
+                    </td>
+</tr>
+</tfoot>
+</table>
+</div>
+</div>
+<!-- ACTION FOOTER BAR -->
+<div class="px-6 py-4 bg-surface-container-low border-t border-[#E6E7DE] flex flex-col sm:flex-row items-center justify-between gap-4">
+<button class="px-4 py-2 text-xs font-semibold text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg border border-[#E6E7DE] transition-colors flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+              Cancel / Back to Bills Directory
+            </button>
+<div class="flex items-center gap-3 w-full sm:w-auto justify-end">
+<button class="px-4 py-2 text-xs font-semibold text-on-surface bg-surface-container-lowest hover:bg-surface-container rounded-lg border border-outline transition-colors shadow-2xs">
+                Save as Staged Drafts (PKR 16,000)
+              </button>
+<!-- Primary CTA in Electric Lime -->
+<button class="px-5 py-2.5 text-xs font-bold text-inverse-surface bg-primary-container hover:bg-[#c9e83f] rounded-lg transition-colors shadow-sm flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]">receipt</span>
+                Confirm &amp; Generate Draft Bills (2 Units)
+              </button>
+</div>
+</div>
+<div class="px-6 py-2 bg-surface-variant/20 border-t border-[#E6E7DE] text-center sm:text-right">
+<span class="text-[11px] text-outline">
+              * Drafts require explicit operator review before issuance. No automatic resident notices, emails, or debit requests dispatched.
+            </span>
+</div>
+</section>
+<!-- SECTION 3: OPERATIONAL GUARDRAILS & SYSTEM INTEGRITY BENTO -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<!-- Card 1: Duplicate Guardrail -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-4 rounded-xl space-y-2">
+<div class="flex items-center gap-2 text-secondary">
+<span class="material-symbols-outlined text-[20px]">article_shortcut</span>
+<h4 class="text-xs font-bold uppercase tracking-wider text-on-surface">Unit-Month Uniqueness</h4>
+</div>
+<p class="text-xs text-on-surface-variant leading-relaxed">
+              Attempting to generate a bill for a unit already billed in November 2026 will silently skip or mark as <em>"Skipped: Prior Bill Exists"</em> to prevent double charging.
+            </p>
+<div class="pt-2 text-[10px] font-mono text-outline flex items-center gap-1 border-t border-surface-container">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+              UNIQUE CONSTRAINT: [unit_id, cycle_month]
+            </div>
+</div>
+<!-- Card 2: No Live Financial Channels -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-4 rounded-xl space-y-2">
+<div class="flex items-center gap-2 text-secondary">
+<span class="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+<h4 class="text-xs font-bold uppercase tracking-wider text-on-surface">Decoupled Ledger</h4>
+</div>
+<p class="text-xs text-on-surface-variant leading-relaxed">
+              No live banking, automatic card charges, direct debits, statutory tax claims, or legal penalty surcharges. Payment slips must be verified manually in the audit queue.
+            </p>
+<div class="pt-2 text-[10px] font-mono text-outline flex items-center gap-1 border-t border-surface-container">
+<span class="material-symbols-outlined text-[14px]">verified</span>
+              ISOLATED MANUAL VERIFICATION ONLY
+            </div>
+</div>
+<!-- Card 3: Non-Prorated Policy -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] p-4 rounded-xl space-y-2">
+<div class="flex items-center gap-2 text-secondary">
+<span class="material-symbols-outlined text-[20px]">hourglass_disabled</span>
+<h4 class="text-xs font-bold uppercase tracking-wider text-on-surface">Proration Safety</h4>
+</div>
+<p class="text-xs text-on-surface-variant leading-relaxed">
+              Mid-month move-ins or move-outs without an organization proration rule cannot generate partial fractional amounts. All units bill strictly on standard cycle snapshots.
+            </p>
+<div class="pt-2 text-[10px] font-mono text-outline flex items-center gap-1 border-t border-surface-container">
+<span class="material-symbols-outlined text-[14px]">rule</span>
+              POLICY: FULL_MONTH_OR_BLOCKED
+            </div>
+</div>
+</section>
+<!-- SECTION 4: EDGE STATES & SYSTEM FALLBACK PREVIEWS (Reference Section) -->
+<section class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-5 space-y-4">
+<div class="flex items-center justify-between border-b border-[#E6E7DE] pb-2">
+<div>
+<h4 class="text-xs font-bold uppercase tracking-wider text-on-surface">System Verification Scenarios &amp; Edge Cases</h4>
+<p class="text-xs text-outline">Simulated engine behavior for non-conforming unit conditions.</p>
+</div>
+<span class="text-[10px] font-mono bg-surface-variant text-on-surface-variant px-2 py-0.5 rounded">SYSTEM AUDIT SPEC</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<!-- Edge State A: Duplicate Bill Detected -->
+<div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2">
+<div class="flex items-center gap-2 text-error text-xs font-bold">
+<span class="material-symbols-outlined text-[18px]">warning</span>
+<span>State A: Duplicate Detected</span>
+</div>
+<p class="text-xs text-on-surface-variant">
+                Unit E-101 already has <span class="font-mono text-on-surface font-medium">#BILL-GHM-202611-E101</span> issued for Nov 2026.
+              </p>
+<div class="bg-error-container/40 text-on-error-container text-[11px] p-2 rounded border border-error/20 font-mono">
+                [SKIPPED]: Prior bill active. Double charge suppressed.
+              </div>
+</div>
+<!-- Edge State B: Partial-Month Blocked -->
+<div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2">
+<div class="flex items-center gap-2 text-tertiary text-xs font-bold">
+<span class="material-symbols-outlined text-[18px]">block</span>
+<span>State B: Proration Blocked</span>
+</div>
+<p class="text-xs text-on-surface-variant">
+                Unit move-in recorded on 15 Nov 2026. Partial-month computation disabled for Gulmohar Heights.
+              </p>
+<div class="bg-surface-variant text-on-surface-variant text-[11px] p-2 rounded border border-outline-variant/30 font-mono">
+                [BLOCKED]: Requires operator manual exception waiver.
+              </div>
+</div>
+<!-- Edge State C: Calculation Shimmer / In Flight -->
+<div class="p-3.5 rounded-lg bg-surface-container-low border border-outline-variant/40 space-y-2">
+<div class="flex items-center gap-2 text-secondary text-xs font-bold">
+<span class="material-symbols-outlined text-[18px] animate-spin">sync</span>
+<span>State C: Engine Async Snapshot</span>
+</div>
+<p class="text-xs text-on-surface-variant">
+                Synthesizing immutable tariff ledger metadata and verifying non-posted state...
+              </p>
+<div class="space-y-1.5 pt-1">
+<div class="h-2 bg-surface-variant rounded animate-pulse w-full"></div>
+<div class="h-2 bg-primary-container/60 rounded animate-pulse w-3/4"></div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- SYSTEM FOOTER -->
+<footer class="mt-auto border-t border-[#E6E7DE] bg-surface-container-lowest py-3 px-8 text-xs text-outline flex items-center justify-between">
+<div class="flex items-center gap-4">
+<span>UnitRally Property Suite v3.2-prod</span>
+<span>·</span>
+<span>Property: Gulmohar Heights [BLD-0045]</span>
+<span>·</span>
+<span>Audit Status: Passed (Deterministic Cohort)</span>
+</div>
+<div class="font-mono text-[11px]">
+          SESSION: FRONTIER-SECURE-STAGING-PKR
+        </div>
+</footer>
+</div>
+</div>
+</body></html>

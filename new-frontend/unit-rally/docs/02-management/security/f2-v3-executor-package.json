@@ -1,0 +1,38 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "revision": 3,
+  "parentPackageSha256": "954adbaec3517fae47810fda4b5e6cf112d55794c416a4f543976cb4fc43fc61",
+  "accessSqlSha256": "6b19c8aa5dcfa36aa258ab097d28789de6fa31bc554aee5418d961fe6d3e5836",
+  "baselineSearchPath": "pg_catalog,pg_temp",
+  "target": {
+    "project": "damp-sun-42828904",
+    "branch": "br-solitary-dawn-b400xlnv",
+    "database": "neondb"
+  },
+  "files": [
+    {
+      "path": "scripts/check-f2-v3.ts",
+      "sha256": "93663a8e215e4ad50857fb6ea9638e0e4e5bbc1ae788ee6471cf06222c0f41f7"
+    },
+    {
+      "path": "scripts/generate-f2-v3-manifest.ts",
+      "sha256": "4ac6068238ad40243ada634bbeb8bbdf51491a3685d6ff74458b6a2aea3197b8"
+    },
+    {
+      "path": "scripts/execute-f2-v3.ts",
+      "sha256": "476c335aef7a9fb57e4d9412d0214cd6c7567514aff27c1161f18833b4a161c0"
+    },
+    {
+      "path": "scripts/lib/f2-v3-execution.ts",
+      "sha256": "20a7d3c0187027a386f6b5b125f57bb774aa147e51d6ae40e27ca2ae98dbac0d"
+    },
+    {
+      "path": "scripts/lib/f2-v3-diagnostics.ts",
+      "sha256": "e12bddd567c3d3be99144da03d997a6f74fb00ac2df3431e75f3140b5738f496"
+    },
+    {
+      "path": "tests/database/f2-v3.test.ts",
+      "sha256": "982fd5ce133d1204d37f439334c5bdd2441071616b9ca1a1b4829bf3c97e17d9"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "projectId": "6677561350982159393",
+  "screen": {
+    "key": "mobile",
+    "id": "f078bf6aa9e247dba0b3a6383419fcb4",
+    "title": "UnitRally Phase 3 — Mobile Bills and Receipt Companion",
+    "html": ".stitch/designs/phase3-mobile.html",
+    "screenshot": ".stitch/designs/phase3-mobile.png"
+  }
+}

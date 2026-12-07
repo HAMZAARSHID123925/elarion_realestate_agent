@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>UnitRally — Monthly Bills Directory</title>
+<!-- Google Fonts: Geist & Public Sans -->
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=Public+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<!-- Material Symbols Outlined -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-container": "#486c7c",
+            "on-secondary-fixed": "#181e00",
+            "primary-fixed": "#d1f045",
+            "inverse-primary": "#b6d327",
+            "surface-container-low": "#eff6e5",
+            "surface-bright": "#f4fceb",
+            "inverse-on-surface": "#ecf3e2",
+            "surface-dim": "#d5ddcc",
+            "on-secondary-fixed-variant": "#404c0a",
+            "on-error-container": "#93000a",
+            "on-tertiary": "#ffffff",
+            "on-tertiary-fixed-variant": "#264b5a",
+            "secondary-fixed": "#dbea98",
+            "tertiary": "#3f6372",
+            "on-tertiary-fixed": "#001f29",
+            "tertiary-fixed-dim": "#a7ccde",
+            "primary-container": "#d6f54a",
+            "on-surface-variant": "#454935",
+            "on-background": "#171d13",
+            "on-error": "#ffffff",
+            "background": "#FFFBEF",
+            "inverse-surface": "#22291E",
+            "on-secondary-container": "#5d6a27",
+            "surface-tint": "#556500",
+            "tertiary-fixed": "#c2e8fa",
+            "on-secondary": "#ffffff",
+            "secondary-container": "#dbea98",
+            "secondary": "#586421",
+            "on-primary-container": "#181e00",
+            "surface-variant": "#dde5d4",
+            "outline-variant": "#c6c9af",
+            "primary-fixed-dim": "#b6d327",
+            "surface-container": "#e9f1df",
+            "secondary-fixed-dim": "#bfce7f",
+            "on-primary-fixed-variant": "#3f4c00",
+            "on-primary-fixed": "#181e00",
+            "surface-container-highest": "#dde5d4",
+            "surface-container-lowest": "#ffffff",
+            "error": "#ba1a1a",
+            "surface-container-high": "#e3ebda",
+            "outline": "#767963",
+            "on-primary": "#ffffff",
+            "on-surface": "#171d13",
+            "primary": "#556500",
+            "error-container": "#ffdad6",
+            "tertiary-container": "#c7edff",
+            "surface": "#f4fceb"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "fontFamily": {
+            "headline": ["Geist", "sans-serif"],
+            "display": ["Geist", "sans-serif"],
+            "body": ["Geist", "sans-serif"],
+            "label": ["Public Sans", "sans-serif"]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+      font-size: 20px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+    }
+    .material-symbols-outlined[data-weight="fill"] {
+      font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body antialiased min-h-screen flex selection:bg-primary-container selection:text-on-primary-container">
+<!-- ==================== LEFT SIDEBAR ==================== -->
+<aside class="fixed top-0 bottom-0 left-0 w-60 z-30 bg-inverse-surface border-r border-outline-variant/20 flex flex-col justify-between p-4">
+<!-- Top Brand & Nav -->
+<div class="flex flex-col gap-6">
+<!-- Brand & Organization Meta -->
+<div class="px-2 pt-1 flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-inverse-surface font-headline font-bold text-base shadow-sm">
+            UR
+          </div>
+<div>
+<div class="font-headline text-lg font-bold text-surface-container-lowest tracking-tight leading-none">
+              UnitRally
+            </div>
+<div class="text-[11px] text-outline-variant font-label mt-1 truncate max-w-[140px]">
+              Frontier Property Management · Demo
+            </div>
+</div>
+</div>
+</div>
+<!-- Quick Action / Add Building -->
+<button class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-outline-variant/30 text-surface-container-lowest hover:bg-surface-variant/10 text-xs font-medium transition-colors duration-150" type="button">
+<span class="material-symbols-outlined text-[16px]">domain_add</span>
+<span>Add Building</span>
+</button>
+<!-- Navigation Links -->
+<nav class="flex flex-col gap-1 text-sm font-medium">
+<!-- Overview -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Overview</span>
+</a>
+<!-- Buildings -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">apartment</span>
+<span>Buildings</span>
+</a>
+<!-- Units -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">door_front</span>
+<span>Units</span>
+</a>
+<!-- Staff & Access -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">badge</span>
+<span>Staff &amp; Access</span>
+</a>
+<!-- Residents -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">group</span>
+<span>Residents</span>
+</a>
+<!-- Owners -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">real_estate_agent</span>
+<span>Owners</span>
+</a>
+<!-- Billing (ACTIVE P3) -->
+<a class="bg-primary-container text-inverse-surface font-semibold rounded-lg px-3 py-2 flex items-center justify-between transition-colors shadow-sm" href="#">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined font-semibold" data-weight="fill">receipt_long</span>
+<span>Billing</span>
+</div>
+<span class="bg-inverse-surface text-primary-container text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide">P3</span>
+</a>
+<!-- Activity -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">history</span>
+<span>Activity</span>
+</a>
+<!-- Settings -->
+<a class="text-outline-variant hover:text-surface-container-lowest hover:bg-surface-variant/10 rounded-lg px-3 py-2 flex items-center gap-3 transition-colors duration-150" href="#">
+<span class="material-symbols-outlined">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</div>
+<!-- Sidebar Footer / Identity & Scope -->
+<div class="border-t border-outline-variant/20 pt-4 flex flex-col gap-3">
+<!-- Active Property Context -->
+<div class="bg-surface-variant/10 rounded-lg p-2.5 flex items-center gap-2.5">
+<span class="material-symbols-outlined text-primary-container text-[18px]">location_city</span>
+<div class="flex-1 min-w-0">
+<div class="text-[10px] uppercase font-bold tracking-wider text-outline-variant">Active Scope</div>
+<div class="text-xs text-surface-container-lowest font-medium truncate">Gulmohar Heights (Karachi)</div>
+</div>
+</div>
+<!-- User Card -->
+<div class="flex items-center justify-between px-1">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-8 h-8 rounded-full bg-outline-variant/30 text-surface-container-lowest flex items-center justify-center font-semibold text-xs border border-outline-variant/40">
+            AK
+          </div>
+<div class="truncate">
+<div class="text-xs font-semibold text-surface-container-lowest truncate">Ayesha Khan</div>
+<div class="text-[11px] text-outline-variant truncate">Company Admin</div>
+</div>
+</div>
+<button class="text-outline-variant hover:text-surface-container-lowest transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+</aside>
+<!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+<div class="pl-60 flex-1 flex flex-col min-w-0">
+<!-- SYNTHETIC DEMO ONLY BANNER -->
+<div class="bg-inverse-surface border-b border-outline-variant/30 text-primary-container px-6 py-2 text-[11px] font-medium tracking-wide flex items-center justify-between shrink-0">
+<div class="flex items-center gap-2 truncate">
+<span class="material-symbols-outlined text-[15px] text-primary-container shrink-0">info</span>
+<span class="truncate">SYNTHETIC DEMO ONLY · Changes reset on refresh · No Neon data loaded · No live banking, money movement, or automatic payment gateways active. All numbering &amp; invoices are illustrative DEMO fixtures · Sandbox Mode Active</span>
+</div>
+<div class="flex items-center gap-2 shrink-0 pl-4">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-primary-container/20 text-primary-container border border-primary-container/30">READ ONLY AUDIT</span>
+</div>
+</div>
+<!-- TOP NAVIGATION BAR -->
+<header class="h-14 bg-surface-container-lowest border-b border-[#E6E7DE] flex items-center justify-between px-8 sticky top-0 z-20 shrink-0">
+<!-- Breadcrumbs & Quick Search -->
+<div class="flex items-center gap-6 flex-1 max-w-2xl">
+<!-- Breadcrumbs -->
+<nav class="flex items-center gap-2 text-xs font-medium text-on-surface-variant shrink-0">
+<span class="hover:text-on-surface cursor-pointer">Frontier Property Management</span>
+<span class="text-outline-variant">/</span>
+<span class="hover:text-on-surface cursor-pointer">Billing</span>
+<span class="text-outline-variant">/</span>
+<span class="text-on-surface font-semibold">Monthly Bills</span>
+</nav>
+<!-- Search input -->
+<div class="relative w-full max-w-sm">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-outline-variant text-[18px]">search</span>
+<input class="w-full bg-[#F7F8F3] border border-[#E6E7DE] rounded-lg pl-9 pr-4 py-1.5 text-xs text-on-surface placeholder:text-outline-variant focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-all" placeholder="Search unit code, bill reference..." type="text"/>
+</div>
+</div>
+<!-- Trailing Action Cluster -->
+<div class="flex items-center gap-3 shrink-0">
+<button class="px-3 py-1.5 rounded-lg border border-[#E6E7DE] text-xs font-semibold text-on-surface hover:bg-surface-container-high transition-colors flex items-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span>Quick Action</span>
+</button>
+<button class="bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm active:opacity-90" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>+ Generate Cycle Bills</span>
+</button>
+<div class="h-4 w-[1px] bg-[#E6E7DE] mx-1"></div>
+<button class="w-8 h-8 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors flex items-center justify-center relative" type="button">
+<span class="material-symbols-outlined text-[20px]">notifications</span>
+<span class="w-2 h-2 rounded-full bg-error absolute top-1.5 right-1.5"></span>
+</button>
+<button class="w-8 h-8 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors flex items-center justify-center" type="button">
+<span class="material-symbols-outlined text-[20px]">help_outline</span>
+</button>
+<div class="w-7 h-7 rounded-full bg-inverse-surface text-primary-container font-semibold text-xs flex items-center justify-center ring-1 ring-[#E6E7DE]">
+          AK
+        </div>
+</div>
+</header>
+<!-- ==================== PAGE BODY CANVAS ==================== -->
+<main class="p-8 flex flex-col gap-6 max-w-[1400px] w-full mx-auto">
+<!-- PROPERTY CONTEXT & CYCLE SELECTOR BAR -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+<div class="flex flex-wrap items-center gap-4">
+<!-- Property Selector -->
+<div class="flex items-center gap-2">
+<span class="text-xs font-semibold text-on-surface-variant">Property Scope:</span>
+<div class="inline-flex items-center gap-1.5 bg-[#F7F8F3] border border-[#E6E7DE] px-3 py-1.5 rounded-lg text-xs font-semibold text-on-surface">
+<span class="material-symbols-outlined text-[16px] text-secondary">apartment</span>
+<span>Gulmohar Heights (Karachi)</span>
+<span class="material-symbols-outlined text-[16px] text-outline">expand_more</span>
+</div>
+</div>
+<div class="h-4 w-[1px] bg-[#E6E7DE] hidden sm:block"></div>
+<!-- Billing Cycle Selector -->
+<div class="flex items-center gap-2">
+<span class="text-xs font-semibold text-on-surface-variant">Billing Cycle:</span>
+<div class="inline-flex items-center gap-1.5 bg-[#F7F8F3] border border-[#E6E7DE] px-3 py-1.5 rounded-lg text-xs font-semibold text-on-surface">
+<span class="material-symbols-outlined text-[16px] text-secondary">calendar_month</span>
+<span>November 2026 (Monthly Cycle: Nov 01 – Nov 30, 2026)</span>
+<span class="material-symbols-outlined text-[16px] text-outline">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Cycle Tags -->
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-surface-container text-on-surface-variant border border-outline-variant/30">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+            Cycle Open
+          </span>
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#F7F8F3] text-on-surface-variant border border-[#E6E7DE]">
+            Due: Nov 20, 2026
+          </span>
+<button class="text-xs font-medium text-secondary hover:underline flex items-center gap-0.5 ml-1" type="button">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span>Cycle Config</span>
+</button>
+</div>
+</div>
+<!-- PAGE HEADER -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+<div>
+<div class="flex items-center gap-3">
+<h1 class="font-headline text-2xl md:text-3xl font-bold tracking-tight text-on-surface">
+              Monthly Bills Directory
+            </h1>
+<span class="bg-[#E9F1DF] text-secondary text-xs font-semibold px-2.5 py-1 rounded-md border border-secondary/20">
+              Phase 3 Billing Module
+            </span>
+</div>
+<p class="text-sm text-on-surface-variant mt-1.5 max-w-2xl">
+            Operational service charge cohorts, billing issuance status, and verified collection tracking for Gulmohar Heights.
+          </p>
+</div>
+<div class="flex items-center gap-2.5 shrink-0">
+<button class="bg-surface-container-lowest border border-[#E6E7DE] hover:bg-surface-container px-3.5 py-2 rounded-lg text-xs font-semibold text-on-surface transition-colors flex items-center gap-1.5 shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px]">file_download</span>
+<span>Export Cycle Register (CSV)</span>
+</button>
+<button class="bg-surface-container-lowest border border-[#E6E7DE] hover:bg-surface-container px-3 py-2 rounded-lg text-xs font-semibold text-on-surface transition-colors flex items-center gap-1.5 shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px]">filter_list</span>
+<span>Filter Bills</span>
+</button>
+<button class="bg-primary-container text-on-primary-container hover:bg-primary-fixed-dim px-4 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm active:scale-[0.99]" type="button">
+<span class="material-symbols-outlined text-[16px]">add_circle</span>
+<span>Generate Cycle Bills</span>
+</button>
+</div>
+</div>
+<!-- SUMMARY KPI STAT CARDS (4 CARDS) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+<!-- 1. Total Assessed Bills -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-5 shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between mb-3">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Total Assessed Bills</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">receipt</span>
+</div>
+</div>
+<div>
+<div class="text-2xl font-bold font-headline text-on-surface tabular-nums">
+              PKR 16,000
+            </div>
+<div class="text-xs text-on-surface-variant mt-1.5 font-medium">
+              2 units assessed @ PKR 8,000 / unit
+            </div>
+</div>
+<div class="mt-4 pt-3 border-t border-[#F0F2EB] flex items-center justify-between text-[11px] text-on-surface-variant font-label">
+<span>Cycle Cohort: Nov 2026</span>
+<span class="font-semibold text-on-surface">100% issued</span>
+</div>
+</div>
+<!-- 2. Posted / Verified Collections -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-5 shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between mb-3">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Posted / Verified Collections</span>
+<div class="w-8 h-8 rounded-lg bg-[#E9F1DF] flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[18px]" data-weight="fill">verified</span>
+</div>
+</div>
+<div>
+<div class="text-2xl font-bold font-headline text-on-surface tabular-nums flex items-baseline gap-2">
+              PKR 4,000
+              <span class="text-xs font-bold text-secondary bg-[#E9F1DF] px-1.5 py-0.5 rounded">25%</span>
+</div>
+<div class="text-xs text-on-surface-variant mt-1.5 font-medium">
+              1 receipt verified &amp; cleared · 25% collected
+            </div>
+</div>
+<div class="mt-4 pt-3 border-t border-[#F0F2EB] flex items-center justify-between text-[11px] text-on-surface-variant font-label">
+<span>Audit Status: Cleared</span>
+<span class="text-secondary font-semibold">1 unit partial</span>
+</div>
+</div>
+<!-- 3. Outstanding Balance -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-5 shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between mb-3">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Outstanding Balance</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">pending_actions</span>
+</div>
+</div>
+<div>
+<div class="text-2xl font-bold font-headline text-on-surface tabular-nums flex items-baseline gap-2">
+              PKR 12,000
+              <span class="text-xs font-semibold text-on-surface-variant bg-[#F7F8F3] px-1.5 py-0.5 rounded">75%</span>
+</div>
+<div class="text-xs text-on-surface-variant mt-1.5 font-medium">
+              Pending verified collection across active units
+            </div>
+</div>
+<div class="mt-4 pt-3 border-t border-[#F0F2EB] flex items-center justify-between text-[11px] text-on-surface-variant font-label">
+<span>Remaining in cycle</span>
+<span class="text-outline font-semibold">75% remaining</span>
+</div>
+</div>
+<!-- 4. Payment Status Breakdown -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-5 shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between mb-3">
+<span class="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Payment Status Breakdown</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[18px]">pie_chart</span>
+</div>
+</div>
+<div>
+<div class="text-base font-bold font-headline text-on-surface">
+              1 Partially Paid · 1 Unpaid
+            </div>
+<div class="text-xs text-on-surface-variant mt-1.5 font-medium">
+              Overdue: PKR 0 · Standard due date Nov 20, 2026
+            </div>
+</div>
+<div class="mt-4 pt-3 border-t border-[#F0F2EB] flex items-center justify-between text-[11px] text-on-surface-variant font-label">
+<span>Grace Period: Active</span>
+<span class="text-on-surface font-semibold">0 Defaulted</span>
+</div>
+</div>
+</div>
+<!-- FILTER & SEARCH CONTROL TOOLBAR -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-3 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+<!-- Status Tabs / Pills -->
+<div class="flex flex-wrap items-center gap-1.5">
+<button class="px-3 py-1.5 rounded-lg text-xs font-bold bg-inverse-surface text-primary-container" type="button">
+            All (2)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" type="button">
+            Draft (0)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" type="button">
+            Issued (2)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" type="button">
+            Partially Paid (1)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" type="button">
+            Paid (0)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-xs font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors" type="button">
+            Overdue (0)
+          </button>
+</div>
+<!-- Scope & Sort Controls -->
+<div class="flex flex-wrap items-center gap-2">
+<!-- Quick search in table -->
+<div class="relative">
+<span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-outline-variant text-[16px]">filter_alt</span>
+<input class="bg-[#F7F8F3] border border-[#E6E7DE] rounded-lg pl-8 pr-3 py-1 text-xs text-on-surface placeholder:text-outline-variant focus:outline-none focus:border-primary-container w-44" placeholder="Search unit code, bill ref..." type="text"/>
+</div>
+<!-- Sort Selector -->
+<div class="inline-flex items-center gap-1 bg-[#F7F8F3] border border-[#E6E7DE] rounded-lg px-2.5 py-1 text-xs text-on-surface font-medium">
+<span class="text-on-surface-variant">Sort:</span>
+<span>Unit Identifier (Ascending)</span>
+<span class="material-symbols-outlined text-[16px] text-outline">sort</span>
+</div>
+</div>
+</div>
+<!-- PRIMARY WORKING TABLE: NOVEMBER 2026 DIRECTORY -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl shadow-sm overflow-hidden">
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse text-xs">
+<thead>
+<tr class="bg-[#F7F8F3] border-b border-[#E6E7DE] text-on-surface-variant font-label text-[11px] uppercase tracking-wider">
+<th class="py-3 px-4 font-semibold">Bill Ref #</th>
+<th class="py-3 px-4 font-semibold">Unit Identifier &amp; Block</th>
+<th class="py-3 px-4 font-semibold min-w-[200px]">Household / Occupancy Note</th>
+<th class="py-3 px-4 font-semibold text-right">Assessed (PKR)</th>
+<th class="py-3 px-4 font-semibold text-right">Verified (PKR)</th>
+<th class="py-3 px-4 font-semibold text-right">Remaining Balance</th>
+<th class="py-3 px-4 font-semibold">Due Date</th>
+<th class="py-3 px-4 font-semibold">Status</th>
+<th class="py-3 px-4 font-semibold min-w-[260px]">Verification / Settlement Note</th>
+<th class="py-3 px-4 font-semibold text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-[#E6E7DE]">
+<!-- ROW 1 -->
+<tr class="hover:bg-[#FCFDF9] transition-colors group">
+<td class="py-3.5 px-4 font-mono font-medium text-on-surface whitespace-nowrap">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">description</span>
+<span>BILL-GHM-202611-E101</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="font-semibold text-on-surface">Unit E-101</div>
+<div class="text-[11px] text-on-surface-variant">Floor 1, Block E · 2-Bed</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium">Synthetic Ayesha Khan &amp; Synthetic Bilal Khan</div>
+<div class="text-[11px] text-outline-variant font-label italic">Unassigned Account Liability</div>
+</td>
+<td class="py-3.5 px-4 text-right font-medium tabular-nums text-on-surface">
+                  PKR 8,000
+                </td>
+<td class="py-3.5 px-4 text-right font-semibold tabular-nums text-secondary">
+                  PKR 4,000
+                </td>
+<td class="py-3.5 px-4 text-right font-bold tabular-nums text-on-surface">
+                  PKR 4,000
+                </td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface-variant font-medium">
+                  20 Nov 2026
+                </td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex flex-col gap-1 items-start">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container text-on-surface-variant border border-outline-variant/30">
+                      Issued
+                    </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-secondary-container text-on-secondary-fixed-variant border border-secondary/30">
+                      Partially Paid
+                    </span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-[11px] leading-relaxed text-on-surface-variant">
+                  Verified Receipt <strong class="text-on-surface">#RCT-9021</strong> (PKR 4,000 verified Nov 02, 2026) · Draft slip <span class="font-mono text-outline">#DRF-1029</span> (PKR 2,000) under review in verification queue — <span class="font-semibold text-on-surface">payment evidence is NEVER treated as collected until approved.</span>
+</td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded border border-[#E6E7DE] hover:bg-surface-container text-xs font-semibold text-on-surface transition-colors" type="button">
+                      View Ledger
+                    </button>
+<button class="px-2.5 py-1 rounded bg-[#F7F8F3] hover:bg-primary-container text-xs font-semibold text-on-surface transition-colors border border-[#E6E7DE]" type="button">
+                      Record Payment Evidence
+                    </button>
+</div>
+</td>
+</tr>
+<!-- ROW 2 -->
+<tr class="hover:bg-[#FCFDF9] transition-colors group">
+<td class="py-3.5 px-4 font-mono font-medium text-on-surface whitespace-nowrap">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">description</span>
+<span>BILL-GHM-202611-W201</span>
+</div>
+</td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="font-semibold text-on-surface">Unit W-201</div>
+<div class="text-[11px] text-on-surface-variant">Floor 2, Block W · 3-Bed</div>
+</td>
+<td class="py-3.5 px-4">
+<div class="text-on-surface font-medium text-outline">Vacant / Ready</div>
+<div class="text-[11px] text-outline-variant font-label italic">Assessed directly to Unit account · Unassigned Household</div>
+</td>
+<td class="py-3.5 px-4 text-right font-medium tabular-nums text-on-surface">
+                  PKR 8,000
+                </td>
+<td class="py-3.5 px-4 text-right font-medium tabular-nums text-outline">
+                  PKR 0
+                </td>
+<td class="py-3.5 px-4 text-right font-bold tabular-nums text-error">
+                  PKR 8,000
+                </td>
+<td class="py-3.5 px-4 whitespace-nowrap text-on-surface-variant font-medium">
+                  20 Nov 2026
+                </td>
+<td class="py-3.5 px-4 whitespace-nowrap">
+<div class="flex flex-col gap-1 items-start">
+<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container text-on-surface-variant border border-outline-variant/30">
+                      Issued
+                    </span>
+<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-error-container text-on-error-container border border-error/20">
+                      Unpaid
+                    </span>
+</div>
+</td>
+<td class="py-3.5 px-4 text-[11px] leading-relaxed text-on-surface-variant">
+                  Awaiting payment evidence submission. No receipts in verification queue. Standard due date Nov 20, 2026 applies.
+                </td>
+<td class="py-3.5 px-4 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded border border-[#E6E7DE] hover:bg-surface-container text-xs font-semibold text-on-surface transition-colors" type="button">
+                      View Ledger
+                    </button>
+<button class="px-2.5 py-1 rounded bg-[#F7F8F3] hover:bg-primary-container text-xs font-semibold text-on-surface transition-colors border border-[#E6E7DE]" type="button">
+                      Record Payment Evidence
+                    </button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- PAGINATION & CONTEXT BAR -->
+<div class="border-t border-[#E6E7DE] px-4 py-3 bg-[#F7F8F3] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-on-surface-variant">
+<div class="font-medium">
+            Showing <span class="font-bold text-on-surface">1–2</span> of <span class="font-bold text-on-surface">2</span> monthly bills (November 2026 cycle)
+          </div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-1.5">
+<span>Rows per page:</span>
+<div class="bg-surface-container-lowest border border-[#E6E7DE] px-2 py-1 rounded text-xs font-semibold text-on-surface flex items-center gap-1">
+<span>10</span>
+<span class="material-symbols-outlined text-[14px]">expand_more</span>
+</div>
+</div>
+<div class="flex items-center gap-1">
+<button class="px-2.5 py-1 rounded border border-[#E6E7DE] bg-surface-container-lowest text-outline-variant cursor-not-allowed text-xs font-medium" disabled="" type="button">
+                &lt; Prev
+              </button>
+<button class="w-6 h-6 rounded bg-inverse-surface text-primary-container font-bold text-xs flex items-center justify-center" type="button">
+                1
+              </button>
+<button class="px-2.5 py-1 rounded border border-[#E6E7DE] bg-surface-container-lowest text-outline-variant cursor-not-allowed text-xs font-medium" disabled="" type="button">
+                Next &gt;
+              </button>
+</div>
+</div>
+</div>
+</div>
+<!-- CRUCIAL OPERATIONAL GUARDRAIL CALLOUT -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-5 shadow-sm">
+<div class="flex items-start gap-3.5">
+<div class="w-9 h-9 rounded-lg bg-surface-container flex items-center justify-center text-on-surface shrink-0">
+<span class="material-symbols-outlined text-[22px]">verified_user</span>
+</div>
+<div class="flex-1">
+<h3 class="font-headline text-sm font-bold text-on-surface">
+              Phase 3 Billing &amp; Collections Guardrails
+            </h3>
+<div class="mt-2.5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs leading-relaxed text-on-surface-variant">
+<div class="p-3 bg-[#F7F8F3] rounded-lg border border-[#E6E7DE]">
+<strong class="text-on-surface block mb-1">Unassigned Personal Liability</strong>
+                Operating service charges are assessed directly against unit accounts. Billing records do not assign personal liability, legal debt title, or owner tenancy claims.
+              </div>
+<div class="p-3 bg-[#F7F8F3] rounded-lg border border-[#E6E7DE]">
+<strong class="text-on-surface block mb-1">Evidence Isolation</strong>
+                Submitted payment slips or bank deposits remain strictly isolated in the Payment Verification Queue until verified by an authorized operator. Payment evidence is never treated as collected.
+              </div>
+<div class="p-3 bg-[#F7F8F3] rounded-lg border border-[#E6E7DE]">
+<strong class="text-on-surface block mb-1">Excluded Modules</strong>
+                No rent collection, property developer sales, statutory taxes, penalty surcharge algorithms, or automatic banking gateways.
+              </div>
+</div>
+</div>
+</div>
+</div>
+<!-- BOTTOM EDGE STATES & OPERATIONAL FALLBACKS (Compact Grid) -->
+<div>
+<div class="text-xs font-bold text-on-surface uppercase tracking-wider mb-3">
+          Directory Edge States &amp; Operational Fallbacks (System Previews)
+        </div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<!-- 1. Tabular Loading Skeleton Preview -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-4 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between text-xs font-semibold text-on-surface mb-2">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-secondary">sync</span>
+                  Async Cycle Fetch Shimmer
+                </span>
+<span class="text-[10px] text-outline-variant font-mono">LOADING_STATE</span>
+</div>
+<p class="text-[11px] text-on-surface-variant mb-3">
+                Shown when toggling cycle cohorts or initiating background ledger verification.
+              </p>
+<!-- Shimmer Bars -->
+<div class="space-y-2 animate-pulse">
+<div class="h-3 bg-[#E6E7DE] rounded w-3/4"></div>
+<div class="h-3 bg-[#F0F2EB] rounded w-full"></div>
+<div class="h-3 bg-[#E6E7DE] rounded w-5/6"></div>
+</div>
+</div>
+<div class="mt-4 pt-2 border-t border-[#F0F2EB] text-[10px] text-outline-variant font-mono">
+              Status: Skeleton active during REST batch query
+            </div>
+</div>
+<!-- 2. Zero-Match Query State -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-4 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between text-xs font-semibold text-on-surface mb-2">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-outline">search_off</span>
+                  Zero-Match Query State
+                </span>
+<span class="text-[10px] text-outline-variant font-mono">EMPTY_FILTER</span>
+</div>
+<p class="text-[11px] text-on-surface-variant mb-3">
+                No bills match applied filters · Reset filters to show current November 2026 assessment register.
+              </p>
+<div class="bg-[#F7F8F3] border border-dashed border-[#E6E7DE] rounded-lg p-2.5 text-center">
+<div class="text-xs font-semibold text-on-surface">No records match criteria</div>
+<button class="mt-1 text-[11px] font-bold text-secondary hover:underline" type="button">
+                  Reset applied filters
+                </button>
+</div>
+</div>
+<div class="mt-4 pt-2 border-t border-[#F0F2EB] text-[10px] text-outline-variant font-mono">
+              Filter fallback handler ready
+            </div>
+</div>
+<!-- 3. Permission Guardrail Preview (403) -->
+<div class="bg-surface-container-lowest border border-[#E6E7DE] rounded-xl p-4 shadow-sm flex flex-col justify-between">
+<div>
+<div class="flex items-center justify-between text-xs font-semibold text-on-surface mb-2">
+<span class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[16px] text-error">lock</span>
+                  403 Access Restricted
+                </span>
+<span class="text-[10px] text-error font-bold font-mono">RBAC_ENFORCED</span>
+</div>
+<p class="text-[11px] text-on-surface-variant leading-relaxed">
+                Billing operations require authorized Company Admin or Billing Manager role. Restricted Staff accounts hold read-only view.
+              </p>
+</div>
+<div class="mt-4 pt-2 border-t border-[#F0F2EB] flex items-center justify-between">
+<span class="text-[10px] text-outline font-medium">Logged in: Ayesha Khan</span>
+<span class="text-[10px] font-bold text-secondary bg-[#E9F1DF] px-1.5 py-0.5 rounded">Authorized Admin</span>
+</div>
+</div>
+</div>
+</div>
+</main>
+</div>
+</body></html>
