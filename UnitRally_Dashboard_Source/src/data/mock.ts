@@ -1,7 +1,7 @@
 /**
  * Sample data for the UnitRally dashboard.
  * One source of truth so every page shows the same numbers.
- * Replace these exports with calls to the FastAPI backend later (see src/data/api.ts).
+ * Replace these exports with calls to the FastAPI backend later (see src/lib/api/client.ts).
  */
 
 export type Channel = 'voice' | 'whatsapp';

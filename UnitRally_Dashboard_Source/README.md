@@ -41,12 +41,27 @@ src/
   components/building 3D building, building picker, unit detail
   components/overview KPI row, live command center, approval flip cards
   data/mock.ts        ALL sample data (one source of truth)
-  data/api.ts         Where to connect the FastAPI backend
+  lib/api             FastAPI client, response types, useApi hook
   state/store.tsx     App state: theme, approvals, audit log, tickets, leads
 ```
 
 ## Connecting the backend
 
-All numbers come from `src/data/mock.ts`. Implement the endpoints listed in `src/data/api.ts`,
-then replace the mock imports page by page. Live calls and transcripts work best over a WebSocket.
-Set `VITE_API_URL` in a `.env` file.
+FastAPI (`langgraph_agent/`) is the only backend. The browser calls same-origin `/api/v1/...`
+paths through `src/lib/api/client.ts`; in development the Vite dev server proxies `/api` and
+`/health` to `FASTAPI_URL` (default `http://127.0.0.1:8080`).
+
+```bash
+cp .env.example .env.local   # optional: set FASTAPI_URL / FASTAPI_API_KEY
+npm run dev                  # FastAPI must be running on FASTAPI_URL
+```
+
+- `src/lib/api/client.ts`  fetch wrapper (timeouts, readable errors, Bearer token slot for JWT login)
+- `src/lib/api/types.ts`   response shapes mirrored from `langgraph_agent/app/api/schemas.py`
+- `src/lib/api/useApi.ts`  per-section loading / error / data hook
+
+**Never put an API key or secret in a `VITE_` variable**: those ship to the browser, and
+`vite.config.ts` refuses to start if one looks like a secret. `FASTAPI_API_KEY` is used only by
+the local dev proxy. A JWT login page (`POST /api/v1/auth/login`) comes before any deployment.
+
+Live pages: Overview. All other pages still read `src/data/mock.ts` until they are connected.
