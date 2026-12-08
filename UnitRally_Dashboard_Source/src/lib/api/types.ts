@@ -194,3 +194,29 @@ export type ApprovalAuditEntry = {
   details: string | null;
   timestamp: string | null;
 };
+
+/** GET /api/v1/properties/{id} */
+export type PropertyDetail = {
+  property_id: string;
+  title: string | null;
+  address: string;
+  city: string | null;
+  property_type: string | null;
+  status: string | null;
+  units_count: number | null;
+  units: { unit_id: string; property_id: string; unit_number: string; created_at: string | null }[];
+};
+
+/** GET /api/v1/leases */
+export type Lease = {
+  lease_id: string;
+  tenant_id: string;
+  property_id: string;
+  unit_id: string | null;
+  lease_start_date: string;
+  lease_end_date: string;
+  monthly_rent: number;
+  /** active | expired | terminated ... */
+  status: string;
+  created_at: string | null;
+};

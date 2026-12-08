@@ -1,26 +1,38 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, BedDouble, CalendarClock, DollarSign, Layers, MessageCircle, Pause, Phone, Play, RotateCcw, RotateCw, Ticket, User, FileText } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { properties, unitsOf, type Property, type Unit } from '@/data/mock';
-import { cn, money, prefersReducedMotion } from '@/lib/utils';
+/**
+ * Rotating 3D building, drawn from real units (see pages/Properties.tsx).
+ * Units are laid out in rows of `perFloor`; floors are layout only because the
+ * backend does not store a floor number for units yet.
+ */
+import { Layers, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { cn, prefersReducedMotion } from '@/lib/utils';
 import { Badge, type Tone } from '@/components/ui';
 
 const UNIT_W = 46, UNIT_H = 30, GAP = 6, PAD = 10, FLOOR_H = 44, DEPTH = 124;
 
-export const statusMeta: Record<Unit['status'], { label: string; tone: Tone }> = {
+export type UnitStatus = 'occupied' | 'maintenance' | 'emergency' | 'vacant';
+export interface BuildingUnit { id: string; label: string; floor: number; status: UnitStatus }
+
+export const statusMeta: Record<UnitStatus, { label: string; tone: Tone }> = {
   occupied: { label: 'Occupied', tone: 'ok' },
   maintenance: { label: 'Open maintenance', tone: 'warn' },
+  emergency: { label: 'Emergency maintenance', tone: 'bad' },
   vacant: { label: 'Vacant', tone: 'neutral' },
 };
-const isEmergency = (u: Unit) => u.id === 'oakwood-4B';
 
-function UnitWindow({ u, selected, onSelect }: { u: Unit; selected: boolean; onSelect: (u: Unit) => void }) {
-  const emergency = isEmergency(u);
+/** Assigns floors bottom-up in rows of perFloor (max 4 wide). */
+export function layoutUnits<T extends { id: string; label: string; status: UnitStatus }>(units: T[], perFloorMax = 4) {
+  const perFloor = Math.max(1, Math.min(perFloorMax, units.length));
+  const floors = Math.max(1, Math.ceil(units.length / perFloor));
+  return { perFloor, floors, units: units.map((u, i) => ({ ...u, floor: Math.floor(i / perFloor) + 1 })) };
+}
+
+function UnitWindow({ u, selected, onSelect }: { u: BuildingUnit; selected: boolean; onSelect: (u: BuildingUnit) => void }) {
+  const emergency = u.status === 'emergency';
   return (
     <button
       type="button" onClick={(e) => { e.stopPropagation(); onSelect(u); }}
-      aria-label={`Unit ${u.label}, ${emergency ? 'emergency maintenance' : statusMeta[u.status].label}`} aria-pressed={selected}
+      aria-label={`Unit ${u.label}, ${statusMeta[u.status].label}`} aria-pressed={selected}
       style={{ width: UNIT_W, height: UNIT_H }}
       className={cn(
         'relative shrink-0 rounded-[5px] text-[11px] font-bold transition-[transform,box-shadow] duration-200 hover:scale-110 focus-visible:scale-110',
@@ -38,7 +50,7 @@ function UnitWindow({ u, selected, onSelect }: { u: Unit; selected: boolean; onS
 }
 
 function Floor({ floor, units, y, selected, onSelect, top, bottom, highlight }: {
-  floor: number; units: Unit[]; y: number; selected?: string; onSelect: (u: Unit) => void; top: boolean; bottom: boolean; highlight: boolean;
+  floor: number; units: BuildingUnit[]; y: number; selected?: string; onSelect: (u: BuildingUnit) => void; top: boolean; bottom: boolean; highlight: boolean;
 }) {
   const W = units.length * UNIT_W + (units.length - 1) * GAP + PAD * 2;
   const face = (w: number, h: number) => ({ width: w, height: h, marginLeft: -w / 2, marginTop: -h / 2 });
@@ -80,8 +92,9 @@ function Floor({ floor, units, y, selected, onSelect, top, bottom, highlight }: 
   );
 }
 
-export function Building3D({ property, selected, onSelect, height = 440 }: {
-  property: Property; selected?: string; onSelect: (u: Unit) => void; height?: number;
+export function Building3D({ id, name, units, floors, perFloor, selected, onSelect, height = 440 }: {
+  id: string; name: string; units: BuildingUnit[]; floors: number; perFloor: number;
+  selected?: string; onSelect: (u: BuildingUnit) => void; height?: number;
 }) {
   const [exploded, setExploded] = useState(false);
   const [auto, setAuto] = useState(() => !prefersReducedMotion());
@@ -89,12 +102,10 @@ export function Building3D({ property, selected, onSelect, height = 440 }: {
   const rot = useRef(-28);
   const drag = useRef<{ x: number; r: number; moved: boolean } | null>(null);
   const hovering = useRef(false);
-  const units = useMemo(() => unitsOf(property.id), [property.id]);
-  const floors = property.floors;
   const gap = exploded ? 22 : 0;
   const total = floors * FLOOR_H + (floors - 1) * gap;
   const selectedFloor = units.find((u) => u.id === selected)?.floor;
-  const W = property.perFloor * UNIT_W + (property.perFloor - 1) * GAP + PAD * 2;
+  const W = perFloor * UNIT_W + (perFloor - 1) * GAP + PAD * 2;
 
   const apply = (smooth = false) => {
     const el = spinRef.current;
@@ -133,7 +144,7 @@ export function Building3D({ property, selected, onSelect, height = 440 }: {
         onPointerUp={() => { drag.current = null; }}
         onPointerEnter={() => { hovering.current = true; }}
         onPointerLeave={() => { drag.current = null; hovering.current = false; }}
-        aria-label={`3D view of ${property.name}. Drag to rotate.`}
+        aria-label={`3D view of ${name}. Drag to rotate.`}
       >
         <div className="p3d absolute inset-0" style={{ transform: 'rotateX(-18deg) translateY(18px)' }}>
           <div ref={spinRef} className="p3d absolute inset-0">
@@ -141,7 +152,7 @@ export function Building3D({ property, selected, onSelect, height = 440 }: {
             <div className="absolute left-1/2 top-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(33_43_32/.16),transparent)] dark:bg-[radial-gradient(closest-side,rgb(0_0_0/.45),transparent)]"
               style={{ width: W + 200, height: W + 200, marginLeft: -(W + 200) / 2, marginTop: -(W + 200) / 2, transform: `translateY(${total / 2 + 2}px) rotateX(90deg)`, transition: 'transform .65s cubic-bezier(.2,.8,.2,1)' }} />
             {Array.from({ length: floors }, (_, i) => i + 1).map((f) => (
-              <Floor key={`${property.id}-${f}`} floor={f} units={units.filter((u) => u.floor === f)}
+              <Floor key={`${id}-${f}`} floor={f} units={units.filter((u) => u.floor === f)}
                 y={total / 2 - FLOOR_H / 2 - (f - 1) * (FLOOR_H + gap)} selected={selected} onSelect={onSelect}
                 top={f === floors} bottom={f === 1} highlight={f === selectedFloor} />
             ))}
@@ -179,16 +190,15 @@ export function Legend() {
   );
 }
 
+export interface PickerItem { id: string; name: string; subtitle: string; badges: { tone: Tone; text: string }[]; floors: number }
+
 /** Small rotating 3D blocks used to switch between buildings. */
-export function BuildingPicker({ value, onChange }: { value: Property['id']; onChange: (id: Property['id']) => void }) {
+export function BuildingPicker({ items, value, onChange }: { items: PickerItem[]; value: string; onChange: (id: string) => void }) {
   return (
     <div role="tablist" aria-label="Choose a building" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-      {properties.map((p) => {
-        const us = unitsOf(p.id);
-        const maint = us.filter((u) => u.status === 'maintenance').length;
-        const vac = us.filter((u) => u.status === 'vacant').length;
+      {items.map((p) => {
         const active = p.id === value;
-        const h = p.floors * 9, s = 30;
+        const h = Math.max(2, Math.min(p.floors, 8)) * 9, s = 30;
         const face = (w: number, hh: number) => ({ width: w, height: hh, marginLeft: -w / 2, marginTop: -hh / 2 });
         return (
           <button key={p.id} type="button" role="tab" aria-selected={active} onClick={() => onChange(p.id)}
@@ -209,79 +219,15 @@ export function BuildingPicker({ value, onChange }: { value: Property['id']; onC
               </div>
             </div>
             <div className="min-w-0">
-              <p className="font-display text-title-md">{p.name}</p>
-              <p className={cn('text-body-sm', active ? 'text-cream/70' : 'text-muted')}>{p.floors} floors · {us.length} units</p>
+              <p className="truncate font-display text-title-md">{p.name}</p>
+              <p className={cn('truncate text-body-sm', active ? 'text-cream/70' : 'text-muted')}>{p.subtitle}</p>
               <div className="mt-1.5 flex flex-wrap gap-1">
-                {maint > 0 && <Badge tone="warn">{maint} maintenance</Badge>}
-                {vac > 0 && <Badge tone={active ? 'lime' : 'neutral'}>{vac} vacant</Badge>}
+                {p.badges.map((b) => <Badge key={b.text} tone={active && b.tone === 'neutral' ? 'lime' : b.tone}>{b.text}</Badge>)}
               </div>
             </div>
           </button>
         );
       })}
     </div>
-  );
-}
-
-const kindIcon = { call: Phone, whatsapp: MessageCircle, ticket: Ticket, reminder: CalendarClock, lease: FileText };
-
-export function UnitDetail({ unit, property, full }: { unit: Unit; property: Property; full?: boolean }) {
-  const m = statusMeta[unit.status];
-  const emergency = isEmergency(unit);
-  const convo = unit.id === 'oakwood-4B' ? 'c-1' : unit.id === 'oakwood-6C' ? 'c-4' : unit.id === 'maple-5D' ? 'c-2' : unit.id === 'cedar-2A' ? 'c-5' : unit.id === 'cedar-4A' ? 'c-6' : unit.id === 'maple-3B' ? 'c-7' : null;
-  return (
-    <AnimatePresence mode="wait">
-      <motion.div key={unit.id} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} transition={{ duration: 0.25 }}
-        className="flex h-full flex-col gap-4 rounded-lg border border-line bg-sunken p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <Badge tone={emergency ? 'bad' : m.tone} dot>{emergency ? 'Emergency maintenance' : m.label}</Badge>
-            <h3 className="mt-2 text-headline-md">{property.name} · {unit.label}</h3>
-            <p className="mt-0.5 flex items-center gap-1.5 text-body-sm text-muted"><User className="h-3.5 w-3.5" />{unit.resident ?? 'No resident · available'}</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { icon: BedDouble, label: 'Beds', value: String(unit.beds) },
-            { icon: DollarSign, label: 'Rent', value: money(unit.rent) },
-            { icon: CalendarClock, label: 'Lease', value: unit.leaseEnd ?? 'Open' },
-          ].map((s) => (
-            <div key={s.label} className="rounded-md border border-line bg-card p-2.5">
-              <p className="flex items-center gap-1 text-label-sm text-muted"><s.icon className="h-3 w-3" />{s.label}</p>
-              <p className="mt-0.5 text-label-md num">{s.value}</p>
-            </div>
-          ))}
-        </div>
-        <div className="rounded-md border border-line bg-card p-3">
-          <p className="text-label-sm text-muted">Latest AI activity</p>
-          <p className="mt-1 text-body-sm leading-5">{unit.activity}</p>
-        </div>
-        {full && (
-          <div>
-            <p className="mb-2 text-label-md text-muted">History</p>
-            <ol className="relative flex flex-col gap-3 border-l border-line pl-4">
-              {unit.history.map((h, i) => {
-                const I = kindIcon[h.kind];
-                return (
-                  <li key={i} className="relative">
-                    <span className="absolute -left-[25px] top-0.5 inline-flex h-[17px] w-[17px] items-center justify-center rounded-full border border-line bg-card"><I className="h-2.5 w-2.5" /></span>
-                    <p className="text-body-sm">{h.text}</p>
-                    <p className="text-label-sm text-muted">{h.time}</p>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        )}
-        <div className="mt-auto flex flex-wrap gap-2">
-          {convo ? (
-            <Link to={`/conversations?id=${convo}`} className="btn-primary min-h-[38px]">Open conversation <ArrowRight className="h-4 w-4" /></Link>
-          ) : (
-            <Link to="/conversations" className="btn-ghost min-h-[38px]">Conversation history <ArrowRight className="h-4 w-4" /></Link>
-          )}
-          {unit.status === 'vacant' && <Link to="/leasing" className="btn-ghost min-h-[38px]">See leads</Link>}
-        </div>
-      </motion.div>
-    </AnimatePresence>
   );
 }
