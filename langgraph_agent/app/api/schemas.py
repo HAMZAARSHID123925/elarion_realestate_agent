@@ -1,7 +1,7 @@
 """
 Pydantic Request and Response Schemas — Phase 4 & Phase 5.
 """
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Literal, Optional
 from datetime import datetime, date
 from pydantic import BaseModel, Field
 
@@ -565,3 +565,68 @@ class AgentActivityResponse(BaseModel):
     recent_executions: List[Dict[str, Any]]
 
 
+
+
+# ─── Approvals (maintenance interrupts + open escalations) ─────────────────────
+
+class MaintenanceApprovalItem(BaseModel):
+    """A maintenance run paused at human_approval_node waiting for a vendor decision."""
+    thread_id: str
+    interrupt_id: str
+    channel: Optional[str] = None
+    requester: Optional[str] = None
+    message: str
+    ticket_id: Optional[str] = None
+    unit_id: Optional[str] = None
+    category: Optional[str] = None
+    description: Optional[str] = None
+    urgency: Optional[str] = None
+    strategy_used: Optional[str] = None
+    proposed_vendor: Dict[str, Any] = {}
+    paused_at: Optional[str] = None
+
+
+class ApprovalsResponse(BaseModel):
+    maintenance: List[MaintenanceApprovalItem] = []
+    escalations: List[EscalationResponse] = []
+    total: int = 0
+    # source ("maintenance" | "escalations") -> error message, when one source failed
+    errors: Dict[str, str] = {}
+
+
+class MaintenanceDecisionRequest(BaseModel):
+    thread_id: str
+    interrupt_id: str
+    decision: Literal["approve", "reject"]
+    note: Optional[str] = None
+
+
+class MaintenanceDecisionResponse(BaseModel):
+    status: str = "success"
+    decision: str
+    thread_id: str
+    ticket_id: Optional[str] = None
+    final_response: Optional[str] = None
+    still_paused: bool = False
+    tenant_notified: bool = False
+
+
+class EscalationDecisionRequest(BaseModel):
+    decision: Literal["resolve", "dismiss"]
+    note: Optional[str] = None
+
+
+class EscalationDecisionResponse(BaseModel):
+    status: str = "success"
+    escalation_id: int
+    decision: str
+    new_status: str
+
+
+class ApprovalAuditEntry(BaseModel):
+    log_id: Optional[int] = None
+    action: str
+    actor: Optional[str] = None
+    details: Optional[str] = None
+    after_state: Optional[Any] = None
+    timestamp: Optional[Any] = None

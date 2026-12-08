@@ -8,10 +8,12 @@ import { cn, playAlert } from '@/lib/utils';
 import { useStore } from '@/state/store';
 import { Avatar, LogoMark, Wordmark } from '@/components/ui';
 import { CommandPalette } from './Ask';
+import { useApprovalCount } from '@/lib/api/approvalsCount';
 import { allItems, mobileTabs, nav, type NavItem } from './nav';
 
 function NavBadge({ item }: { item: NavItem }) {
-  const { pendingCount } = useStore();
+  // Live count from GET /api/v1/approvals (null while loading or on error -> no badge).
+  const pendingCount = useApprovalCount(item.badge === 'approvals' && liveFeatures.approvalsBadge) ?? 0;
   if (item.badge === 'live' && !liveFeatures.liveCallsBadge) return null;
   if (item.badge === 'approvals' && !liveFeatures.approvalsBadge) return null;
   if (item.badge === 'live') return <span className="ml-auto rounded-full bg-lime px-2 py-0.5 text-label-sm text-forest num">{liveCalls.length} live</span>;
@@ -185,8 +187,7 @@ function TopBar() {
 }
 
 function MobileNav() {
-  const store = useStore();
-  const pendingCount = liveFeatures.approvalsBadge ? store.pendingCount : 0;
+  const pendingCount = useApprovalCount(liveFeatures.approvalsBadge) ?? 0;
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setMore(false), [pathname]);

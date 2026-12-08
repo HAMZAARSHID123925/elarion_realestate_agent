@@ -132,3 +132,65 @@ export type ConversationDetail = ConversationSummary & {
     timestamp: string | null;
   }[];
 };
+
+/** A maintenance run paused at human_approval_node (LangGraph interrupt). */
+export type MaintenanceApproval = {
+  thread_id: string;
+  interrupt_id: string;
+  channel: string | null;
+  requester: string | null;
+  message: string;
+  ticket_id: string | null;
+  unit_id: string | null;
+  category: string | null;
+  description: string | null;
+  urgency: string | null;
+  strategy_used: string | null;
+  proposed_vendor: { vendor_id?: string; name?: string; phone?: string; category?: string; [k: string]: unknown };
+  paused_at: string | null;
+};
+
+export type Escalation = {
+  escalation_id: number;
+  lease_id: string;
+  tenant_id: string;
+  property_id: string | null;
+  escalation_reason: string;
+  /** CRITICAL | ESCALATION | HIGH ... */
+  escalation_priority: string;
+  status: string;
+  description: string | null;
+  assigned_to: string | null;
+  manager_action: string | null;
+  manager_notes: string | null;
+  created_at: string | null;
+};
+
+/** GET /api/v1/approvals */
+export type ApprovalsQueue = {
+  maintenance: MaintenanceApproval[];
+  escalations: Escalation[];
+  total: number;
+  /** "maintenance" | "escalations" -> message, when one source failed */
+  errors: Record<string, string>;
+};
+
+/** POST /api/v1/approvals/maintenance/decision */
+export type MaintenanceDecisionResult = {
+  status: string;
+  decision: 'approve' | 'reject';
+  thread_id: string;
+  ticket_id: string | null;
+  final_response: string | null;
+  still_paused: boolean;
+  tenant_notified: boolean;
+};
+
+/** GET /api/v1/approvals/audit */
+export type ApprovalAuditEntry = {
+  log_id: number | null;
+  action: string;
+  actor: string | null;
+  details: string | null;
+  timestamp: string | null;
+};

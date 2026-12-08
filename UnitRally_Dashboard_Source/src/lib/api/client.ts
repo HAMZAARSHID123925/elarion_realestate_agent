@@ -8,7 +8,8 @@
  *   - Before anything is deployed, a JWT login page (POST /api/v1/auth/login) will set the
  *     user's token here with setAuthToken(). No API key or secret ever goes into a VITE_ variable.
  */
-const TIMEOUT_MS = 10_000;
+// Neon is far from the dev machine; single calls take 1–4 s, so leave headroom.
+const TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {
   constructor(
@@ -41,7 +42,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'TimeoutError') {
+      throw new ApiError(path, null, `The backend took too long to answer (over ${TIMEOUT_MS / 1000} s).`);
+    }
     throw new ApiError(path, null, 'Could not reach the backend. Is FastAPI running?');
   }
 

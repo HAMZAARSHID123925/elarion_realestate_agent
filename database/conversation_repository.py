@@ -282,6 +282,26 @@ class ConversationRepository:
 
                 await conn.commit()
 
+    async def append_system_event(self, conversation_id: str, content: str, system_event: str) -> bool:
+        """Adds a system line (e.g. a manager decision) to an existing transcript.
+        Returns False when the conversation does not exist; never creates one."""
+        db_url = self._url()
+        async with await psycopg.AsyncConnection.connect(db_url) as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("SELECT 1 FROM conversations WHERE conversation_id = %s", [conversation_id])
+                if not await cur.fetchone():
+                    return False
+                await cur.execute("""
+                    INSERT INTO conversation_messages (conversation_id, sender_type, sender_name, content, system_event)
+                    VALUES (%s, 'system', 'System', %s, %s)
+                """, [conversation_id, content, system_event])
+                await cur.execute(
+                    "UPDATE conversations SET last_message_at = CURRENT_TIMESTAMP WHERE conversation_id = %s",
+                    [conversation_id],
+                )
+                await conn.commit()
+                return True
+
     async def mark_reviewed(self, conversation_id: str) -> bool:
         """Marks a conversation as reviewed by property manager."""
         db_url = self._url()

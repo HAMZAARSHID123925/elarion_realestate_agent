@@ -98,6 +98,8 @@ class EscalationRepository:
             return True
             
         set_clauses.append("updated_at = CURRENT_TIMESTAMP")
+        if str(updates.get("status") or "").upper() in ("RESOLVED", "CLOSED", "REJECTED") and "resolved_at" not in updates:
+            set_clauses.append("resolved_at = CURRENT_TIMESTAMP")
         params.append(escalation_id)
         
         sql = f"UPDATE human_escalations SET {', '.join(set_clauses)} WHERE escalation_id = %s RETURNING status, lease_id, tenant_id;"

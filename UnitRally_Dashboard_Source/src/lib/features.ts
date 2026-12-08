@@ -9,8 +9,8 @@ export const liveFeatures = {
   emergencyBanner: false,
   /** Bell dropdown items and its red dot (step 6). */
   notifications: false,
-  /** Approvals count badge in the sidebar and mobile bar (step 6). */
-  approvalsBadge: false,
+  /** Approvals count badge in the sidebar and mobile bar. Live: GET /api/v1/approvals (step 6). */
+  approvalsBadge: true,
   /** "N live" badge on Live calls (step 13). */
   liveCallsBadge: false,
   /** "N AI agents online" card at the bottom of the sidebar (needs an agent-status endpoint). */
@@ -25,7 +25,7 @@ export const liveFeatures = {
  * Routes whose page reads real data. Every other route shows a "Demo data" label.
  * Add a route here when its page is connected (that also removes its label).
  */
-export const connectedRoutes: ReadonlySet<string> = new Set(['/', '/maintenance', '/conversations']);
+export const connectedRoutes: ReadonlySet<string> = new Set(['/', '/maintenance', '/conversations', '/approvals']);
 
 /** Neutral stand-in for the top-bar profile until JWT login exists. */
 export const placeholderUser = { initials: 'A', short: 'Admin' };
