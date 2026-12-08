@@ -51,6 +51,9 @@ class MaintenanceRepository:
     ) -> List[Dict[str, Any]]:
         """
         Retrieves maintenance tickets matching optional filter criteria.
+
+        last_escalated_at / escalation_level are not selected here: the API never
+        returns them, and they only exist once migration 006 has been applied.
         """
         conditions = []
         params: List[Any] = []
@@ -70,8 +73,7 @@ class MaintenanceRepository:
             SELECT ticket_id, tenant_id, property_id, unit_id, category,
                    description, urgency, permission_to_enter, pets_present,
                    status, source_channel, created_by, idempotency_key,
-                   vendor_id, assignment_status, last_escalated_at, escalation_level,
-                   created_at
+                   vendor_id, assignment_status, created_at
             FROM maintenance_tickets
             {where_clause}
             ORDER BY created_at DESC
@@ -98,8 +100,7 @@ class MaintenanceRepository:
                     SELECT ticket_id, tenant_id, property_id, unit_id, category,
                            description, urgency, permission_to_enter, pets_present,
                            status, source_channel, created_by, idempotency_key,
-                           vendor_id, assignment_status, last_escalated_at, escalation_level,
-                           created_at
+                           vendor_id, assignment_status, created_at
                     FROM maintenance_tickets
                     WHERE ticket_id = %s;
                     """,
@@ -210,7 +211,6 @@ class MaintenanceRepository:
                     (ticket_id,)
                 )
                 rows = await cur.fetchall()
-                rows = await cur.fetchall()
                 return [dict(r) for r in rows]
 
     async def update_ticket(self, ticket_id: str, updates: Dict[str, Any]) -> bool:
@@ -224,20 +224,26 @@ class MaintenanceRepository:
         set_clauses = []
         params = []
         
-        allowed_fields = [
-            "status", "urgency", "assigned_vendor_id", 
-            "permission_to_enter", "pets_present"
-        ]
-        
+        # API field -> maintenance_tickets column. The table has no updated_at and
+        # stores the vendor in vendor_id (the API calls it assigned_vendor_id).
+        column_for = {
+            "status": "status",
+            "urgency": "urgency",
+            "assigned_vendor_id": "vendor_id",
+            "permission_to_enter": "permission_to_enter",
+            "pets_present": "pets_present",
+        }
+        if "status" in updates and updates["status"]:
+            updates = {**updates, "status": str(updates["status"]).upper()}
+
         for k, v in updates.items():
-            if k in allowed_fields:
-                set_clauses.append(f"{k} = %s")
+            if k in column_for:
+                set_clauses.append(f"{column_for[k]} = %s")
                 params.append(v)
-                
+
         if not set_clauses:
             return True
-            
-        set_clauses.append("updated_at = CURRENT_TIMESTAMP")
+
         params.append(ticket_id)
         
         sql = f"UPDATE maintenance_tickets SET {', '.join(set_clauses)} WHERE ticket_id = %s RETURNING status;"

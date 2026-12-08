@@ -45,16 +45,22 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(path, null, 'Could not reach the backend. Is FastAPI running?');
   }
 
+  if (res.status === 502 && res.headers.get('X-Proxy-Error') === 'backend-unreachable') {
+    throw new ApiError(path, null, 'Could not reach the backend. Is FastAPI running?');
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {
-      const data = (await res.json()) as { detail?: unknown };
+      // FastAPI's default body is { detail }, this backend's error handler sends { message }.
+      const data = (await res.json()) as { detail?: unknown; message?: unknown };
       if (typeof data.detail === 'string') detail = data.detail;
+      else if (typeof data.message === 'string') detail = data.message;
     } catch {
       /* non-JSON error body */
     }
     throw new ApiError(path, res.status, `Backend returned ${res.status}: ${detail}`);
   }
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
 

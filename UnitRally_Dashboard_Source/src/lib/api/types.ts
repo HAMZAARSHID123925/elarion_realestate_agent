@@ -60,3 +60,38 @@ export type PropertyDashboardResponse = {
   total: number;
   items: PropertyDashboardCard[];
 };
+
+/** GET /api/v1/maintenance/tickets (TicketResponse) */
+export type MaintenanceTicket = {
+  ticket_id: string;
+  tenant_id: string | null;
+  property_id: string | null;
+  unit_id: string | null;
+  category: string;
+  description: string | null;
+  /** low | medium | high | emergency */
+  urgency: string | null;
+  /** OPEN | IN_PROGRESS | RESOLVED | CLOSED (free text in the DB) */
+  status: string;
+  vendor_id: string | null;
+  /** UNASSIGNED | ASSIGNED | DISPATCHED | NEEDS_MANUAL_ASSIGNMENT */
+  assignment_status: string;
+  created_at: string | null;
+};
+
+/** GET /api/v1/maintenance/tickets/{id} */
+export type MaintenanceTicketDetail = MaintenanceTicket & {
+  status_history: { log_id: number; ticket_id: string; old_status: string | null; new_status: string; timestamp: string | null }[];
+};
+
+/** GET /api/v1/tenants?overdue_only=false */
+export type TenantSummary = {
+  tenant_id: string;
+  tenant_name: string | null;
+  property_address: string | null;
+  rent_due_date: string | null;
+  rent_amount: number;
+  payment_status: string | null;
+  manual_hold: boolean;
+  last_reminder_status: string | null;
+};

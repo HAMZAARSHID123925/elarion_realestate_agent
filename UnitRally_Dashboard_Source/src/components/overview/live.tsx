@@ -5,42 +5,19 @@
  *   GET /api/v1/properties/dashboard
  * Each section takes its own ApiState, so one failing endpoint never blanks the page.
  */
-import { AlertTriangle, ArrowRight, Building2, MessagesSquare, RefreshCw, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Building2, MessagesSquare, Wrench } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { DashboardMetrics, NeedsAttentionItem, OverviewDashboard, PropertyDashboardCard } from '@/lib/api/types';
-import type { ApiState } from '@/lib/api/useApi';
+import { SectionError, Skeleton, type Section } from '@/components/live/states';
 import { cn } from '@/lib/utils';
 import { Badge, CountUp, Empty, TiltCard, type Tone } from '@/components/ui';
 import { AIOrb } from '@/components/overview/parts';
-
-type Section<T> = ApiState<T> & { reload: () => void };
 
 // Same formatting unit-rally uses: Indian digit grouping, no currency symbol
 // (the backend stores rent_amount without a currency).
 const amount = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
 
 const duration = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
-
-/* ----------------------------- shared states ----------------------------- */
-
-export function SectionError({ what, error, onRetry, dark }: { what: string; error: string; onRetry: () => void; dark?: boolean }) {
-  return (
-    <div role="alert" className={cn('flex flex-wrap items-center justify-between gap-3 rounded-md border p-4 text-body-sm',
-      dark ? 'border-bad/50 bg-bad/15 text-cream' : 'border-bad/40 bg-bad/5')}>
-      <span className="flex items-start gap-2">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-bad" />
-        <span><strong>Couldn’t load {what}.</strong> <span className={dark ? 'text-cream/70' : 'text-muted'}>{error}</span></span>
-      </span>
-      <button type="button" onClick={onRetry} className={cn('btn min-h-[32px] px-3', dark ? 'text-lime hover:bg-white/10' : 'btn-ghost')}>
-        <RefreshCw className="h-3.5 w-3.5" /> Retry
-      </button>
-    </div>
-  );
-}
-
-function Skeleton({ className, dark }: { className?: string; dark?: boolean }) {
-  return <div aria-hidden="true" className={cn('animate-pulse rounded-md', dark ? 'bg-white/10' : 'bg-sunken', className)} />;
-}
 
 /* --------------------------------- KPI row --------------------------------- */
 
