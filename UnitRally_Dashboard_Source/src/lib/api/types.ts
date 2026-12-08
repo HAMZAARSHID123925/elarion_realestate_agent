@@ -95,3 +95,40 @@ export type TenantSummary = {
   manual_hold: boolean;
   last_reminder_status: string | null;
 };
+
+/** GET /api/v1/dashboard/conversations (items) */
+export type ConversationSummary = {
+  conversation_id: string;
+  tenant_id: string | null;
+  property_id: string | null;
+  property_name: string | null;
+  unit_id: string | null;
+  unit_number: string | null;
+  contact_name: string;
+  /** WhatsApp | Email | Voice | Web (case varies in the DB) */
+  channel: string;
+  intent: string | null;
+  urgency: string | null;
+  /** e.g. "AI Resolved", "Escalated", "In Progress" */
+  status: string;
+  workflow_triggered: string | null;
+  human_intervention: string | null;
+  is_reviewed: boolean;
+  last_message_at: string | null;
+  created_at: string | null;
+};
+
+export type ConversationsList = { total: number; items: ConversationSummary[]; limit: number; offset: number };
+
+/** GET /api/v1/dashboard/conversations/{id} */
+export type ConversationDetail = ConversationSummary & {
+  messages: {
+    message_id: number;
+    /** tenant | ai | system | manager */
+    sender_type: string;
+    sender_name: string;
+    content: string;
+    system_event: string | null;
+    timestamp: string | null;
+  }[];
+};

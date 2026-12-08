@@ -465,9 +465,10 @@ class ConversationSummarySchema(BaseModel):
     conversation_id: str
     tenant_id: Optional[str] = None
     property_id: Optional[str] = None
-    property_name: Optional[str] = "Sunset Apartments"
+    # No placeholder defaults: a conversation without a property/unit shows as empty.
+    property_name: Optional[str] = None
     unit_id: Optional[str] = None
-    unit_number: Optional[str] = "204"
+    unit_number: Optional[str] = None
     contact_name: str
     channel: str
     intent: Optional[str] = "General Inquiry"
