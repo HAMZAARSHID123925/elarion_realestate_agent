@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, Bell, ChevronRight, Grid2x2, Moon, Search, Sun, X } from 'lucide-react';
+import { AlertTriangle, Bell, ChevronRight, FlaskConical, Grid2x2, Moon, Search, Sun, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { approvals, liveCalls, manager } from '@/data/mock';
+import { connectedRoutes, liveFeatures, placeholderUser } from '@/lib/features';
 import { cn, playAlert } from '@/lib/utils';
 import { useStore } from '@/state/store';
 import { Avatar, LogoMark, Wordmark } from '@/components/ui';
@@ -11,6 +12,8 @@ import { allItems, mobileTabs, nav, type NavItem } from './nav';
 
 function NavBadge({ item }: { item: NavItem }) {
   const { pendingCount } = useStore();
+  if (item.badge === 'live' && !liveFeatures.liveCallsBadge) return null;
+  if (item.badge === 'approvals' && !liveFeatures.approvalsBadge) return null;
   if (item.badge === 'live') return <span className="ml-auto rounded-full bg-lime px-2 py-0.5 text-label-sm text-forest num">{liveCalls.length} live</span>;
   if (item.badge === 'approvals' && pendingCount > 0)
     return (
@@ -51,17 +54,21 @@ function Sidebar() {
           </div>
         ))}
       </nav>
-      <div className="m-3 rounded-lg border border-white/10 bg-white/5 p-3.5">
-        <div className="flex items-center gap-2 text-label-md"><span className="live-dot" /> 4 AI agents online</div>
-        <p className="mt-1 text-body-sm text-cream/60">Voice and WhatsApp answered 24/7</p>
-      </div>
+      {liveFeatures.agentsOnline && (
+        <div className="m-3 rounded-lg border border-white/10 bg-white/5 p-3.5">
+          <div className="flex items-center gap-2 text-label-md"><span className="live-dot" /> 4 AI agents online</div>
+          <p className="mt-1 text-body-sm text-cream/60">Voice and WhatsApp answered 24/7</p>
+        </div>
+      )}
     </aside>
     </div>
   );
 }
 
 function EmergencyBanner() {
-  const { emergencyActive, decide, soundOn } = useStore();
+  const store = useStore();
+  const { decide, soundOn } = store;
+  const emergencyActive = liveFeatures.emergencyBanner && store.emergencyActive;
   const [hidden, setHidden] = useState(false);
   const played = useRef(false);
   const navigate = useNavigate();
@@ -97,7 +104,9 @@ function EmergencyBanner() {
 }
 
 function Notifications() {
-  const { pendingCount, emergencyActive } = useStore();
+  const store = useStore();
+  const pendingCount = liveFeatures.notifications ? store.pendingCount : 0;
+  const emergencyActive = liveFeatures.notifications && store.emergencyActive;
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -105,12 +114,12 @@ function Notifications() {
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, []);
-  const items = [
+  const items = (liveFeatures.notifications ? [
     emergencyActive && { tone: 'bg-bad', title: 'Emergency: water leak at Oakwood 4B', sub: 'Approve the plumber dispatch', to: '/approvals' },
     pendingCount > 0 && { tone: 'bg-warn', title: `${pendingCount} approval${pendingCount > 1 ? 's' : ''} waiting`, sub: 'Quotes, payment plans and callbacks', to: '/approvals' },
     { tone: 'bg-lime', title: '2 viewings booked overnight', sub: 'Cedar 5B and Oakwood 2C on Saturday', to: '/leasing' },
     { tone: 'bg-ok', title: 'Lockout resolved at Cedar 3B', sub: 'KeyFast closed the job at 11:58 PM', to: '/maintenance' },
-  ].filter(Boolean) as { tone: string; title: string; sub: string; to: string }[];
+  ] : []).filter(Boolean) as { tone: string; title: string; sub: string; to: string }[];
   return (
     <div className="relative" ref={ref}>
       <button type="button" aria-label={`Notifications${emergencyActive ? ', 1 emergency' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}
@@ -123,6 +132,7 @@ function Notifications() {
           <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6, scale: 0.98 }}
             className="card absolute right-0 top-12 z-50 w-[320px] p-2 shadow-lift">
             <p className="px-2 pb-1 pt-1 text-label-md text-muted">Notifications</p>
+            {items.length === 0 && <p className="px-2 pb-2 text-body-sm text-muted">No notifications yet. They’ll appear here once alerts are connected.</p>}
             {items.map((n) => (
               <Link key={n.title} to={n.to} onClick={() => setOpen(false)} className="flex items-start gap-3 rounded px-2 py-2.5 transition hover:bg-sunken">
                 <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.tone)} />
@@ -151,7 +161,7 @@ function TopBar() {
           <button type="button" onClick={() => setAskOpen(true)}
             className="group ml-auto flex h-10 w-full max-w-[420px] items-center gap-2 rounded-md border border-line bg-card px-3 text-left text-body-sm text-muted transition hover:border-forest dark:hover:border-lime lg:ml-0">
             <Search className="h-4 w-4" />
-            <span className="flex-1 truncate">Ask UnitRally or jump to a page…</span>
+            <span className="flex-1 truncate">{liveFeatures.ask ? 'Ask UnitRally or jump to a page…' : 'Jump to a page…'}</span>
             <kbd className="hidden rounded border border-line bg-sunken px-1.5 py-0.5 text-label-sm sm:inline">Ctrl K</kbd>
           </button>
         ) : <div className="hidden flex-1 lg:block" />}
@@ -165,8 +175,8 @@ function TopBar() {
           </button>
           <Notifications />
           <Link to="/settings" className="hidden items-center gap-2 rounded-full border border-line bg-card py-1 pl-1 pr-3 transition hover:border-forest dark:hover:border-lime sm:flex" aria-label="Your profile">
-            <Avatar initials={manager.initials} className="h-8 w-8" />
-            <span className="text-label-md">{manager.short}</span>
+            <Avatar initials={liveFeatures.profile ? manager.initials : placeholderUser.initials} className="h-8 w-8" />
+            <span className="text-label-md">{liveFeatures.profile ? manager.short : placeholderUser.short}</span>
           </Link>
         </div>
       </div>
@@ -175,7 +185,8 @@ function TopBar() {
 }
 
 function MobileNav() {
-  const { pendingCount } = useStore();
+  const store = useStore();
+  const pendingCount = liveFeatures.approvalsBadge ? store.pendingCount : 0;
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setMore(false), [pathname]);
@@ -221,6 +232,17 @@ function MobileNav() {
   );
 }
 
+/** Shown on every page that still reads src/data/mock.ts (see connectedRoutes in lib/features.ts). */
+function DemoDataLabel() {
+  return (
+    <div role="note" data-testid="demo-data-label"
+      className="mb-4 flex items-center gap-2 rounded-md border border-warn/50 bg-warn/10 px-3 py-2 text-label-md text-ink">
+      <FlaskConical className="h-4 w-4 shrink-0 text-warn" />
+      <span><b>Demo data – not connected yet.</b> <span className="text-muted">Nothing on this page comes from your properties.</span></span>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   useEffect(() => { window.scrollTo({ top: 0 }); }, [pathname]);
@@ -233,6 +255,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pb-28 pt-6 sm:px-6 lg:pb-12">
           <AnimatePresence mode="wait">
             <motion.div key={pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.22 }}>
+              {!connectedRoutes.has(pathname) && <DemoDataLabel />}
               {children}
             </motion.div>
           </AnimatePresence>

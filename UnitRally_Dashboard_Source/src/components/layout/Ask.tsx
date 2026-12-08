@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ask, suggestions, type AskAnswer } from '@/lib/ask';
+import { liveFeatures } from '@/lib/features';
 import { cn } from '@/lib/utils';
 import { useStore } from '@/state/store';
 import { allItems } from './nav';
@@ -63,8 +64,11 @@ export function AskPanel({ autoFocus, onNavigate, compact }: { autoFocus?: boole
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (autoFocus) setTimeout(() => inputRef.current?.focus(), 40); }, [autoFocus]);
 
+  // Until step 7 connects POST /api/v1/faq/query, the demo matcher in lib/ask.ts stays hidden.
+  const enabled = liveFeatures.ask;
+
   const run = (q: string) => {
-    if (!q.trim()) return;
+    if (!enabled || !q.trim()) return;
     setText(q);
     setAnswer(null);
     setThinking(true);
@@ -78,12 +82,18 @@ export function AskPanel({ autoFocus, onNavigate, compact }: { autoFocus?: boole
         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-lime text-forest"><Sparkles className="h-4 w-4" /></span>
         <label htmlFor={compact ? 'ask-palette' : 'ask-inline'} className="sr-only">Ask UnitRally</label>
         <input id={compact ? 'ask-palette' : 'ask-inline'} ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off"
-          placeholder="Ask UnitRally… e.g. Which units have open maintenance?"
-          className="min-h-[52px] min-w-0 flex-1 bg-transparent text-body-md text-ink placeholder:text-muted focus:outline-none [&:focus-visible]:outline-none" />
-        {!compact && <kbd className="hidden rounded border border-line bg-sunken px-1.5 py-0.5 text-label-sm text-muted sm:inline">Ctrl K</kbd>}
-        <button type="submit" className="btn-primary min-h-[38px]">{thinking ? <span className="typing text-on-primary"><i /><i /><i /></span> : <>Ask <CornerDownLeft className="h-3.5 w-3.5 opacity-70" /></>}</button>
+          disabled={!enabled}
+          placeholder={enabled ? 'Ask UnitRally… e.g. Which units have open maintenance?' : 'Ask UnitRally: coming soon'}
+          className="min-h-[52px] min-w-0 flex-1 bg-transparent text-body-md text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed [&:focus-visible]:outline-none" />
+        {!compact && enabled && <kbd className="hidden rounded border border-line bg-sunken px-1.5 py-0.5 text-label-sm text-muted sm:inline">Ctrl K</kbd>}
+        <button type="submit" disabled={!enabled} className="btn-primary min-h-[38px] disabled:cursor-not-allowed disabled:opacity-50">{thinking ? <span className="typing text-on-primary"><i /><i /><i /></span> : <>Ask <CornerDownLeft className="h-3.5 w-3.5 opacity-70" /></>}</button>
       </form>
-      <div className="flex flex-wrap items-center gap-2">
+      {!enabled && (
+        <p data-testid="ask-coming-soon" className="text-label-sm text-muted">
+          Coming soon: Ask will answer from your own property data once it’s connected to the UnitRally agent.
+        </p>
+      )}
+      {enabled && <div className="flex flex-wrap items-center gap-2">
         <span className="text-label-sm text-muted">Try:</span>
         {suggestions.map((s) => (
           <button key={s} type="button" onClick={() => run(s)}
@@ -91,7 +101,7 @@ export function AskPanel({ autoFocus, onNavigate, compact }: { autoFocus?: boole
             {s}
           </button>
         ))}
-      </div>
+      </div>}
       <AnimatePresence mode="wait">
         {answer && <AnswerCard key={answer.q + answer.text} a={answer} onClose={() => setAnswer(null)} onGo={onNavigate} />}
       </AnimatePresence>
