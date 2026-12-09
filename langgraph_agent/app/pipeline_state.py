@@ -37,3 +37,4 @@ class PipelineState(TypedDict):
     department_result: Optional[Dict[str, Any]]  # raw final state from whichever Layer 3 subgraph ran
     final_response: Optional[str]                 # what actually gets spoken/sent back to the channel
     escalation: Optional[Dict[str, Any]]          # set by a department for THIS turn only (app/escalations.py)
+    handled_by: Optional[str]                     # department that handled THIS turn (M5)

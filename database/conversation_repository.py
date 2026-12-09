@@ -197,6 +197,9 @@ class ConversationRepository:
         active_department: Optional[str] = None,
         escalated: bool = False,
         emergency: bool = False,
+        tenant_id: Optional[str] = None,
+        property_id: Optional[str] = None,
+        unit_id: Optional[str] = None,
     ) -> None:
         """Records one turn and updates the conversation header.
 
@@ -220,10 +223,17 @@ class ConversationRepository:
                 # 2. Upsert Conversation Header (Atomic)
                 await cur.execute("""
                     INSERT INTO conversations (
-                        conversation_id, contact_name, channel, intent, urgency, status, workflow_triggered, human_intervention, last_message_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                        conversation_id, contact_name, channel, intent, urgency, status, workflow_triggered,
+                        human_intervention, tenant_id, property_id, unit_id, last_message_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                     ON CONFLICT (conversation_id) DO UPDATE SET 
                         contact_name = EXCLUDED.contact_name,
+                        -- M4: keep the tenant once known; follow the latest real intent
+                        tenant_id = COALESCE(EXCLUDED.tenant_id, conversations.tenant_id),
+                        property_id = COALESCE(EXCLUDED.property_id, conversations.property_id),
+                        unit_id = COALESCE(EXCLUDED.unit_id, conversations.unit_id),
+                        intent = CASE WHEN EXCLUDED.intent IS NULL OR EXCLUDED.intent = 'General Inquiry'
+                                      THEN conversations.intent ELSE EXCLUDED.intent END,
                         -- an escalated conversation stays escalated until a person reviews it
                         status = CASE WHEN conversations.status = 'Escalated' AND NOT COALESCE(conversations.is_reviewed, FALSE)
                                       THEN conversations.status ELSE EXCLUDED.status END,
@@ -236,7 +246,8 @@ class ConversationRepository:
                         is_reviewed = CASE WHEN EXCLUDED.status = 'Escalated' THEN FALSE ELSE conversations.is_reviewed END,
                         last_message_at = CURRENT_TIMESTAMP,
                         updated_at = CURRENT_TIMESTAMP
-                """, [conversation_id, contact_name, channel, intent or "General Inquiry", urgency_val, status_val, workflow_val, intervention_val])
+                """, [conversation_id, contact_name, channel, intent or "General Inquiry", urgency_val, status_val,
+                      workflow_val, intervention_val, tenant_id, property_id, unit_id])
 
                 # 3. Append Tenant Message
                 await cur.execute("""

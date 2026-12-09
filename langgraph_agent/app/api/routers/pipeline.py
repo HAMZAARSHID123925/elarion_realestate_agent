@@ -20,20 +20,26 @@ router = APIRouter(prefix="/api/v1/pipeline", tags=["Master Pipeline"])
 )
 async def process_pipeline_message(payload: PipelineMessageRequest) -> PipelineMessageResponse:
     try:
-        from app.pipeline import handle_request
-        final_resp = await handle_request(
+        from app.pipeline import handle_request_detailed
+        turn = await handle_request_detailed(
             channel=payload.channel,
             user_id=payload.user_id,
             raw_text=payload.text,
             channel_metadata=payload.channel_metadata or {}
         )
 
+        # M5: the real classification and the department that handled the turn.
         return PipelineMessageResponse(
             channel=payload.channel,
             user_id=payload.user_id,
-            final_response=final_resp,
-            intent="Processed",
-            active_department="orchestrator"
+            final_response=turn.final_response,
+            intent=turn.intent,
+            active_department=turn.department,
+            continuing_department=turn.active_department,
+            conversation_id=turn.conversation_id,
+            tenant_id=turn.tenant_id,
+            escalation_id=turn.escalation_id,
+            awaiting_approval=turn.awaiting_approval,
         )
     except Exception as e:
         logger.error(f"Error processing pipeline message: {e}")

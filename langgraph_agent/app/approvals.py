@@ -47,11 +47,8 @@ def split_thread_id(thread_id: str) -> tuple[Optional[str], str]:
     return None, thread_id
 
 
-def conversation_id_for(channel: str, user_id: str) -> str:
-    """Same deterministic id pipeline.handle_request uses for the dashboard transcript."""
-    clean_user = user_id.lower().strip()
-    hash_int = int(hashlib.md5(f"{channel.lower()}:{clean_user}".encode("utf-8")).hexdigest(), 16)
-    return f"TF-{hash_int % 100000:05d}"
+# Same deterministic id pipeline.handle_request uses for the dashboard transcript.
+from app.utils.conversation import conversation_id_for  # noqa: E402,F401
 
 
 async def postgres_interrupt_threads(limit: int = 200) -> List[str]:
@@ -103,6 +100,11 @@ class MaintenanceApprovalService:
                 continue
             v = intr.value
             channel, user = split_thread_id(thread_id)
+            # The thread key is not always the person (VAPI: one thread per call);
+            # the request on the paused state names who asked.
+            req = (getattr(state, "values", None) or {}).get("request")
+            if getattr(req, "user_id", None):
+                user = req.user_id
             items.append({
                 "thread_id": thread_id,
                 "interrupt_id": intr.id,

@@ -222,7 +222,12 @@ class PipelineMessageResponse(BaseModel):
     user_id: str
     final_response: str
     intent: Optional[str] = None
-    active_department: Optional[str] = None
+    active_department: Optional[str] = Field(default=None, description="Department that handled this turn")
+    continuing_department: Optional[str] = Field(default=None, description="Department that resumes on the next turn (multi-turn flows)")
+    conversation_id: Optional[str] = None
+    tenant_id: Optional[str] = None
+    escalation_id: Optional[int] = None
+    awaiting_approval: bool = False
 
 
 # ── Jobs & Alerting (Phase 5) ─────────────────────────────────────────────────

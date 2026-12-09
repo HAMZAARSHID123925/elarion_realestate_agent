@@ -189,6 +189,7 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
         "department_result": None if is_complete else result,
         "final_response": final_resp,
         "escalation": escalation,
+        "handled_by": "maintenance",
     }
 
 
@@ -223,6 +224,7 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
             "active_department": None,
             "department_result": None,
             "final_response": FAQ_UNAVAILABLE_REPLY,
+            "handled_by": "faq",
             "escalation": make_escalation(
                 FAQ_HANDOFF, f"FAQ unavailable, question not answered: {request.raw_text}",
                 department="faq", details={"error_type": type(e).__name__},
@@ -242,6 +244,7 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
         "department_result": result,
         "final_response": final_response,
         "escalation": escalation,
+        "handled_by": "faq",
     }
 
 
@@ -319,6 +322,7 @@ async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict
         "active_department": None if is_complete else "rent_renewal",
         "department_result": None if is_complete else department_result,
         "final_response": _renewal_reply(result),
+        "handled_by": "rent_renewal",
     }
 
 
@@ -359,6 +363,7 @@ async def run_rent_reminder(state: PipelineState, config: RunnableConfig) -> Dic
                 "I couldn't find a rent account linked to this number. Please share your full name "
                 "and unit number so our team can check your rent status."
             ),
+            "handled_by": "rent_reminder",
         }
 
     sub_input = {
@@ -386,6 +391,7 @@ async def run_rent_reminder(state: PipelineState, config: RunnableConfig) -> Dic
         "active_department": None,
         "department_result": result,
         "final_response": _rent_reminder_reply(result),
+        "handled_by": "rent_reminder",
     }
 
 
@@ -410,6 +416,7 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
         return {
             "active_department": None,
             "final_response": response.response_message,
+            "handled_by": "fallback",
             "escalation": make_escalation(TENANT_REQUESTED_HUMAN,
                                           f"Asked to speak to a person: {raw_text}"),
         }
@@ -417,6 +424,7 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
         return {
             "active_department": None,
             "final_response": response.response_message,
+            "handled_by": "fallback",
             "escalation": make_escalation(WORKFLOW_ERROR,
                                           f"Message could not be classified: {raw_text}"),
         }
@@ -436,4 +444,4 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
             if response
             else "Thanks for reaching out -- a member of our team will follow up shortly."
         )
-    return {"active_department": None, "final_response": msg}
+    return {"active_department": None, "final_response": msg, "handled_by": "fallback"}

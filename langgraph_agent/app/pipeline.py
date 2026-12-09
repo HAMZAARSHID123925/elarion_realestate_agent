@@ -24,6 +24,7 @@ calls handle_request() is needed.
 """
 import re
 import logging
+from dataclasses import dataclass
 
 from app.constants import is_emergency_text, wants_human
 from typing import Dict, Any, Optional
@@ -36,6 +37,7 @@ from app.pipeline_state import PipelineState
 from app.orchestrator.graph import orchestrator_graph
 from app.orchestrator.schemas import UnifiedRequest
 from app.checkpointer import get_checkpointer
+from app.utils.conversation import conversation_id_for
 from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
 from app.department_nodes import (
     department_router,
@@ -192,7 +194,7 @@ async def invoke_pipeline(
 
     # escalation is per turn: reset it so a checkpointed value from an earlier
     # turn is never raised again.
-    result = await graph.ainvoke({"request": request, "escalation": None}, config)
+    result = await graph.ainvoke({"request": request, "escalation": None, "handled_by": None}, config)
     return result, config
 
 
@@ -200,6 +202,19 @@ async def resume_pipeline(config: RunnableConfig, resume_value: Any) -> tuple[Di
     graph = await get_pipeline_graph()
     result = await graph.ainvoke(Command(resume=resume_value), config)
     return result, config
+
+
+@dataclass
+class TurnResult:
+    """Everything one turn produced; handle_request() returns just the reply."""
+    final_response: str
+    intent: Optional[str]
+    department: Optional[str]           # department that handled this turn
+    active_department: Optional[str]    # department that continues on the next turn, if any
+    conversation_id: str
+    tenant_id: Optional[str]
+    escalation_id: Optional[int]
+    awaiting_approval: bool
 
 
 async def handle_request(
@@ -213,6 +228,17 @@ async def handle_request(
     The single production entry point for every channel adapter.
     Logs every conversation turn & system classification to PostgreSQL.
     """
+    turn = await handle_request_detailed(channel, user_id, raw_text, channel_metadata, thread_key)
+    return turn.final_response
+
+
+async def handle_request_detailed(
+    channel: str,
+    user_id: str,
+    raw_text: str,
+    channel_metadata: Optional[Dict[str, Any]] = None,
+    thread_key: Optional[str] = None,
+) -> TurnResult:
     try:
         result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata, thread_key)
     except Exception as e:
@@ -226,33 +252,41 @@ async def handle_request(
             "user_profile": known.get("user_profile"),
             "intent": known.get("intent"),
             "active_department": None,
+            "handled_by": "error_handoff",
             "escalation": make_escalation(
                 WORKFLOW_ERROR, f"The assistant failed while handling: {raw_text[:300]}",
                 department=department, details={"error_type": type(e).__name__},
             ),
         }
 
-    final_resp = "I'm sorry, something went wrong. Please try again."
-    if "__interrupt__" in result:
+    awaiting_approval = "__interrupt__" in result
+    if awaiting_approval:
         final_resp = "I have submitted your request for review. I will notify you as soon as it's approved."
     else:
-        final_resp = result.get("final_response", final_resp)
+        final_resp = result.get("final_response") or "I'm sorry, something went wrong. Please try again."
 
-    import hashlib
-    # Deterministic conversation ID: combines channel and normalized user_id
-    # (hashlib.md5 ensures the same user always maps to the same ID across process restarts)
-    clean_user = user_id.lower().strip()
-    hash_int = int(hashlib.md5(f"{channel.lower()}:{clean_user}".encode("utf-8")).hexdigest(), 16)
-    conv_id = f"TF-{hash_int % 100000:05d}"
-    profile_name = (channel_metadata or {}).get("profile_name") or user_id
+    # M6: full-length deterministic id per (channel, normalized contact).
+    conv_id = conversation_id_for(channel, user_id)
+
+    # M4: the conversation carries the tenant when we know who it is.
+    profile = result.get("user_profile") or {}
+    known = profile.get("status") == "known"
+    tenant_id = profile.get("user_id") if known else None
+    contact_name = (
+        (profile.get("name") if known else None)
+        or (channel_metadata or {}).get("profile_name")
+        or user_id
+    )
+    department = result.get("handled_by") or ("maintenance" if awaiting_approval else None)
 
     # Escalation from the department result (C4/H6): real tenant, real reason,
     # only for emergencies and explicit hand-offs -- never guessed from keywords.
     escalation = result.get("escalation")
+    escalation_id = None
     if escalation:
-        await raise_escalation(
+        escalation_id = await raise_escalation(
             escalation,
-            user_profile=result.get("user_profile"),
+            user_profile=profile,
             channel=channel,
             contact=user_id,
             conversation_id=conv_id,
@@ -265,18 +299,28 @@ async def handle_request(
 
         await conversation_repository.record_turn_and_update_state(
             conversation_id=conv_id,
-            contact_name=profile_name,
+            contact_name=contact_name,
             channel=channel,
             tenant_text=raw_text,
             ai_response=final_resp,
             intent=result.get("intent"),
-            active_department=result.get("active_department"),
+            active_department=result.get("active_department") or department,
             escalated=bool(escalation),
             emergency=is_emergency(escalation),
+            tenant_id=tenant_id,
+            property_id=profile.get("property_id") if known else None,
+            unit_id=profile.get("unit_id") if known else None,
         )
     except Exception as e:
         logger.warning(f"Failed to log conversation turn to repository: {e}")
 
-    return final_resp
-
-
+    return TurnResult(
+        final_response=final_resp,
+        intent=result.get("intent"),
+        department=department,
+        active_department=result.get("active_department"),
+        conversation_id=conv_id,
+        tenant_id=tenant_id,
+        escalation_id=escalation_id,
+        awaiting_approval=awaiting_approval,
+    )
