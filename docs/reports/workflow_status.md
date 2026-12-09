@@ -1,0 +1,504 @@
+# Workflow Status vs Blueprint (2026-12-09)
+
+**Scope:** each blueprint layer, the Orchestrator and the 5 core workflows, compared with the code on branch `new-frontend`. No code was changed.
+
+> **Update 2026-12-09, after Step 1 (Orchestrator foundations + 3 quick FAQ fixes).**
+> - **Fixed and verified in [latest.md](latest.md) run 3:** C1, C2, C3, C4, H1, H5, H6, H7, M4, M5, M6.
+> - **Rewritten:** the Orchestrator section and its summary row.
+> - **Not re-scored:** the layer tables and the five workflow sections below still describe the original assessment. Where they cite those bug IDs, the bug is now fixed:
+>   - WhatsApp/VAPI identification works.
+>   - Escalations are correct and alerted.
+>   - FAQ failures hand off gracefully.
+>   - The property-search server starts.
+> - **New finding:** N1. Leasing loses context after the first question, so leasing still fails end to end.
+
+**Sources**
+- Reading the code (paths below; `langgraph_agent/` is the backend root unless a path starts with `database/` or `UnitRally_Dashboard_Source/`).
+- Level 1 + Level 2 results and bug IDs from [docs/reports/latest.md](latest.md). Format checks are **F1–F10**. Scenario rows are **WA-n** (WhatsApp), **API-n** (pipeline API / approvals), **VAPI-n** and **E-n** (email). **D** is the dashboard check.
+
+**Status labels**
+- **Built:** the code exists and does the step.
+- **Partial:** some code exists, but it is incomplete, unwired or blocked.
+- **Missing:** there is no code for the step.
+
+**How the percentages are worked out**
+- **Code built %** = share of blueprint steps with code (Built = 1, Partial = 0.5, Missing = 0), adjusted for how much of each Partial step exists.
+- **Works end to end %** = share of blueprint steps that worked for a real tenant in the Level 2 run, or would work today with the current config. Steps not tested count as not working unless their only dependency was shown to work.
+
+Both percentages are my estimates from the evidence, not measured coverage.
+
+---
+
+## Layer 1: Input channels
+
+| Blueprint channel | Status | Evidence |
+|---|---|---|
+| WhatsApp | **Partial** | `input_channels/whatsapp_server.py`: Meta webhook → `handle_request`. **Text only**: line 265 ignores every non-text type (images, documents, voice notes). Tenants aren't recognised (C2, F2/F3/F7). Token invalid (C5). Signature check off (C6) |
+| Email | **Partial** | `input_channels/gmail_service.py` (IMAP poll → `_process_email_message` → `handle_request`); `input_channels/email_server.py` (`POST /email/webhook`). Attachments are skipped (line 146). Gmail app password rejected (C5). Tenant One's address equals `GMAIL_USER`, so it's dropped (H8, F10, E0). E1–E7 not run |
+| Web form | **Missing** | No public web-form endpoint or page. `POST /api/v1/pipeline/message` exists but needs dashboard auth; it's an internal test endpoint, not a tenant form |
+| Voice / VAPI | **Partial** | `input_channels/vapi_server.py` `POST /vapi/chat/completions` → `handle_request`. Caller is never identified because user_id is the call id (H5, F9). No auth (C6) |
+| Tenant portal | **Missing** | No tenant-facing UI or login. `users` table / JWT login (migration 007, `app/api/routers/auth.py`) is for staff only |
+| Owner messages | **Missing** | No owner entity in the backend, no owner channel. Only a demo route in the old UI: `new-frontend/unit-rally/src/app/(workspace)/owners-demo/` |
+| Vendor messages | **Missing** | No inbound vendor channel. Vendors are never messaged outbound either; `commit_assignment` (`mcp_server.py:549`) only updates DB rows |
+
+## Layer 4: Human and system connections
+
+| Connection | Status | Evidence |
+|---|---|---|
+| Property manager | **Partial** | Approvals queue (`app/api/routers/approvals.py`, `UnitRally_Dashboard_Source/src/pages/Approvals.tsx`, live). Alerts go through `app/jobs/alerts.py` to `TEAM_ALERT_WEBHOOK_URL`, which is **empty in `.env`**, and the pipeline never calls it for emergencies (C3) |
+| Maintenance coordinator | **Missing** | No separate role or queue. Same Approvals and Maintenance board as the manager |
+| Owner | **Missing** | No owner table, contact, report or approval |
+| Vendor | **Partial** | `vendors` table, matching and commit in `mcp_server.py` `assign_vendor` / `commit_assignment`. **Vendors are never contacted.** Matching only works for P-100 (H3). New UI `Vendors.tsx` is demo data |
+| PMS | **Missing** | No PMS integration (no Yardi, Buildium or AppFolio client). Neon is the system of record |
+| CRM / Sheets | **Missing** | No Sheets or CRM client anywhere in the code |
+| Email / WhatsApp APIs | **Partial** | WhatsApp Graph API send in `whatsapp_server.py` and `app/core_workflows/rent_renewal/renewal_reminder/channels.py`; SMTP / Resend for email. **Keys are invalid** (C5). `channels.py:18` reads the token at import (H10) |
+
+## Layer 5: Outputs and reporting loop
+
+| Output | Status | Evidence |
+|---|---|---|
+| Dashboard / KPIs | **Partial** | Live in the new UI: Maintenance, Conversations, Approvals, Properties, and part of Overview (`UnitRally_Dashboard_Source/src/pages/*.tsx`; `app/api/routers/dashboard.py` `/overview`, `/conversations`, `/agent-activity`). Demo-only pages: RentReminders, Leasing, Reports, Vendors, LiveCalls, Automations, Settings. KPIs are skewed by C4/H6 (every leak is a CRITICAL escalation), M4 (no tenant id on conversations) and L2 (maintenance count). Endpoint check D not run |
+| Audit trail | **Partial** | `audit_logs` written by the MCP tools (`mcp_server.py:48` `_write_audit_log`) and by automations; `escalation_audit_logs`; `ticket_status_log`; `/api/v1/approvals/audit`. Automation audit writes are fire-and-forget (M7). FAQ crash turns are not logged at all (H7) |
+| Weekly / monthly summaries | **Missing** | No summary job in `app/jobs/registry.py` (only rent, lease-expiry, renewal-reminder and maintenance SLA jobs). `Reports.tsx` is demo data |
+
+---
+
+## Orchestrator (Layer 2: AI orchestration)
+
+*Updated 2026-12-09 after Step 1 (commits `a2622027` … `3cd2b2ec`; results in [latest.md](latest.md), run 3).*
+
+### a) How it works today
+
+1. **Trigger:** a channel adapter calls `handle_request(channel, user_id, raw_text, channel_metadata, thread_key)` in `app/pipeline.py`. It is a thin wrapper over `handle_request_detailed`, which returns a `TurnResult` (reply, intent, handling department, conversation id, tenant id, escalation id, approval flag). `/api/v1/pipeline/message` uses the detailed form (M5).
+   - The adapters are `whatsapp_server.py`, `vapi_server.py`, `gmail_service.py` and `app/api/routers/pipeline.py`.
+   - **VAPI** passes the caller's number, normalized to E.164, as `user_id` and the call id as `thread_key` (H5).
+2. `invoke_pipeline` builds a `UnifiedRequest` and runs the master graph.
+   - Thread id is `"{channel}:{thread_key or user_id}"` (`thread_config`).
+   - `escalation` and `handled_by` are reset on every turn.
+   - Checkpointer: `app/checkpointer.py` (AsyncPostgresSaver on Neon).
+3. **`entry_router`**: if `active_department` is `maintenance` or `rent_renewal`, the message resumes that department. The exception is an emergency, an FAQ keyword, or an **explicit request for a person** (`wants_human`, `app/constants.py`), which go back through the orchestrator.
+4. **`identification_node`** (`app/orchestrator/nodes.py`):
+   - Keeps a known profile already stored on the thread.
+   - Otherwise calls MCP `lookup_tenant`, which **normalizes the contact first** (`app/utils/phone.py` `normalize_contact`: `923…`, `03…`, spaces, dashes and `00…` all become `+92…`; emails are lower-cased) (C2).
+   - The MCP subprocess gets the app's own environment and never reads `.env` (C1).
+   - Falls back to `status: unknown` / guest.
+5. **`classify_and_extract_node`**: one Groq LLM call (intent, urgency, entities) plus deterministic overrides:
+   - maintenance keywords;
+   - rent / renewal phrases;
+   - an emergency keyword forces `emergency` + `maintenance`;
+   - high urgency without one is cut to medium.
+   - Guests also get the second identification by name / unit.
+6. **`rules_engine_node`** maps intent to an `action_taken`. New rule: an **explicit request for a person** becomes `human_escalation`, except emergencies, which still go to maintenance.
+7. **`department_router`** dispatches to the department; `human_escalation` / `needs_human_review` go to `fallback_node`.
+   - **Every department returns a structured `escalation`** (`app/escalations.py` `make_escalation`) when, and only when, a person is needed:
+     - maintenance `escalation_record`: EMERGENCY;
+     - FAQ low confidence or failure: FAQ_HANDOFF;
+     - explicit request: TENANT_REQUESTED_HUMAN;
+     - classification failure: WORKFLOW_ERROR.
+   - Each department also returns `handled_by`.
+8. **`compose_response`** strips `<think>` tags. If the graph paused for approval, the reply becomes "submitted for review".
+9. **If anything raises** (H7), `handle_request_detailed`:
+   - recovers the identity and intent already worked out from the checkpoint;
+   - replies with a safe message that promises a person;
+   - raises a WORKFLOW_ERROR escalation;
+   - still logs the turn.
+   - `run_faq` catches its own failures and hands off as FAQ_HANDOFF.
+10. **Escalations** (C4/H6/C3): `raise_escalation` writes `human_escalations` with the **identified tenant** and that tenant's current lease and property (`escalation_repository.create_escalation`), plus an `escalation_audit_logs` ESCALATION_CREATED row.
+    - Unknown senders get a null tenant (migration 014), with channel, contact and conversation id in `metadata`.
+    - It then posts `alert_service.send_escalation_alert` to `TEAM_ALERT_WEBHOOK_URL`, off the event loop and even if the DB write failed, and records MANAGER_NOTIFIED / `notified_at` when the alert was delivered.
+    - There are no keyword-based escalations any more.
+11. **Conversation log** (`database/conversation_repository.py` `record_turn_and_update_state`):
+    - Conversation id is `TF-` + a 128-bit digest of channel + normalized contact (`app/utils/conversation.py`, shared with approvals) (M6).
+    - When the sender is known, the row gets `tenant_id`, `property_id`, `unit_id` and the tenant's name (M4).
+    - The intent column follows the latest real intent.
+    - Status / urgency come from the escalation flags; an escalated conversation stays "Escalated" until reviewed.
+12. **Messages sent:** the adapter sends `final_response` back on the same channel.
+13. **Dashboard:** `/api/v1/dashboard/conversations`, `/overview` and `/api/v1/approvals` read the same tables. Shown in `Conversations.tsx`, `Overview.tsx` and `Approvals.tsx`.
+
+### b) Blueprint steps
+
+| Blueprint step | Status | Evidence |
+|---|---|---|
+| Identify tenant / property | **Built** for phone; email **Missing** | Every phone format matches: F1–F5b PASS. WhatsApp (F7), VAPI channel (F8) and the real VAPI adapter (F9) all identify the tenant; WA-1…8 and VAPI-1…7c all ran as the recognised tenant. **Email still fails** (F6, F10): `tenants` has one contact column, and Tenant One's email is the agent's own mailbox (H8). The name/unit fallback still trusts any name given |
+| Classify intent | **Built** | Correct intent in every scenario. `/pipeline/message` now returns it (M5 fixed) |
+| Detect urgency | **Built** | Gas smell → `emergency` → escalation (WA-2, VAPI-2); leaks stay medium with no CRITICAL escalation (H6 fixed, WA-1, VAPI-1) |
+| Extract data | **Built** | Entities and maintenance slots extracted; permission / pets asked and stored (WA-1, VAPI-1). Non-answers still accepted (M2, maintenance) |
+| Rules engine | **Partial** | Deterministic routing plus the new explicit hand-off rule (WA-8 PASS). Not enforced: Automations settings and business rules such as after-hours, cost thresholds or VIP (M9). **Leasing loses context after the first question (N1, new)**: `run_faq` clears `active_department` and `entry_router` doesn't resume FAQ / property search (WA-6, VAPI-6) |
+| Human escalation | **Built** | Structured escalations on the right tenant / lease / property, with audit rows and a team alert for each (esc #15–#19, 5 alerts in run 3). Unknown senders recorded with null tenant. The Approvals UI can decide them. Real delivery needs `TEAM_ALERT_WEBHOOK_URL` set (empty today, L5) |
+
+### c) Does it work end to end now?
+**Mostly, for WhatsApp and VAPI.**
+- Identification works for every phone format on both channels. Classification, urgency, routing, escalation records and team alerts work.
+- Turns are logged with the tenant even when a department fails.
+- What still breaks:
+  - **Email identity: H8** (F6, F10). No tenant can be recognised by email.
+  - **Leasing follow-ups: N1** (WA-6, VAPI-6 partial).
+  - **Rules engine not driven by settings: M9.**
+  - **Live delivery:** WhatsApp token / Gmail password (**C5**), VAPI auth / Meta signature (**C6**), alert webhook URL empty (**L5**).
+- Department-level FAILs (WA/VAPI-3 rent **H2**, -4 renewal **H4**, -5 FAQ keys, -1 vendor **H3**) are routed correctly by the orchestrator; they fail inside the departments.
+
+### d) Channels
+| WhatsApp | VAPI | Email | Dashboard |
+|---|---|---|---|
+| Works: Meta's number format recognised (F2, F7), escalations + alerts on the right tenant (WA-2, -5, -8). Live sends blocked by token (C5) | Works: caller identified from `customer.number` (F9, VAPI-1…7c), escalations + alerts (VAPI-2, -5). No endpoint auth (C6) | Not working: no email identity (H8, F6, F10); E1–E7 not run; password rejected (C5) | Conversations show tenant and name (M4); escalations correct (C4/H6 fixed); check D not rerun |
+
+### e) Percentages
+- **Code built: 88%** (was 75%).
+  - 4 of 6 steps Built.
+  - Identification is Built for phone with email missing.
+  - Rules engine is Partial (M9, N1).
+- **Works end to end: 70%** (was 35%).
+  - WhatsApp and VAPI identification, classification, urgency, extraction and escalation with alerts all work in the rerun.
+  - Email identity and leasing follow-ups don't.
+  - Live delivery still needs C5 / C6 / L5 config.
+
+### f) To finish it
+Done in Step 1:
+- ~~1. Normalize phone numbers to E.164 (C2)~~ (commit `d548d1c6`; migration 013 on dev).
+- ~~2. Full environment to the MCP subprocesses (C1)~~ (`a2622027`).
+- ~~3. VAPI caller number as user_id (H5)~~ (`aed01d64`).
+- ~~4. Escalations from the department result (C4, H6)~~ (`be8aec86`; migration 014 on dev).
+- ~~5. Alert on every escalation (C3)~~ (`57022d40`); `TEAM_ALERT_WEBHOOK_URL` still to be set.
+- ~~6. Log the turn when a department raises (H7)~~ (`a66c1f9b`).
+- ~~7. Tenant on conversations, full-length ids (M4, M6)~~ (`027ea2a8`).
+- ~~8. Real intent / department from `/pipeline/message` (M5)~~ (`027ea2a8`, `9cb96574`).
+
+Remaining:
+1. Apply migrations 013 and 014 to **main** (your go-ahead needed). **(S)**
+2. Set `TEAM_ALERT_WEBHOOK_URL` (Slack/Teams incoming webhook) in `.env` / `.env.test`. **(S)** Fixes L5.
+3. Keep FAQ / property search active across turns: set `active_department = "faq"` while the property path is collecting slots, and let `entry_router` resume it. **(S)** Fixes N1.
+4. Email identity: add a separate `tenant_email` column (lookup by phone **or** email); keep the agent's mailbox out of tenant contacts. **(M)** Fixes H8.
+5. Make the name/unit fallback require name **and** unit to match together. **(M)** Security hardening.
+6. Rules engine: enforce the Automations settings (on/off per workflow, escalation conditions). **(M)** Fixes M9.
+7. Stop renewal escalations re-alerting while one is already open (repository returns created vs existing). **(S)** Fixes N2.
+
+---
+
+## Workflow 1: Maintenance
+
+### a) How it works today
+
+1. **Trigger:** the orchestrator routes intent `maintenance` (or an emergency keyword) to `run_maintenance` (`app/department_nodes.py:121`). Follow-up turns enter directly through `entry_router`. The wrapper carries already-filled slots across turns and pre-fills tenant and unit from a known profile.
+2. **Subgraph** (`app/core_workflows/maintenance/graph.py`):
+   - **`receptionist_node`** (`nodes/receptionist_node.py:33`) identifies the tenant with MCP `lookup_tenant`, then falls back to name and unit.
+   - **`issue_collection_node`** has the LLM fill slots: tenant, unit, category, description, permission to enter, pets.
+   - **`priority_detection_node`** applies the emergency keyword net. If emergency, it goes to **`escalation_node`** (`nodes/escalation_node.py`). That node only builds an `escalation_record` dict, logs "TODO: Live transfer integration needed here", and replies "Please stay on the line" (M3). **There is no DB write, no ticket and no alert** (C3); the only DB row comes from the conversation logger (C4).
+   - **`validation_node`**: if slots are missing, the graph ends the turn with a question. Non-answers are accepted (M2).
+   - **`request_builder_node`** builds the ticket payload.
+   - **`ticket_creation_node`** calls MCP `create_ticket` (`mcp_server.py:221`), which inserts `maintenance_tickets` plus `audit_logs` CREATE_TICKET_SUCCESS. Duplicates get CREATE_TICKET_DUPLICATE, and the node still treats them as success (H4). `source_channel` defaults to "voice" (M1).
+   - **`vendor_matching_node`** calls MCP `assign_vendor` (`mcp_server.py:381`). That runs CONTRACTED, then LOCATION_BASED (`service_area = property_id`), then EXHAUSTED, writing a `vendor_assignment_attempts` row per step. Outside P-100 the result is NEEDS_MANUAL_ASSIGNMENT (H3).
+   - **`human_approval_node`** (`nodes/human_approval_node.py`): if a vendor was matched, it calls `interrupt()` with the approval request, saved by the Postgres checkpointer. Otherwise it skips.
+   - **`vendor_assignment_node`**: on approve it calls MCP `commit_assignment`, which sets `assignment_status = ASSIGNED` and the vendor's `active_jobs + 1` and writes an audit row.
+   - **`response_generator_node`** writes the tenant reply.
+3. **Approve / reject:**
+   - `GET /api/v1/approvals` (`app/api/routers/approvals.py:55`) lists paused threads.
+   - `POST /api/v1/approvals/maintenance/decision` resumes with `Command(resume=…)`.
+   - The UI is `Approvals.tsx` (live).
+   - The tenant is **not** messaged after the decision (H9), and the vendor is never contacted.
+4. **After assignment:** staff update tickets through `PATCH /api/v1/maintenance/tickets/{id}` (`app/api/routers/maintenance.py:125`), which writes the ticket status log. **No tenant or vendor message is sent on status changes.**
+5. **SLA monitor:** `app/jobs/maintenance_monitor.py` checks unassigned tickets (emergency over 1 h, standard over 24 h) and calls `alerts.py`. It needs migration 006 and the scheduler; **`ENABLE_BACKGROUND_SCHEDULER=false`**, and 006 isn't applied (M9).
+6. **Dashboard:** `Maintenance.tsx` (live board) through `/api/v1/maintenance/tickets`; property cards through `Properties.tsx` (L2 miscount).
+
+### b) Blueprint steps
+
+| Blueprint step | Status | Evidence |
+|---|---|---|
+| Collect issue | **Built** | Multi-turn slot filling worked on WhatsApp, the API and VAPI (WA-1, API-1-id, VAPI-1). Weak spots: accepts non-answers (M2); emergencies collect nothing (escalation ends the run) |
+| Create ticket | **Built** | TKT-c9db63e3 and TKT-b1604922 created and linked correctly (WA-1, API-1-id), with audit rows. Bugs: wrong `source_channel` (M1); duplicate reported as "created" (H4, VAPI-1); emergencies create **no ticket** (WA-2) |
+| Assign vendor | **Partial** | Matching, the approval interrupt and commit are all coded. Matching fails outside P-100 (H3, A1), so the approval → resume path was never exercised (A2 not run; only the 19 in-memory tests in `tests/test_approvals.py`). Vendor never notified |
+| Send tenant updates | **Partial** | Only the in-chat reply at the moment of creation. No message on approval (H9), assignment, schedule or status change; no outbound "update" function exists |
+| Track completion | **Partial** | `maintenance_tickets.status` + `ticket_status_log`; staff can PATCH status from the board. No vendor-side completion, no tenant confirmation, SLA monitor off (scheduler disabled, migration 006 missing; C3/M9). Tenants can't ask "any update?" (no status-lookup tool; the message would start a new maintenance intake) |
+| Capture invoice / photo | **Missing** | WhatsApp ignores non-text (`whatsapp_server.py:265`); Gmail skips attachments (`gmail_service.py:146`); no storage, no invoice/cost/photo columns or endpoint |
+
+### c) Does it work end to end now?
+**Partly: intake and ticket creation work, and nothing after that.**
+- Identification on WhatsApp/VAPI: **C2**, **H5** (WA-1, VAPI-1).
+- Database isolation: **C1**.
+- Emergencies: no ticket and no alert, **C3** (WA-2, VAPI-2); escalation on the wrong tenant, **C4**; every leak escalated CRITICAL, **H6**.
+- Vendor matching blocks the approval path: **H3** (A1, A2).
+- False "created" reply: **H4** (VAPI-1).
+- Tenant not told of the decision: **H9**.
+- Smaller: **M1**, **M2**, **M3**, **M8**; live sends blocked by **C5**.
+
+### d) Channels
+| WhatsApp | VAPI | Email | Dashboard |
+|---|---|---|---|
+| Intake + ticket work via name fallback (WA-1); emergency path broken (WA-2) | Intake works; caller not identified; duplicate claim (VAPI-1) | Not run (E1) | Board shows tickets (live page); approvals queue empty (A1); check D not run |
+
+### e) Percentages
+- **Code built: 60%.**
+- **Works end to end: 30%.**
+
+### f) To finish it
+1. Fix vendor matching: rank by property, then category, then service area, instead of an exact `service_area = property_id` filter; add real vendors per property. **(M)** Fixes H3, unblocks A2.
+2. Emergency path: create a ticket with urgency emergency, write the escalation with the correct tenant, alert a human, reply with a channel-appropriate message. **(M)** Fixes C3, M3, plus orchestrator steps 4–5.
+3. Treat `create_ticket` "duplicate" as its own outcome and tell the tenant the existing ticket number. **(S)** Fixes H4.
+4. Pass the real channel into `create_ticket`. **(S)** Fixes M1.
+5. Re-ask when a permission or pets answer is not yes/no. **(S)** Fixes M2.
+6. Message the tenant on approve, reject, assign and status change (an outbound notifier used by `approvals.py` and the ticket PATCH). **(M)** Fixes H9 and "send tenant updates".
+7. Message the vendor on assignment (WhatsApp/email with ticket details and an accept link or reply). **(M)**
+8. Add a `get_ticket_status` tool and route "any update on…" to it. **(S)**
+9. Apply migration 006 and run the scheduler as a separate worker so the SLA monitor runs. **(S)**
+10. Accept photos and documents: WhatsApp media download, email attachments, a storage bucket, `ticket_attachments` table, plus invoice amount and status fields. **(L)**
+11. Run the A2 approve/resume test (`supp.py`) after step 1. **(S)**
+
+---
+
+## Workflow 2: Rent reminder and arrears
+
+### a) How it works today
+
+**Two triggers, both reading `elarion.db` (SQLite) through `database/rent_models.py`, not Neon (H2):**
+
+1. **Scheduled:**
+   - `run_daily_rent_reminder_workflow` (`app/core_workflows/rent_reminder/scheduler.py:21`) is registered as job `rent_reminder_scan` in `app/jobs/registry.py`. It can also be triggered manually with `POST /api/v1/workflows/rent-reminder/run` (`app/api/routers/workflows.py:28`).
+   - It reads `get_unpaid_overdue_tenants` from SQLite. `get_db_path` returns `DB_PATH` or the repo-root `elarion.db`, which has 0 tenants.
+   - The scheduler is off (`ENABLE_BACKGROUND_SCHEDULER=false`).
+2. **Conversational:**
+   - Orchestrator intent `rent_reminder` goes to `run_rent_reminder` (`app/department_nodes.py:316`), which calls `get_tenant_by_contact` (SQLite).
+   - No row is found, so the reply is "I couldn't find a rent account linked to this number" (WA-3, VAPI-3, API-3-sticky).
+3. **Subgraph** (`app/core_workflows/rent_reminder/graph.py`):
+   - **`payment_check_node`**, then **`reminder_decision_node`** (`nodes.py:57`). Rules: paid or on hold → skip; on the due date (day 30 of the cycle) → SEND_REMINDER; days 31–35 → SEND_FOLLOWUP; day 36+ → ESCALATE; far overdue with no notice yet → SEND_REMINDER_AND_ESCALATE.
+   - **`reminder_send_node`** calls `send_tenant_notice` (`notifications.py:31`): WhatsApp if a phone exists, else email, through `dispatch_reminder`. It then updates the SQLite reminder fields.
+   - **`followup_tracker_node`**.
+   - **`human_escalation_node`** (`nodes.py:220`) updates SQLite and calls `alert_service.send_rent_escalation_alert`, which posts to `TEAM_ALERT_WEBHOOK_URL` (empty in `.env`).
+4. **DB writes:** SQLite only. **Nothing in Neon:** no `audit_logs`, no `human_escalations`.
+5. **Dashboard:** `app/api/routers/tenants.py` has an overdue-tenants list. `RentReminders.tsx` in the new UI is **demo data**.
+
+### b) Blueprint steps
+
+| Blueprint step | Status | Evidence |
+|---|---|---|
+| Due reminders | **Partial** | SEND_REMINDER at the due date (`nodes.py:97`), but no reminder **before** the due date; data source is empty SQLite (H2); scheduler off; WhatsApp token invalid (C5). Not tested in Level 2 (only the conversational path) |
+| Overdue follow-up | **Partial** | SEND_FOLLOWUP days 31–35 (`nodes.py:107`); same blockers as above |
+| Escalate unpaid | **Partial** | ESCALATE day 36+ with alert (`nodes.py:220`, `alerts.py`); webhook empty; no `human_escalations` row in Neon, so it never reaches the Approvals queue |
+| Confirm payment | **Missing** | No payment intake, no "mark paid" endpoint or tool, no receipt matching; `payment_status='paid'` only exists in SQLite seed data (`rent_models.py:96`). A tenant saying "I paid" can't be recorded |
+
+### c) Does it work end to end now?
+**No.**
+- Every rent answer fails because the workflow reads empty SQLite: **H2** (WA-3, VAPI-3, API-3-sticky).
+- WhatsApp and VAPI identification don't matter until H2 is fixed, but would also block: **C2**, **H5**.
+- Escalations alert nobody (webhook empty; same root as **C3**).
+- Live sends are blocked: **C5**.
+- The Level 1 test sends real WhatsApp messages: **H10** (`test_renewal_reminder` → `channels.py:18`; shared dispatcher).
+- The rent UI page is demo-only.
+
+### d) Channels
+| WhatsApp | VAPI | Email | Dashboard |
+|---|---|---|---|
+| Fails (WA-3) | Fails (VAPI-3) | Not run (E3); would fail the same way | `RentReminders.tsx` demo only; `/tenants` overdue list reads SQLite |
+
+### e) Percentages
+- **Code built: 55%.**
+- **Works end to end: 0%.**
+
+### f) To finish it
+1. Add rent fields to Neon: a `rent_ledger` (or `rent_charges` + `rent_payments`) table with due date, amount, status, reminder timestamps and hold flag, keyed by lease. **(M)** Fixes H2.
+2. Rewrite `database/rent_models.py` callers (`department_nodes.py:312`, `scheduler.py`, `nodes.py` updates, `tenants.py`) to use the Neon repository. **(M)** Fixes H2.
+3. Add a pre-due reminder rule (for example 3 days before) to `reminder_decision_node`. **(S)**
+4. Write rent escalations into `human_escalations` with the correct tenant and lease so they show in Approvals, and alert. **(S)**
+5. Payment confirmation: `POST /api/v1/rent/{lease}/payments` for staff, plus a "paid" tenant intent that records a claim for staff to confirm. **(M)**
+6. Run the scheduler worker; set the WhatsApp token. **(S)**
+7. Make `RentReminders.tsx` live (overdue list, reminder history, mark paid). **(M)**
+8. Fix `channels.py:18` to read the token at call time, and guard the test. **(S)** Fixes H10.
+
+---
+
+## Workflow 3: Tenant support and FAQ
+
+### a) How it works today
+
+1. **Trigger:** orchestrator intent `faq`, `billing` or `leasing` routes to `run_faq` (`app/department_nodes.py:194`). It is single-turn: `active_department` is cleared after each answer.
+2. **Subgraph** (`app/core_workflows/faq/graph.py`):
+   - **`classify_intent_node`** sorts the question as knowledge, property search, mixed or unclear.
+   - **Knowledge path:** **`rag_retrieve_node`** embeds the query with Gemini (`GOOGLE_API_KEY`) and searches Pinecone (`PINECONE_API_KEY`, index `elarion-faq`, `nodes/common.py`). Below the similarity threshold it sets `escalate=True`; otherwise **`rag_generate_node`** answers.
+   - **Property path:** **`collect_property_slots_node`** asks for city/area, then **`call_property_mcp_node`** queries the property-search MCP server (`mcp_servers/property_search/server.py`), then **`recommend_generate_node`**.
+   - **`clarify_node`**.
+   - **`compose_response_node`** returns the answer, or `ESCALATION_TEMPLATE` when `escalate` is set.
+3. **DB writes:** none by the workflow. The turn is logged by the orchestrator, **except when the subgraph raises** (H7).
+4. **Content ingestion:** `app/core_workflows/faq/ingestion/ingest.py` loads policy documents into Pinecone. It hasn't run for this environment because the keys are missing.
+5. **API:** `POST /api/v1/faq` (`app/api/routers/faq.py`).
+6. **Dashboard:** conversations only.
+
+### b) Blueprint steps
+
+| Blueprint step | Status | Evidence |
+|---|---|---|
+| Answer common questions | **Partial** | RAG pipeline coded; crashes without `GOOGLE_API_KEY`/`PINECONE_API_KEY` (H7, WA-5, VAPI-5, Level 1 `test_faq_flow_returns_answer`); no knowledge content ingested. Leasing first turn works (WA-6, VAPI-6) but the next turn needs the property-search server, which can't start (H1) |
+| Share status updates | **Missing** | No tool to read ticket, rent or renewal status for a tenant; "Any update on my sink?" isn't handled (no status intent) |
+| Route complex cases | **Partial** | Low confidence returns an escalation template text, but **no escalation row, no alert, no hand-off** to a human queue |
+
+### c) Does it work end to end now?
+**No.**
+- FAQ crashes and the turn isn't logged: **H7** (WA-5, VAPI-5).
+- Leasing stops after the first question: **H1** (WA-6, VAPI-6 pass on turn 1 only).
+- Identification doesn't block FAQ answers, but blocks personalised answers: **C2**.
+- Hand-offs are silent: **C3** root.
+
+### d) Channels
+| WhatsApp | VAPI | Email | Dashboard |
+|---|---|---|---|
+| Fails (WA-5); leasing turn 1 only (WA-6) | Fails (VAPI-5); leasing turn 1 only (VAPI-6) | Not run (E5, E6) | Conversations only; FAQ crash turns missing |
+
+### e) Percentages
+- **Code built: 50%.**
+- **Works end to end: 5%** (only the first leasing question).
+
+### f) To finish it
+1. Set `GOOGLE_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX_NAME` (server-side only), create the index, run `faq/ingestion/ingest.py` on the real policy documents (parking, pets, hours, deposits, payment methods). **(M)** Fixes H7.
+2. Catch FAQ failures and return a useful fallback that is logged and creates a hand-off. **(S)** Fixes H7.
+3. Pin `fastmcp`/`mcp` versions in requirements and start the property-search server. **(S)** Fixes H1.
+4. Add a "status" intent and tool reading tickets, rent and renewal for the identified tenant. **(M)**
+5. On `escalate`, create a `human_escalations` row (type FAQ hand-off) with the correct tenant, and alert. **(S)**
+
+---
+
+## Workflow 4: Lease / renewal and documents
+
+### a) How it works today
+
+**Proactive path, all on Neon, scheduler off:**
+1. `lease_expiry_scan` job → `app/core_workflows/rent_renewal/lease_expiry/scheduler_entry.py` → `service.py` and `rule_engine.py`. It reads active `leases` and inserts `lease_expiry_events` (90/60/30/7-day windows, `ON CONFLICT DO NOTHING`) and a `lease_expiry_scan_runs` row. Manual trigger: `POST /api/v1/workflows/lease-expiry/scan`.
+2. `renewal_reminder_scan` job → `renewal_reminder/service.py` `run_renewal_reminder_dispatch`. It reads pending expiry events, renders `templates.py`, sends through `renewal_reminder/channels.py` (WhatsApp Graph API; token read at import, line 18), and writes `renewal_reminders`, setting the event status. Manual trigger: `POST /api/v1/workflows/renewal-reminder/scan`.
+
+**Conversational path:**
+3. Intent `rent_renewal` routes to `run_rent_renewal` (`app/department_nodes.py:262`).
+   - The known profile supplies only `tenant_id`, `tenant_name` and `unit_id`. **`lease_id`, `property_id` and `lease_end_date` are never loaded.**
+4. **Subgraph** (`app/core_workflows/rent_renewal/graph.py`):
+   - **`lease_check_node`**, then `route_entry_path`. A tenant message goes to **`intent_classification_node`**, which classifies YES, NO, NEGOTIATION or UNCLEAR. It writes `renewal_intents` **only if `lease_id` is set**, which it never is from chat.
+   - YES or NEGOTIATION goes to **`manager_notification_node`**, which calls `notify_manager_of_renewal_intent` to insert `manager_notifications`, **again only if `lease_id` is set**. Either way it returns `PENDING_MANAGER_REVIEW`, so the tenant hears "I've passed your renewal request to your property manager" (H4, WA-4, VAPI-4).
+   - NO goes to `decline_node`; UNCLEAR goes to `clarification_node`.
+   - Document stage: **`document_check_node`** (checklist from `document_tracking/config.py`), then **`document_request_node`** (asks for missing documents) or **`document_verification_node`**.
+   - **`escalation_detection_node`** / **`human_escalation_node`** go through `human_escalation/service.py`, inserting `human_escalations` + `escalation_audit_logs`.
+   - **`manager_action_node`** runs `process_manager_decision`.
+   - Everything ends at **`renewal_tracker_node`**.
+5. **Document upload:** `document_tracking/service.py` `submit_renewal_document` writes `renewal_documents`, but **nothing calls it** except a test. There is no upload endpoint, and the channels drop attachments. `GET /api/v1/documents` lists documents (`app/api/routers/documents.py`).
+6. **Manager side:**
+   - `GET /api/v1/renewals` and `/leases` (`renewals.py`, `leases.py`) list data.
+   - `manager_notifications` has **no UI and no alert send**; `notify_manager_of_renewal_intent` only inserts the row and logs.
+   - Renewal escalations appear in Approvals.
+7. **Dashboard:** `Leasing.tsx` is **demo data**.
+
+### b) Blueprint steps
+
+| Blueprint step | Status | Evidence |
+|---|---|---|
+| Expiry reminders | **Partial** (code Built) | Expiry scan + reminder dispatch fully coded on Neon with dedupe; Level 1 tests pass (`test_lease_expiry_tracking` 39, `test_renewal_reminder` 14/15). Not run because the scheduler is off; WhatsApp token invalid (C5); token read at import (H10); WhatsApp recipient format must match stored phone (C2 data). Not exercised in Level 2 |
+| Collect documents | **Partial** | Checklist, request text, verification and repository coded (`test_document_tracking` 15 pass). **No way for a tenant to send a document**: WhatsApp media ignored, email attachments skipped, no upload endpoint or portal |
+| Notify manager | **Partial** | `manager_notifications` row and renewal escalations coded, but from chat nothing is written because `lease_id` is never passed (H4, WA-4, VAPI-4); no alert or message to the manager; no UI for manager notifications |
+
+### c) Does it work end to end now?
+**No.**
+- The tenant is told the manager was notified while nothing is saved: **H4** (WA-4, VAPI-4).
+- Identification blocks known-tenant context on WhatsApp/VAPI: **C2**, **H5**.
+- Proactive reminders can't go out: scheduler off, **C5**, **H10**.
+- Documents can't be received: no media handling, see the Maintenance photo task.
+- Manager not alerted: **C3** root.
+- `Leasing.tsx` is demo-only.
+
+### d) Channels
+| WhatsApp | VAPI | Email | Dashboard |
+|---|---|---|---|
+| Reply only, nothing recorded (WA-4) | Same (VAPI-4) | Not run (E4) | Leasing page demo only; renewal escalations would show in Approvals |
+
+### e) Percentages
+- **Code built: 65%.**
+- **Works end to end: 10%** (intent classification and reply only).
+
+### f) To finish it
+1. In `run_rent_renewal`, load the tenant's active lease (lease_id, property_id, end date, rent) from Neon before invoking the subgraph. **(S)** Fixes H4 for renewal.
+2. Make `_renewal_reply` say "notified" only when `manager_notification_id` is set; otherwise escalate. **(S)** Fixes H4.
+3. Alert the manager on new `manager_notifications` and show them in the Approvals queue (approve terms / reject). **(M)**
+4. Document intake: an upload endpoint, plus WhatsApp media and email attachments calling `submit_renewal_document`. Shares the storage work with Maintenance step 10. **(L)**
+5. Run the scheduler worker; fix `channels.py:18`; normalize the recipient phone. **(S)**
+6. Make `Leasing.tsx` live (expiring leases, reminder history, intents, documents). **(M)**
+7. Run the expiry-scan and reminder-dispatch path on the dev branch with sends intercepted (it was never run in Level 2). **(S)**
+
+---
+
+## Workflow 5: Owner reporting and approvals
+
+### a) How it works today
+**Not built.**
+- No owner table, no owner–property link, no owner contact, no report job, no owner channel.
+- The only traces:
+  - The seeded "Owner Reporting" automation card in `database/automation_repository.py:110`, status Inactive, display only.
+  - `UnitRally_Dashboard_Source/src/pages/Reports.tsx`, demo data.
+  - A demo route in the old UI, `new-frontend/unit-rally/src/app/(workspace)/owners-demo/`.
+- The existing Approvals queue (`app/api/routers/approvals.py`) is for the **property manager**, not the owner. There is no cost threshold that routes a repair to an owner.
+
+### b) Blueprint steps
+
+| Blueprint step | Status | Evidence |
+|---|---|---|
+| Monthly report | **Missing** | No report job in `app/jobs/registry.py`; no report data model; `Reports.tsx` demo only |
+| Repair approval requests | **Missing** (manager queue exists) | `human_approval_node` + Approvals UI approve **vendor assignment** by staff. No owner approver, no cost estimate on tickets, no threshold rule, no owner message |
+| Summary updates | **Missing** | No weekly/monthly summary job or email; no owner-facing view |
+
+### c) Does it work end to end now?
+**No; nothing to test.** It depends on owner data and on the outbound sends blocked by **C5**. Repair approvals depend on the maintenance approval path, which is blocked by **H3**, and the tenant notification gap, **H9**.
+
+### d) Channels
+| WhatsApp | VAPI | Email | Dashboard |
+|---|---|---|---|
+| None | None | None | `Reports.tsx` demo only |
+
+### e) Percentages
+- **Code built: 5%** (placeholder card and demo page).
+- **Works end to end: 0%.**
+
+### f) To finish it
+1. Data model: `owners` table, `property_owners` link, owner contact and approval threshold per property. **(M)**
+2. Ticket cost estimate field, and a rule in vendor matching/approval: if the estimate exceeds the owner threshold, route the approval to the owner. **(M)** Depends on Maintenance step 1.
+3. Owner approval channel: email or WhatsApp with approve/reject links that resume the same LangGraph interrupt (reuse `approvals.py` decision logic with an owner token). **(M)**
+4. Monthly report job: per-owner rollup of rent collected/overdue, tickets and costs, occupancy, renewals; rendered to email/PDF; registered in `app/jobs/registry.py`. **(L)**
+5. Weekly summary for managers (same job, shorter template). **(S)** after step 4.
+6. Make `Reports.tsx` live, and list the old UI's owner screens as missing (planned rule (c) before step 14). **(M)**
+
+---
+
+## Overall summary
+
+| Workflow | Code built % | Works end to end % | Blocking bugs |
+|---|---|---|---|
+| Orchestrator | 88% (was 75%) | 70% (was 35%) | H8, N1, M9; live config C5, C6, L5. *Fixed in Step 1: C1, C2, C3, C4, H5, H6, H7, M4, M5, M6* |
+| 1. Maintenance | 60% | 30% | C1, C2, C3, C4, H3, H4, H5, H6, H9, M1, M2, M3, C5 (live sends) |
+| 2. Rent reminder and arrears | 55% | 0% | H2, C2, H5, C3 (alerts), C5, H10 |
+| 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
+| 4. Lease / renewal and documents | 65% | 10% | H4, C2, H5, C5, H10, C3 (manager alert) |
+| 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
+| Channels (Layer 1) | 4 of 7 channels coded (WhatsApp, Email, VAPI partial; web form, tenant portal, owner and vendor messages missing) | WhatsApp/VAPI route but don't identify; Email untested | C2, C5, C6, H5, H8 |
+| Outputs (Layer 5) | Dashboard partial, audit partial, summaries missing | 4 of 12 new-UI pages live | C4, H6, M4, M7, L2; check D not run |
+
+Cross-cutting items not tied to one workflow:
+- **M8:** `PoolClosed` after a checkpointer close.
+- **M9:** automations not enforced; migration 006 / 008.
+- **H10:** unguarded tests.
+- **L1, L3, L4:** stale port, seed-data issues, machine disk and RAM.
+
+## Recommended order to finish
+
+1. **Orchestrator foundations first.** Every workflow depends on these:
+   - C1 (MCP database environment), C2 (phone normalization), H5 (VAPI caller), C3 + C4 + H6 (correct, alerted escalations), H7 (log on crash), M4/M5/M6.
+   - Mostly S tasks.
+   - Then re-run Level 2 WhatsApp + VAPI.
+2. **Maintenance:**
+   - First: H3 vendor matching, emergency ticket + alert, H4 duplicate reply, M1/M2/M3, then A2 approve/resume (`supp.py`).
+   - Then tenant updates on approve and assign (H9), vendor notification, ticket status lookup, scheduler + migration 006.
+   - It's the most built workflow and the one the Approvals UI already depends on.
+   - Media / invoice capture comes last within this workflow (L).
+3. **Lease / renewal:**
+   - Load the lease in the wrapper (fixes H4) and alert the manager.
+   - Then run the proactive expiry and reminder path with the scheduler.
+   - The code is 65% built, mostly on Neon already, so small fixes unlock most of it.
+   - Document upload reuses the media work from Maintenance.
+4. **Rent reminder and arrears:**
+   - Move the rent data from SQLite to Neon (H2): an M-sized migration plus repository rewrite.
+   - Then payment confirmation and the live RentReminders page.
+5. **Tenant support and FAQ:**
+   - Keys + ingestion + crash handling (H7), pin MCP versions (H1), add the status intent (reuses the status tools from Maintenance, Rent and Renewal), FAQ hand-off escalation.
+   - It goes after 2–4 because "share status updates" needs their data.
+6. **Owner reporting and approvals:**
+   - Owner data model, cost-threshold owner approvals on top of the working maintenance approval path, monthly and weekly report job, live Reports page.
+   - Last, because it is unbuilt and depends on data from all the others.
+7. **Before go-live, in parallel:** C5 (rotate the WhatsApp token and Gmail password), C6 (VAPI auth, Meta signature check on), H8 (separate tenant email column; agent mailbox not a tenant address), Email scenarios E1–E7, dashboard check D, Level 3 with real keys.
