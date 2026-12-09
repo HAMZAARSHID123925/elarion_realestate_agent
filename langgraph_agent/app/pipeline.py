@@ -148,6 +148,7 @@ async def invoke_pipeline(
     user_id: str,
     raw_text: str,
     channel_metadata: Optional[Dict[str, Any]] = None,
+    thread_key: Optional[str] = None,
 ) -> tuple[Dict[str, Any], RunnableConfig]:
     graph = await get_pipeline_graph()
     request = UnifiedRequest(
@@ -160,7 +161,9 @@ async def invoke_pipeline(
     # department subgraph runs) to this specific person on this specific
     # channel -- this is what "continuing a conversation" means to the
     # checkpointer.
-    config = {"configurable": {"thread_id": f"{channel}:{user_id}"}}
+    # thread_key overrides user_id as the thread key when the channel has its
+    # own session id (VAPI: one thread per call, user_id = caller's number).
+    config = {"configurable": {"thread_id": f"{channel}:{thread_key or user_id}"}}
 
     result = await graph.ainvoke({"request": request}, config)
     return result, config
@@ -177,12 +180,13 @@ async def handle_request(
     user_id: str,
     raw_text: str,
     channel_metadata: Optional[Dict[str, Any]] = None,
+    thread_key: Optional[str] = None,
 ) -> str:
     """
     The single production entry point for every channel adapter.
     Logs every conversation turn & system classification to PostgreSQL.
     """
-    result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata)
+    result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata, thread_key)
     
     final_resp = "I'm sorry, something went wrong. Please try again."
     if "__interrupt__" in result:

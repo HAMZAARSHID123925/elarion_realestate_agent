@@ -15,6 +15,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.pipeline import handle_request
 from app.checkpointer import close_checkpointer
+from app.utils.phone import normalize_phone
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -45,6 +46,17 @@ def _parse_vapi_messages(messages: List[Dict[str, Any]]) -> List[BaseMessage]:
             lc_messages.append(SystemMessage(content=content))
     return lc_messages
 
+def caller_number(body: Dict[str, Any]) -> Optional[str]:
+    """The caller's phone number in E.164, from call.customer.number (or a
+    top-level customer.number), or None for withheld / web calls."""
+    for holder in ((body.get("call") or {}).get("customer"), body.get("customer")):
+        if isinstance(holder, dict) and holder.get("number"):
+            number = normalize_phone(holder["number"])
+            if number:
+                return number
+    return None
+
+
 @app.post("/vapi/chat/completions")
 async def vapi_chat_completions(request: Request):
     """
@@ -64,8 +76,13 @@ async def vapi_chat_completions(request: Request):
     # turn of the same call as one continuous conversation. Falls back to a
     # fixed id only for manual/local testing without a real VAPI call object.
     call_id = body.get("call", {}).get("id") or "vapi-dev-session"
+    # The caller's number identifies the tenant (H5); the call id stays the
+    # thread key so each phone call is its own conversation thread.
+    caller = caller_number(body)
+    user_id = caller or call_id
 
-    logger.info(f"Received VAPI request: stream={stream}, num_messages={len(messages)}, call_id={call_id}")
+    logger.info(f"Received VAPI request: stream={stream}, num_messages={len(messages)}, "
+                f"call_id={call_id}, caller_identified={bool(caller)}")
 
     # Convert messages, pull out just this turn's user text -- the pipeline's
     # checkpointer (keyed by call_id) supplies prior-turn memory, so we don't
@@ -79,9 +96,10 @@ async def vapi_chat_completions(request: Request):
     try:
         voice_response = await handle_request(
             channel="vapi",
-            user_id=call_id,
+            user_id=user_id,
             raw_text=user_text,
-            channel_metadata={"session_id": call_id},
+            channel_metadata={"session_id": call_id, "call_id": call_id},
+            thread_key=call_id,
         )
     except Exception as e:
         logger.error(f"Error processing VAPI request: {e}")
