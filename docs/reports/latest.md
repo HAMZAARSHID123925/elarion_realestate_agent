@@ -41,7 +41,7 @@ Every remaining FAIL comes from a bug outside Step 1:
 - H8: no email identity.
 - N1 (new): leasing / property search loses context after the first turn.
 
-**Before main:** migrations **013** and **014** were applied to the **dev branch only**. They must be applied to main before this code is deployed (see "Migrations").
+**Migrations 013 and 014:** applied to the dev branch, and to **main** on 2026-12-09 after the backup branch `backup-before-013` was created (see "Migrations").
 
 ---
 
@@ -174,12 +174,12 @@ VAPI replies go back in the HTTP response, so there's no outbound send to record
 
 ---
 
-## Migrations (dev branch only; needed on main before deploying)
+## Migrations (applied to dev and main)
 
 | Migration | What it does | Dev branch | Main |
 |---|---|---|---|
-| `database/migrations/013_normalize_contacts.sql` | Normalizes `tenants.phone_or_email`, `tenants.tenant_phone` and `vendors.phone` to E.164 and lower-cases emails. Skips and lists any row whose normalized value would collide with another tenant's | Applied. 0 collisions; dev values were already E.164 | **Not applied: needs your go-ahead.** Without it, tenants stored as `0300…` or with spaces on main won't be found |
-| `database/migrations/014_escalations_nullable_tenant.sql` | `human_escalations.lease_id` / `tenant_id` become optional (an emergency from an unknown number is still recorded), plus a tenant index | Applied | **Not applied: needs your go-ahead.** Without it, escalations for unknown senders fail to save (the alert is still sent) |
+| `database/migrations/013_normalize_contacts.sql` | Normalizes `tenants.phone_or_email`, `tenants.tenant_phone` and `vendors.phone` to E.164 and lower-cases emails. Skips and lists any row whose normalized value would collide with another tenant's | Applied. 0 collisions; dev values were already E.164 | **Applied 2026-12-09** after the backup branch `backup-before-013` was created. Preview: 0 of 2 tenants and 0 of 6 vendors needed a change, 0 collisions. Data checksums identical before and after; T-100 found from stored, WhatsApp, local and spaced formats |
+| `database/migrations/014_escalations_nullable_tenant.sql` | `human_escalations.lease_id` / `tenant_id` become optional (an emergency from an unknown number is still recorded), plus a tenant index | Applied | **Applied 2026-12-09.** `lease_id` / `tenant_id` now nullable; `idx_human_escalations_tenant` exists; the 1 existing escalation is unchanged |
 
 ---
 

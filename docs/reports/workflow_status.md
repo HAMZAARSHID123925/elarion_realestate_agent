@@ -164,7 +164,7 @@ Done in Step 1:
 - ~~8. Real intent / department from `/pipeline/message` (M5)~~ (`027ea2a8`, `9cb96574`).
 
 Remaining:
-1. Apply migrations 013 and 014 to **main** (your go-ahead needed). **(S)**
+1. ~~Apply migrations 013 and 014 to main~~ (applied 2026-12-09; backup branch `backup-before-013`).
 2. Set `TEAM_ALERT_WEBHOOK_URL` (Slack/Teams incoming webhook) in `.env` / `.env.test`. **(S)** Fixes L5.
 3. Keep FAQ / property search active across turns: set `active_department = "faq"` while the property path is collecting slots, and let `entry_router` resume it. **(S)** Fixes N1.
 4. Email identity: add a separate `tenant_email` column (lookup by phone **or** email); keep the agent's mailbox out of tenant contacts. **(M)** Fixes H8.
