@@ -54,9 +54,17 @@ def test_ready_endpoint_reports_db_up(client):
     assert response.json()["database"] == "connected"
 
 
+def _turn(**over):
+    from app.pipeline import TurnResult
+    base = dict(final_response="Your ticket #TKT-1 has been logged.", intent="maintenance",
+                department="maintenance", active_department=None, conversation_id="TF-abc",
+                tenant_id="T-100", escalation_id=None, awaiting_approval=False)
+    base.update(over)
+    return TurnResult(**base)
+
+
 def test_pipeline_message_returns_pipeline_reply(client):
-    with patch("app.pipeline.handle_request",
-               new=AsyncMock(return_value="Your ticket #TKT-1 has been logged.")) as handle:
+    with patch("app.pipeline.handle_request_detailed", new=AsyncMock(return_value=_turn())) as handle:
         response = client.post("/api/v1/pipeline/message", json={
             "channel": "api", "user_id": "+923001234567",
             "text": "My kitchen sink is leaking",
@@ -65,12 +73,16 @@ def test_pipeline_message_returns_pipeline_reply(client):
     data = response.json()
     assert data["final_response"] == "Your ticket #TKT-1 has been logged."
     assert data["user_id"] == "+923001234567"
+    # M5: the real classification, not a hard-coded "Processed" / "orchestrator"
+    assert data["intent"] == "maintenance"
+    assert data["active_department"] == "maintenance"
+    assert data["tenant_id"] == "T-100"
     handle.assert_awaited_once()
     assert handle.await_args.kwargs["raw_text"] == "My kitchen sink is leaking"
 
 
 def test_pipeline_message_error_returns_500(client):
-    with patch("app.pipeline.handle_request", new=AsyncMock(side_effect=RuntimeError("boom"))):
+    with patch("app.pipeline.handle_request_detailed", new=AsyncMock(side_effect=RuntimeError("boom"))):
         response = client.post("/api/v1/pipeline/message", json={
             "user_id": "u1", "text": "hello",
         })
