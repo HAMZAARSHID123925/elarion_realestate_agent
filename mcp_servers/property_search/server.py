@@ -165,7 +165,10 @@ import sys
 import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
-from fastmcp import FastMCP
+# FastMCP bundled with the pinned mcp SDK (mcp==1.30.0, see langgraph_agent/requirements.txt),
+# the same one langgraph_agent/mcp_server.py uses. The standalone `fastmcp` 4.x package needs
+# mcp>=2.0 and failed to import here (bug H1).
+from mcp.server.fastmcp import FastMCP
 from mcp_servers.property_search.database import (
     search_properties_db,
     get_property_by_id_db,
