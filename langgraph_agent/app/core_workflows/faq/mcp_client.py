@@ -18,7 +18,7 @@ import os
 
 from mcp import StdioServerParameters
 
-from app.utils.stdio_mcp import StdioMCPClientBase
+from app.utils.stdio_mcp import StdioMCPClientBase, child_process_env
 
 
 class PropertySearchMCPClient(StdioMCPClientBase):
@@ -37,13 +37,10 @@ class PropertySearchMCPClient(StdioMCPClientBase):
         )
         server_path = os.path.join(repo_root, "mcp_servers", "property_search", "server.py")
         
-        env = os.environ.copy()
-        env["PYTHONPATH"] = repo_root
-
         return StdioServerParameters(
             command=sys.executable,
             args=[server_path],
-            env=env,
+            env=child_process_env(extra_pythonpath=repo_root),
         )
 
 

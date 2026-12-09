@@ -23,11 +23,18 @@ from mcp.server.fastmcp import FastMCP
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app.constants import normalize_urgency, URGENCY_EMERGENCY  # noqa: E402
 
-load_dotenv()
+# Launched by the app's MCP client: use only the environment it passed (C1).
+# Run by hand (`python mcp_server.py`): read langgraph_agent/.env explicitly.
+_ENV_FROM_PARENT = os.getenv("ELARION_MCP_ENV_FROM_PARENT") == "1"
+if not _ENV_FROM_PARENT:
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
-    raise ValueError("DATABASE_URL is not set in the environment.")
+    raise ValueError(
+        "DATABASE_URL is not set in the environment"
+        + (" passed by the parent process." if _ENV_FROM_PARENT else ".")
+    )
 
 # ── MCP server ────────────────────────────────────────────────────────
 mcp = FastMCP("MaintenanceServer")

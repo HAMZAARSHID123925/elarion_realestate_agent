@@ -9,13 +9,34 @@ connect leaves the client cleanly disconnected so the next call can retry.
 """
 import asyncio
 import logging
+import os
 from contextlib import AsyncExitStack
-from typing import Optional
+from typing import Dict, Optional
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 logger = logging.getLogger(__name__)
+
+# Set in every MCP subprocess environment we launch. A server that sees it must
+# use ONLY the environment it was given and must not read a .env file itself
+# (bug C1: the maintenance server used to read langgraph_agent/.env, so a
+# process configured for another database still wrote tickets to that one).
+PARENT_ENV_MARKER = "ELARION_MCP_ENV_FROM_PARENT"
+
+
+def child_process_env(extra_pythonpath: Optional[str] = None) -> Dict[str, str]:
+    """The full environment of this process, for an MCP server subprocess.
+
+    The mcp library passes only a few system variables when env is None, so
+    DATABASE_URL and every API key must be passed explicitly.
+    """
+    env = os.environ.copy()
+    env[PARENT_ENV_MARKER] = "1"
+    if extra_pythonpath:
+        current = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = extra_pythonpath + (os.pathsep + current if current else "")
+    return env
 
 
 class StdioMCPClientBase:
