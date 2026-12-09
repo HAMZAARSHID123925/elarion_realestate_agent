@@ -34,6 +34,16 @@ def get_db_url() -> str:
     return url
 
 
+def _normalize_contacts(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Stores phones in E.164 and emails in lower case (C2), whatever format they came in."""
+    from app.utils.phone import normalize_contact  # app/ is on sys.path in the API process
+    out = dict(data)
+    for key in ("phone_or_email", "tenant_phone"):
+        if out.get(key):
+            out[key] = normalize_contact(out[key])
+    return out
+
+
 class TenantRepository:
     """Canonical PostgreSQL repository for Tenant and Rent Reminder persistence."""
 
@@ -225,6 +235,7 @@ class TenantRepository:
         Creates a new tenant record.
         """
         db_url = self._url()
+        data = _normalize_contacts(data)
         tenant_id = data.get("tenant_id")
         # Ensure tenant_id exists
         if not tenant_id:
@@ -264,6 +275,7 @@ class TenantRepository:
             return True
 
         db_url = self._url()
+        data = _normalize_contacts(data)
         updates = []
         params = []
         

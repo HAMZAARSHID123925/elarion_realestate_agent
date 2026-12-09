@@ -22,6 +22,7 @@ from mcp.server.fastmcp import FastMCP
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app.constants import normalize_urgency, URGENCY_EMERGENCY  # noqa: E402
+from app.utils.phone import normalize_contact  # noqa: E402
 
 # Launched by the app's MCP client: use only the environment it passed (C1).
 # Run by hand (`python mcp_server.py`): read langgraph_agent/.env explicitly.
@@ -77,7 +78,13 @@ async def lookup_tenant(phone_or_email: str) -> str:
     """
     Look up a tenant by phone number or email.
     Returns tenant_id, name, unit_id, and property_id (resolved via unit join).
+
+    The input is normalized first (phone -> E.164, email -> lower-case), the
+    same way contacts are stored (C2), so "923...", "03...", "+92 3..." all match.
     """
+    contact = normalize_contact(phone_or_email)
+    if not contact:
+        return json.dumps({"error": "Tenant not found"})
     db_pool = await get_pool()
     async with db_pool.connection() as conn:
         async with conn.cursor() as cur:
@@ -88,7 +95,7 @@ async def lookup_tenant(phone_or_email: str) -> str:
                 JOIN   units   u ON u.unit_id = t.unit_id
                 WHERE  t.phone_or_email = %s
                 """,
-                (phone_or_email,),
+                (contact,),
             )
             row = await cur.fetchone()
 
