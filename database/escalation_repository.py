@@ -127,4 +127,87 @@ class EscalationRepository:
                 await conn.commit()
                 return cur.rowcount > 0
 
+    async def create_escalation(
+        self,
+        *,
+        reason: str,
+        priority: str,
+        description: str,
+        tenant_id: Optional[str] = None,
+        lease_id: Optional[str] = None,
+        property_id: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+        actor: str = "system",
+    ) -> int:
+        """Creates an OPEN escalation for a real tenant (or for an unknown
+        sender, with tenant/lease left empty) and its audit row. When only the
+        tenant is known, the lease and property come from the tenant's current
+        lease (C4: never from "the first row in the table")."""
+        db_url = self._url()
+        async with await psycopg.AsyncConnection.connect(db_url) as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                if tenant_id and not lease_id:
+                    await cur.execute(
+                        """
+                        SELECT lease_id, property_id FROM leases
+                        WHERE  tenant_id = %s
+                        ORDER  BY (lower(status) = 'active') DESC, lease_end_date DESC NULLS LAST
+                        LIMIT  1
+                        """,
+                        (tenant_id,),
+                    )
+                    lease = await cur.fetchone()
+                    if lease:
+                        lease_id = lease["lease_id"]
+                        property_id = property_id or lease["property_id"]
+                if tenant_id and not property_id:
+                    await cur.execute("SELECT property_id FROM tenants WHERE tenant_id = %s", (tenant_id,))
+                    row = await cur.fetchone()
+                    if row:
+                        property_id = row["property_id"]
+
+                await cur.execute(
+                    """
+                    INSERT INTO human_escalations (
+                        lease_id, tenant_id, property_id, escalation_reason,
+                        escalation_priority, status, description, assigned_to, metadata
+                    ) VALUES (%s, %s, %s, %s, %s, 'OPEN', %s, 'Property Manager', %s)
+                    RETURNING escalation_id
+                    """,
+                    (lease_id, tenant_id, property_id, reason, priority, description,
+                     psycopg.types.json.Jsonb(metadata or {})),
+                )
+                escalation_id = (await cur.fetchone())["escalation_id"]
+                await cur.execute(
+                    """
+                    INSERT INTO escalation_audit_logs
+                        (escalation_id, lease_id, tenant_id, event_type, actor, details)
+                    VALUES (%s, %s, %s, 'ESCALATION_CREATED', %s, %s)
+                    """,
+                    (escalation_id, lease_id, tenant_id, actor,
+                     psycopg.types.json.Jsonb({"reason": reason, "priority": priority, **(metadata or {})})),
+                )
+                await conn.commit()
+                return escalation_id
+
+    async def mark_notified(self, escalation_id: int, channel_status: str) -> None:
+        """Records that a human alert was sent for this escalation (C3)."""
+        db_url = self._url()
+        async with await psycopg.AsyncConnection.connect(db_url) as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "UPDATE human_escalations SET notified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP "
+                    "WHERE escalation_id = %s",
+                    (escalation_id,),
+                )
+                await cur.execute(
+                    """
+                    INSERT INTO escalation_audit_logs (escalation_id, event_type, actor, details)
+                    VALUES (%s, 'MANAGER_NOTIFIED', 'system', %s)
+                    """,
+                    (escalation_id, psycopg.types.json.Jsonb({"alert_status": channel_status})),
+                )
+                await conn.commit()
+
+
 escalation_repository = EscalationRepository()

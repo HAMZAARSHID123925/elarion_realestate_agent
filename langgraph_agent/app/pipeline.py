@@ -25,7 +25,7 @@ calls handle_request() is needed.
 import re
 import logging
 
-from app.constants import is_emergency_text
+from app.constants import is_emergency_text, wants_human
 from typing import Dict, Any, Optional
 
 from langchain_core.runnables import RunnableConfig
@@ -36,6 +36,7 @@ from app.pipeline_state import PipelineState
 from app.orchestrator.graph import orchestrator_graph
 from app.orchestrator.schemas import UnifiedRequest
 from app.checkpointer import get_checkpointer
+from app.escalations import raise_escalation, is_emergency
 from app.department_nodes import (
     department_router,
     run_maintenance,
@@ -84,8 +85,9 @@ def entry_router(state: PipelineState) -> str:
         
         is_faq_switch = any(kw in raw_text for kw in faq_keywords)
         is_emergency_switch = is_emergency_text(raw_text)
-        
-        if not is_faq_switch and not is_emergency_switch:
+        is_handoff_switch = wants_human(raw_text)
+
+        if not is_faq_switch and not is_emergency_switch and not is_handoff_switch:
             logger.info(f"entry_router: Resuming active workflow for department: {active}")
             return active
             
@@ -165,7 +167,9 @@ async def invoke_pipeline(
     # own session id (VAPI: one thread per call, user_id = caller's number).
     config = {"configurable": {"thread_id": f"{channel}:{thread_key or user_id}"}}
 
-    result = await graph.ainvoke({"request": request}, config)
+    # escalation is per turn: reset it so a checkpointed value from an earlier
+    # turn is never raised again.
+    result = await graph.ainvoke({"request": request, "escalation": None}, config)
     return result, config
 
 
@@ -194,19 +198,31 @@ async def handle_request(
     else:
         final_resp = result.get("final_response", final_resp)
 
-    # Log turn to conversation database for Dashboard UI (Atomic Production State Machine)
+    import hashlib
+    # Deterministic conversation ID: combines channel and normalized user_id
+    # (hashlib.md5 ensures the same user always maps to the same ID across process restarts)
+    clean_user = user_id.lower().strip()
+    hash_int = int(hashlib.md5(f"{channel.lower()}:{clean_user}".encode("utf-8")).hexdigest(), 16)
+    conv_id = f"TF-{hash_int % 100000:05d}"
+    profile_name = (channel_metadata or {}).get("profile_name") or user_id
+
+    # Escalation from the department result (C4/H6): real tenant, real reason,
+    # only for emergencies and explicit hand-offs -- never guessed from keywords.
+    escalation = result.get("escalation")
+    if escalation:
+        await raise_escalation(
+            escalation,
+            user_profile=result.get("user_profile"),
+            channel=channel,
+            contact=user_id,
+            conversation_id=conv_id,
+            tenant_text=raw_text,
+        )
+
+    # Log turn to conversation database for Dashboard UI
     try:
-        import hashlib
         from database.conversation_repository import conversation_repository
-        
-        # Deterministic conversation ID: combines channel and normalized user_id
-        # (hashlib.md5 ensures the same user always maps to the same ID across process restarts)
-        clean_user = user_id.lower().strip()
-        hash_int = int(hashlib.md5(f"{channel.lower()}:{clean_user}".encode("utf-8")).hexdigest(), 16)
-        conv_id = f"TF-{hash_int % 100000:05d}"
-        
-        profile_name = (channel_metadata or {}).get("profile_name") or user_id
-        
+
         await conversation_repository.record_turn_and_update_state(
             conversation_id=conv_id,
             contact_name=profile_name,
@@ -214,7 +230,9 @@ async def handle_request(
             tenant_text=raw_text,
             ai_response=final_resp,
             intent=result.get("intent"),
-            active_department=result.get("active_department")
+            active_department=result.get("active_department"),
+            escalated=bool(escalation),
+            emergency=is_emergency(escalation),
         )
     except Exception as e:
         logger.warning(f"Failed to log conversation turn to repository: {e}")

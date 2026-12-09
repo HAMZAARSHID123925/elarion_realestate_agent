@@ -3,7 +3,7 @@ import logging
 import re
 
 from app.constants import (
-    is_emergency_text, normalize_urgency, URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY,
+    is_emergency_text, wants_human, normalize_urgency, URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY,
 )
 from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field
@@ -371,9 +371,15 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
     action_taken = "need_more_info"
     response_msg = "Your request has been received."
 
+    raw_text = state["request"].raw_text or ""
     if classification_failed:
         action_taken = "needs_human_review"
         response_msg = "I had a little trouble understanding that. Let me connect you with a team member."
+    elif wants_human(raw_text) and not (intent == "maintenance" and urgency == "emergency"):
+        # Explicit hand-off: the tenant asked for a person (emergencies still go to maintenance).
+        action_taken = "human_escalation"
+        response_msg = ("Of course. I've asked a member of our property team to contact you directly. "
+                        "If anything is urgent or unsafe, please tell me now.")
     elif intent == "maintenance":
         # ALWAYS route maintenance to the maintenance workflow -- urgency is irrelevant here.
         action_taken = "routed_to_maintenance_workflow"

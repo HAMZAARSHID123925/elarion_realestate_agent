@@ -28,6 +28,9 @@ from langgraph.types import Command
 
 from app.pipeline_state import PipelineState
 from app.checkpointer import get_checkpointer
+from app.escalations import (
+    make_escalation, EMERGENCY, FAQ_HANDOFF, TENANT_REQUESTED_HUMAN, WORKFLOW_ERROR,
+)
 
 from app.core_workflows.maintenance.graph import build_maintenance_graph
 from app.core_workflows.faq.graph import build_faq_graph
@@ -171,10 +174,21 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
     if not is_complete:
         result["messages"] = sub_input["messages"]
 
+    escalation = None
+    record = result.get("escalation_record")
+    if record:
+        summary = record.get("issue") or request.raw_text
+        escalation = make_escalation(
+            EMERGENCY, f"Emergency reported: {summary}", department="maintenance",
+            details={"unit": record.get("unit"), "issue": record.get("issue"),
+                     "detected_reason": record.get("reason")},
+        )
+
     return {
         "active_department": active_dept,
         "department_result": None if is_complete else result,
         "final_response": final_resp,
+        "escalation": escalation,
     }
 
 
@@ -197,10 +211,17 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
 
     # FAQ answers are always single-turn -- clear active_department after responding.
     final_response = result.get("final_response") or "Let me get back to you on that shortly."
+    escalation = None
+    if result.get("escalate"):
+        escalation = make_escalation(
+            FAQ_HANDOFF, f"Question the assistant could not answer: {request.raw_text}",
+            department="faq",
+        )
     return {
         "active_department": None,
         "department_result": result,
         "final_response": final_response,
+        "escalation": escalation,
     }
 
 
@@ -360,6 +381,25 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
     user_profile = state.get("user_profile") or {}
     is_unknown = user_profile.get("status") == "unknown"
     intent = state.get("intent", "general")
+    response = state.get("response")
+    action = response.action_taken if response else None
+    raw_text = state["request"].raw_text if state.get("request") else ""
+
+    # Explicit hand-offs: the reply promises a person, so record an escalation.
+    if action == "human_escalation":
+        return {
+            "active_department": None,
+            "final_response": response.response_message,
+            "escalation": make_escalation(TENANT_REQUESTED_HUMAN,
+                                          f"Asked to speak to a person: {raw_text}"),
+        }
+    if action == "needs_human_review" and state.get("error") == "classification_failed":
+        return {
+            "active_department": None,
+            "final_response": response.response_message,
+            "escalation": make_escalation(WORKFLOW_ERROR,
+                                          f"Message could not be classified: {raw_text}"),
+        }
 
     if is_unknown:
         # Professional self-identification request for unregistered contacts
@@ -371,7 +411,6 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
             "Once I verify your details, I'll be happy to help right away."
         )
     else:
-        response = state.get("response")
         msg = (
             response.response_message
             if response

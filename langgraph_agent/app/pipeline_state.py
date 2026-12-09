@@ -36,3 +36,4 @@ class PipelineState(TypedDict):
     active_department: Optional[str]              # which subgraph is active for this user (bypass orchestrator)
     department_result: Optional[Dict[str, Any]]  # raw final state from whichever Layer 3 subgraph ran
     final_response: Optional[str]                 # what actually gets spoken/sent back to the channel
+    escalation: Optional[Dict[str, Any]]          # set by a department for THIS turn only (app/escalations.py)

@@ -393,8 +393,8 @@ class RenewalIntentResponse(BaseModel):
 
 class EscalationResponse(BaseModel):
     escalation_id: int
-    lease_id: str
-    tenant_id: str
+    lease_id: Optional[str] = None   # empty for senders who are not known tenants (migration 014)
+    tenant_id: Optional[str] = None
     property_id: Optional[str] = None
     escalation_reason: str
     escalation_priority: str

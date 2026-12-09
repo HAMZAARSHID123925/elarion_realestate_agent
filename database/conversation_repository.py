@@ -194,23 +194,23 @@ class ConversationRepository:
         tenant_text: str,
         ai_response: str,
         intent: Optional[str] = None,
-        active_department: Optional[str] = None
+        active_department: Optional[str] = None,
+        escalated: bool = False,
+        emergency: bool = False,
     ) -> None:
+        """Records one turn and updates the conversation header.
 
-        """Production Atomic State Machine — records turns, updates conversation status & creates human escalation tickets."""
+        Status and urgency come from the pipeline's structured result
+        (escalated / emergency flags). Escalation rows are NOT created here any
+        more: they are written by app/escalations.py with the real tenant (C4)
+        and only for real emergencies or explicit hand-offs (H6).
+        """
         db_url = self._url()
         async with await psycopg.AsyncConnection.connect(db_url) as conn:
             async with conn.cursor(row_factory=dict_row) as cur:
-                # 1. Evaluate State Machine Flags
-                low_text = (tenant_text + " " + ai_response).lower()
-                is_emergency = any(kw in low_text for kw in ["fire", "flood", "leak", "gas smell", "emergency", "smoke", "carbon monoxide"])
-                is_escalated = is_emergency or any(kw in low_text for kw in [
-                    "connect you with a team member", 
-                    "submitted your request for review", 
-                    "human required", 
-                    "escalat",
-                    "trouble understanding"
-                ])
+                # 1. Flags from the pipeline result
+                is_emergency = bool(emergency)
+                is_escalated = bool(escalated) or is_emergency
 
                 status_val = "Escalated" if is_escalated else "AI Resolved"
                 urgency_val = "CRITICAL" if is_emergency else "Normal"
@@ -224,10 +224,16 @@ class ConversationRepository:
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                     ON CONFLICT (conversation_id) DO UPDATE SET 
                         contact_name = EXCLUDED.contact_name,
-                        status = EXCLUDED.status,
-                        urgency = EXCLUDED.urgency,
+                        -- an escalated conversation stays escalated until a person reviews it
+                        status = CASE WHEN conversations.status = 'Escalated' AND NOT COALESCE(conversations.is_reviewed, FALSE)
+                                      THEN conversations.status ELSE EXCLUDED.status END,
+                        urgency = CASE WHEN conversations.urgency = 'CRITICAL' AND conversations.status = 'Escalated'
+                                            AND NOT COALESCE(conversations.is_reviewed, FALSE)
+                                       THEN conversations.urgency ELSE EXCLUDED.urgency END,
                         workflow_triggered = EXCLUDED.workflow_triggered,
-                        human_intervention = EXCLUDED.human_intervention,
+                        human_intervention = CASE WHEN conversations.status = 'Escalated' AND NOT COALESCE(conversations.is_reviewed, FALSE)
+                                                  THEN conversations.human_intervention ELSE EXCLUDED.human_intervention END,
+                        is_reviewed = CASE WHEN EXCLUDED.status = 'Escalated' THEN FALSE ELSE conversations.is_reviewed END,
                         last_message_at = CURRENT_TIMESTAMP,
                         updated_at = CURRENT_TIMESTAMP
                 """, [conversation_id, contact_name, channel, intent or "General Inquiry", urgency_val, status_val, workflow_val, intervention_val])
@@ -243,42 +249,6 @@ class ConversationRepository:
                     INSERT INTO conversation_messages (conversation_id, sender_type, sender_name, content)
                     VALUES (%s, 'ai', 'TenantFlow AI', %s)
                 """, [conversation_id, ai_response])
-
-                # 5. Insert Escalation Record if Escalated (Atomic)
-                if is_escalated:
-                    escalation_reason = "Emergency Triage" if is_emergency else "AI Handover Request"
-                    severity = "CRITICAL" if is_emergency else "ESCALATION"
-                    desc = f"{contact_name}: {tenant_text[:120]}"
-
-                    # human_escalations has NOT NULL FKs (lease_id, tenant_id) --
-                    # fetch them explicitly first; if none exist skip the insert
-                    # instead of crashing the whole conversation save.
-                    await cur.execute("SELECT lease_id FROM leases LIMIT 1")
-                    lease_row = await cur.fetchone()
-                    await cur.execute("SELECT tenant_id FROM tenants LIMIT 1")
-                    tenant_row = await cur.fetchone()
-                    await cur.execute("SELECT property_id FROM properties LIMIT 1")
-                    prop_row = await cur.fetchone()
-
-                    if lease_row and tenant_row:
-                        await cur.execute("""
-                            INSERT INTO human_escalations (
-                                lease_id, tenant_id, property_id,
-                                escalation_reason, escalation_priority, status,
-                                description, assigned_to
-                            ) VALUES (%s, %s, %s, %s, %s, 'OPEN', %s, 'Property Manager')
-                        """, [
-                            lease_row["lease_id"],
-                            tenant_row["tenant_id"],
-                            prop_row["property_id"] if prop_row else None,
-                            escalation_reason, severity, desc
-                        ])
-                    else:
-                        logger.warning(
-                            "human_escalations INSERT skipped: no leases/tenants found in DB "
-                            f"(escalation_reason={escalation_reason}, contact={contact_name})"
-                        )
-
 
                 await conn.commit()
 

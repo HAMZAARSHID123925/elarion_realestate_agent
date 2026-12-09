@@ -1,0 +1,85 @@
+"""
+Escalations raised by the conversational pipeline (bugs C4 / H6).
+
+Departments describe an escalation in their result (PipelineState
+"escalation"); handle_request() calls raise_escalation() once per turn with
+the identified tenant. Nothing here guesses from keywords in the text:
+  - EMERGENCY        maintenance escalation_node (life-safety keyword net)
+  - TENANT_REQUESTED_HUMAN  the tenant explicitly asked for a person
+  - FAQ_HANDOFF      the FAQ couldn't answer with confidence
+  - WORKFLOW_ERROR   a department failed; the tenant was told a person will follow up
+"""
+import logging
+from typing import Any, Dict, Optional
+
+logger = logging.getLogger(__name__)
+
+EMERGENCY = "EMERGENCY"
+TENANT_REQUESTED_HUMAN = "TENANT_REQUESTED_HUMAN"
+FAQ_HANDOFF = "FAQ_HANDOFF"
+WORKFLOW_ERROR = "WORKFLOW_ERROR"
+
+# Priority labels the dashboard understands (UnitRally_Dashboard_Source live.tsx).
+PRIORITY_CRITICAL = "CRITICAL"
+PRIORITY_ESCALATION = "ESCALATION"
+
+
+def make_escalation(reason: str, summary: str, department: Optional[str] = None,
+                    priority: Optional[str] = None, details: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """What a department puts in PipelineState["escalation"]."""
+    return {
+        "reason": reason,
+        "priority": priority or (PRIORITY_CRITICAL if reason == EMERGENCY else PRIORITY_ESCALATION),
+        "summary": summary,
+        "department": department,
+        "details": details or {},
+    }
+
+
+def is_emergency(escalation: Optional[Dict[str, Any]]) -> bool:
+    return bool(escalation) and escalation.get("reason") == EMERGENCY
+
+
+async def raise_escalation(
+    escalation: Dict[str, Any],
+    *,
+    user_profile: Optional[Dict[str, Any]],
+    channel: str,
+    contact: str,
+    conversation_id: Optional[str],
+    tenant_text: str,
+) -> Optional[int]:
+    """Writes the escalation row for the real tenant (or with no tenant for an
+    unknown sender). Returns the escalation id, or None if the write failed --
+    a failed write must never break the tenant's reply."""
+    from database.escalation_repository import escalation_repository
+
+    profile = user_profile or {}
+    known = profile.get("status") == "known"
+    tenant_id = profile.get("user_id") if known else None
+    property_id = profile.get("property_id") if known else None
+    who = profile.get("name") if known else contact
+    description = f"{who}: {escalation.get('summary') or tenant_text}"[:500]
+    metadata = {
+        "channel": channel,
+        "contact": contact,
+        "conversation_id": conversation_id,
+        "department": escalation.get("department"),
+        "tenant_known": known,
+        "tenant_text": (tenant_text or "")[:1000],
+        **(escalation.get("details") or {}),
+    }
+    try:
+        escalation_id = await escalation_repository.create_escalation(
+            reason=escalation["reason"],
+            priority=escalation.get("priority") or PRIORITY_ESCALATION,
+            description=description,
+            tenant_id=tenant_id,
+            property_id=property_id,
+            metadata=metadata,
+        )
+    except Exception as e:
+        logger.error("Failed to record escalation (%s) for %s: %s", escalation.get("reason"), contact, e)
+        return None
+    logger.info("Escalation #%s recorded: %s (tenant=%s)", escalation_id, escalation["reason"], tenant_id)
+    return escalation_id

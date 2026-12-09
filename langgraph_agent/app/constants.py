@@ -90,3 +90,22 @@ def find_emergency_keyword(text: Optional[str]) -> Optional[str]:
 
 def is_emergency_text(text: Optional[str]) -> bool:
     return find_emergency_keyword(text) is not None
+
+
+# The tenant explicitly asks for a person: an explicit hand-off (escalation).
+HUMAN_HANDOFF_PHRASES = [
+    "speak to a human", "talk to a human", "speak with a human", "talk with a human",
+    "speak to a person", "talk to a person", "speak with a person", "talk with a person",
+    "speak to someone", "talk to someone", "speak with someone", "talk with someone",
+    "real person", "human agent", "live agent", "a human please",
+    "speak to the manager", "talk to the manager", "speak to a manager", "talk to a manager",
+    "speak to my manager", "speak with the manager", "talk with the manager",
+    "property manager call me", "have someone call me", "can someone call me",
+    "insaan se baat", "kisi insaan se", "manager se baat", "banday se baat", "bande se baat",
+]
+_HANDOFF_RE = _compile(HUMAN_HANDOFF_PHRASES)
+
+
+def wants_human(text: Optional[str]) -> bool:
+    """True when the tenant explicitly asks to talk to a person."""
+    return bool(text) and _HANDOFF_RE.search(text.lower()) is not None
