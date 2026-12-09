@@ -36,7 +36,7 @@ from app.pipeline_state import PipelineState
 from app.orchestrator.graph import orchestrator_graph
 from app.orchestrator.schemas import UnifiedRequest
 from app.checkpointer import get_checkpointer
-from app.escalations import raise_escalation, is_emergency
+from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
 from app.department_nodes import (
     department_router,
     run_maintenance,
@@ -145,6 +145,31 @@ async def get_pipeline_graph():
     return _compiled_graph
 
 
+def thread_config(channel: str, user_id: str, thread_key: Optional[str] = None) -> RunnableConfig:
+    # thread_key overrides user_id as the thread key when the channel has its
+    # own session id (VAPI: one thread per call, user_id = caller's number).
+    return {"configurable": {"thread_id": f"{channel}:{thread_key or user_id}"}}
+
+
+# What the tenant hears when a department fails (H7). It promises a person, so
+# a WORKFLOW_ERROR escalation is always raised with it.
+SAFE_ERROR_REPLY = (
+    "I'm sorry, I couldn't complete that just now. I've passed your message to a member "
+    "of our property team, who will get back to you shortly. If this is an emergency, "
+    "please call your property manager directly."
+)
+
+
+async def _state_after_failure(channel: str, user_id: str, thread_key: Optional[str]) -> Dict[str, Any]:
+    """Best effort: what the pipeline had worked out (identity, intent) before it failed."""
+    try:
+        graph = await get_pipeline_graph()
+        snapshot = await graph.aget_state(thread_config(channel, user_id, thread_key))
+        return dict(snapshot.values or {})
+    except Exception:
+        return {}
+
+
 async def invoke_pipeline(
     channel: str,
     user_id: str,
@@ -163,9 +188,7 @@ async def invoke_pipeline(
     # department subgraph runs) to this specific person on this specific
     # channel -- this is what "continuing a conversation" means to the
     # checkpointer.
-    # thread_key overrides user_id as the thread key when the channel has its
-    # own session id (VAPI: one thread per call, user_id = caller's number).
-    config = {"configurable": {"thread_id": f"{channel}:{thread_key or user_id}"}}
+    config = thread_config(channel, user_id, thread_key)
 
     # escalation is per turn: reset it so a checkpointed value from an earlier
     # turn is never raised again.
@@ -190,8 +213,25 @@ async def handle_request(
     The single production entry point for every channel adapter.
     Logs every conversation turn & system classification to PostgreSQL.
     """
-    result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata, thread_key)
-    
+    try:
+        result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata, thread_key)
+    except Exception as e:
+        # H7: a failing department must not lose the turn or leave the tenant
+        # with a dead end -- log it, reply safely, and hand off to a person.
+        logger.error("Pipeline failed for %s:%s: %s", channel, user_id, e, exc_info=True)
+        known = await _state_after_failure(channel, user_id, thread_key)
+        department = known.get("active_department") or known.get("intent")
+        result = {
+            "final_response": SAFE_ERROR_REPLY,
+            "user_profile": known.get("user_profile"),
+            "intent": known.get("intent"),
+            "active_department": None,
+            "escalation": make_escalation(
+                WORKFLOW_ERROR, f"The assistant failed while handling: {raw_text[:300]}",
+                department=department, details={"error_type": type(e).__name__},
+            ),
+        }
+
     final_resp = "I'm sorry, something went wrong. Please try again."
     if "__interrupt__" in result:
         final_resp = "I have submitted your request for review. I will notify you as soon as it's approved."

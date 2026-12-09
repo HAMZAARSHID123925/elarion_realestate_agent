@@ -193,6 +193,12 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
 
 
 
+FAQ_UNAVAILABLE_REPLY = (
+    "Thanks for your question. I can't look that up right now, so I've passed it to a member "
+    "of our property team, who will reply to you shortly."
+)
+
+
 async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
     request = state["request"]
     sub_graph = await _get_faq_graph()
@@ -207,7 +213,21 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
         "property_filters": {},
         "missing_property_fields": [],
     }
-    result = await sub_graph.ainvoke(sub_input, config)
+    try:
+        result = await sub_graph.ainvoke(sub_input, config)
+    except Exception as e:
+        # The FAQ depends on outside services (embeddings, vector index, LLM).
+        # If one is down or not configured, answer gracefully and hand off (H7).
+        logger.error("FAQ workflow failed: %s", e, exc_info=True)
+        return {
+            "active_department": None,
+            "department_result": None,
+            "final_response": FAQ_UNAVAILABLE_REPLY,
+            "escalation": make_escalation(
+                FAQ_HANDOFF, f"FAQ unavailable, question not answered: {request.raw_text}",
+                department="faq", details={"error_type": type(e).__name__},
+            ),
+        }
 
     # FAQ answers are always single-turn -- clear active_department after responding.
     final_response = result.get("final_response") or "Let me get back to you on that shortly."
