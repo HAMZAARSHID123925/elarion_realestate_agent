@@ -69,6 +69,20 @@ async def trigger_human_escalation(
         logger.warning("Database unconfigured or unavailable for escalation persistence (%s). Using fallback escalation ID.", e)
         escalation_id = 901
 
+    # C3: every escalation alerts a person (app/jobs/alerts.py).
+    from app.escalations import notify_team
+    await notify_team(
+        escalation_id if escalation_id != 901 else None,
+        reason=reason or "OTHER",
+        priority=priority or "MEDIUM",
+        description=desc or "Renewal case needs a property manager.",
+        tenant_id=None if tenant_id == "T-UNKNOWN" else tenant_id,
+        tenant_name=state.get("tenant_name"),
+        property_id=None if property_id == "P-UNKNOWN" else property_id,
+        lease_id=None if lease_id == "L-UNKNOWN" else lease_id,
+        department="rent_renewal",
+    )
+
     return {
         "escalation_required": True,
         "escalation_id": escalation_id,

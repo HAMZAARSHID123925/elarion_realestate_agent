@@ -80,6 +80,42 @@ async def raise_escalation(
         )
     except Exception as e:
         logger.error("Failed to record escalation (%s) for %s: %s", escalation.get("reason"), contact, e)
-        return None
-    logger.info("Escalation #%s recorded: %s (tenant=%s)", escalation_id, escalation["reason"], tenant_id)
+        escalation_id = None
+    else:
+        logger.info("Escalation #%s recorded: %s (tenant=%s)", escalation_id, escalation["reason"], tenant_id)
+
+    # C3: a person is told about every escalation -- even if the DB write failed.
+    await notify_team(
+        escalation_id,
+        reason=escalation["reason"],
+        priority=escalation.get("priority") or PRIORITY_ESCALATION,
+        description=description,
+        tenant_id=tenant_id,
+        tenant_name=profile.get("name") if known else None,
+        property_id=property_id,
+        channel=channel,
+        contact=contact,
+        department=escalation.get("department"),
+    )
     return escalation_id
+
+
+async def notify_team(escalation_id: Optional[int], **alert) -> str:
+    """Posts the escalation alert (app/jobs/alerts.py) without blocking the
+    event loop, and records MANAGER_NOTIFIED on the escalation when it was sent."""
+    import asyncio
+    from app.jobs.alerts import alert_service
+
+    try:
+        record = await asyncio.to_thread(alert_service.send_escalation_alert, escalation_id, **alert)
+        status = record.get("status", "FAILED")
+    except Exception as e:
+        logger.error("Escalation alert failed for #%s: %s", escalation_id, e)
+        return "FAILED"
+    if escalation_id is not None and status == "DISPATCHED":
+        try:
+            from database.escalation_repository import escalation_repository
+            await escalation_repository.mark_notified(escalation_id, status)
+        except Exception as e:
+            logger.warning("Could not mark escalation #%s as notified: %s", escalation_id, e)
+    return status

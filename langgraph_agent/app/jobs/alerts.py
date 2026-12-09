@@ -5,6 +5,10 @@ Handles multi-domain alerting for:
   1. Chronic Rent Arrears Manager Escalations (Day 35+ non-responsive)
   2. Unassigned Emergency Maintenance Tickets (SLA breaches)
   3. Background Job Dead-Letter & Failure Alerts
+  4. Every human escalation raised from a conversation or workflow (C3)
+
+Alerts for people (1, 2, 4) are posted to TEAM_ALERT_WEBHOOK_URL
+(Slack-compatible {"text": ...}); without it they are only logged.
 """
 import logging
 import os
@@ -91,6 +95,48 @@ class AlertService:
             logger.error(f"Failed to post team alert to TEAM_ALERT_WEBHOOK_URL: {e}")
             return "FAILED"
 
+    def send_escalation_alert(
+        self,
+        escalation_id: Optional[int],
+        reason: str,
+        priority: str,
+        description: str,
+        tenant_id: Optional[str] = None,
+        tenant_name: Optional[str] = None,
+        property_id: Optional[str] = None,
+        lease_id: Optional[str] = None,
+        channel: Optional[str] = None,
+        contact: Optional[str] = None,
+        department: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Alerts the property team about a new escalation (C3). Returns the
+        alert record; record["status"] is DISPATCHED | LOGGED_ONLY | FAILED."""
+        critical = str(priority).upper() in ("CRITICAL", "URGENT")
+        who = f"{tenant_name} ({tenant_id})" if tenant_id else f"unknown sender {contact or ''}".strip()
+        ref = f"#{escalation_id}" if escalation_id is not None else "(not saved)"
+        lines = [
+            f"{'EMERGENCY' if critical else 'Escalation'} {ref}: {reason.replace('_', ' ').title()}",
+            f"From: {who}" + (f" via {channel}" if channel else ""),
+        ]
+        if property_id:
+            lines.append(f"Property: {property_id}" + (f", lease {lease_id}" if lease_id else ""))
+        lines.append(description)
+        lines.append("Open the Approvals page to act on it.")
+        msg = "\n".join(lines)
+        meta = {
+            "escalation_id": escalation_id, "reason": reason, "priority": priority,
+            "tenant_id": tenant_id, "property_id": property_id, "lease_id": lease_id,
+            "channel": channel, "contact": contact, "department": department,
+        }
+        record = self._record_alert(
+            alert_type="HUMAN_ESCALATION",
+            severity="CRITICAL" if critical else "HIGH",
+            message=msg,
+            metadata=meta,
+        )
+        record["status"] = self._post_team_webhook(msg, meta)
+        return record
+
     def send_maintenance_emergency_alert(
         self,
         ticket_id: str,
@@ -110,12 +156,14 @@ class AlertService:
             "unassigned_hours": unassigned_hours
         }
         msg = f"EMERGENCY Ticket {ticket_id} ({category}) has remained UNASSIGNED for {unassigned_hours:.1f} hours! Description: {description}"
-        return self._record_alert(
+        record = self._record_alert(
             alert_type="MAINTENANCE_EMERGENCY_SLA_BREACH",
             severity="CRITICAL",
             message=msg,
             metadata=meta
         )
+        record["status"] = self._post_team_webhook(msg, meta)
+        return record
 
     def send_dead_letter_alert(
         self,
