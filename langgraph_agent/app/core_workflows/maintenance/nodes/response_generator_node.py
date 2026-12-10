@@ -1,10 +1,14 @@
 from typing import Dict, Any
 
 from app.core_workflows.maintenance.state import MaintenanceState
+from app.core_workflows.maintenance.replies import duplicate_reply
 
 
 async def response_generator_node(state: MaintenanceState) -> Dict[str, Any]:
-    """Confirmation back to caller."""
+    """Confirmation back to the tenant. States only what actually happened (H4)."""
+    if state.get("ticket_creation_status") == "duplicate":
+        return {"final_response": duplicate_reply(state.get("existing_ticket") or {})}
+
     if state.get("ticket_creation_status") == "error":
         error_reason = (state.get("ticket_creation_error") or "").lower()
 
@@ -38,18 +42,24 @@ async def response_generator_node(state: MaintenanceState) -> Dict[str, Any]:
 
     assignment_status = state.get("assignment_status")
     vendor = state.get("vendor_candidate") or {}
+    ticket_id = state.get("created_ticket_id")
+    ref = f" as ticket #{ticket_id}" if ticket_id else ""
 
     if assignment_status == "ASSIGNED":
         return {
             "final_response": (
-                f"Thank you. Your maintenance request has been created and assigned to "
-                f"{vendor.get('name', 'a technician')}. They'll be in touch shortly."
+                f"Thank you. Your maintenance request has been logged{ref} and assigned to "
+                f"{vendor.get('name', 'a technician')}. We'll message you with any updates."
             )
         }
-    elif assignment_status == "NEEDS_MANUAL_ASSIGNMENT":
+    if assignment_status == "NEEDS_MANUAL_ASSIGNMENT":
         return {
-            "final_response": "Thank you. Your maintenance request has been created. Our coordinator will personally assign a technician and follow up shortly."
+            "final_response": (
+                f"Thank you. Your maintenance request has been logged{ref}. It's on our "
+                "maintenance board for a coordinator to assign a technician, and we'll "
+                "message you when that happens."
+            )
         }
     return {
-        "final_response": "Thank you. Your maintenance request has been successfully created. Our team will be notified shortly."
+        "final_response": f"Thank you. Your maintenance request has been logged{ref}."
     }

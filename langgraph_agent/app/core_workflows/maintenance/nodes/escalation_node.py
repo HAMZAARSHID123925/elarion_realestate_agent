@@ -33,6 +33,7 @@ async def escalation_node(state: MaintenanceState) -> Dict[str, Any]:
 
     out: Dict[str, Any] = {}
     ticket_id = None
+    existing_id = None   # an unfinished ticket for the same issue (H4)
     try:
         built = await request_builder_node(state)
         payload = {
@@ -49,16 +50,20 @@ async def escalation_node(state: MaintenanceState) -> Dict[str, Any]:
             created = await ticket_creation_node({**state, **out})
             out.update(created)
             ticket_id = created.get("created_ticket_id")
+            if created.get("ticket_creation_status") == "duplicate":
+                existing_id = (created.get("existing_ticket") or {}).get("ticket_id")
         else:
             logger.warning("[EMERGENCY] tenant/unit unknown: escalating without a ticket")
     except Exception as e:  # the escalation and alert must still happen
         logger.error("[EMERGENCY] ticket creation failed: %s", e)
 
-    record["ticket_id"] = ticket_id
+    record["ticket_id"] = ticket_id or existing_id
+    record["existing_ticket"] = bool(existing_id and not ticket_id)
     out.update({
         "urgency": "emergency",
         "escalation_record": record,
         "created_ticket_id": ticket_id,
-        "final_response": emergency_reply(state.get("channel"), ticket_id),
+        "final_response": emergency_reply(state.get("channel"), ticket_id or existing_id,
+                                          existing=bool(existing_id and not ticket_id)),
     })
     return out

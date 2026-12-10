@@ -47,12 +47,21 @@ async def ticket_creation_node(state: MaintenanceState) -> Dict[str, Any]:
         if result_json:
             result = json.loads(result_json)
             print(f"  [MCP RESPONSE] -> {result}")
-            if result.get("status") in ["success", "duplicate"]:
+            if result.get("status") == "duplicate":
+                # H4: a duplicate is its own outcome -- no new ticket exists, so
+                # nothing downstream may treat it as "created".
+                existing = result.get("existing_ticket") or {"ticket_id": result.get("existing_ticket_id")}
+                return {
+                    "ticket_creation_status": "duplicate",
+                    "ticket_creation_error": None,
+                    "existing_ticket": existing,
+                }
+            if result.get("status") == "success":
                 ticket = result.get("ticket", {})
                 out = {"ticket_creation_status": "success", "ticket_creation_error": None}
                 # Carry ticket_id + property_id forward so downstream vendor matching
                 # doesn't have to re-derive them.
-                created_ticket_id = ticket.get("ticket_id") or result.get("existing_ticket_id")
+                created_ticket_id = ticket.get("ticket_id")
                 if created_ticket_id:
                     out["created_ticket_id"] = created_ticket_id
                 if ticket.get("property_id"):

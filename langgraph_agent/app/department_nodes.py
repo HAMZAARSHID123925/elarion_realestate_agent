@@ -160,7 +160,7 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
     is_complete = (
         bool(result.get("escalation_record"))
         or bool(created_id)
-        or result.get("ticket_creation_status") == "error"
+        or result.get("ticket_creation_status") in ("error", "duplicate")
     )
     active_dept = None if is_complete else "maintenance"
 
@@ -179,7 +179,8 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
     record = result.get("escalation_record")
     if record:
         summary = record.get("issue") or request.raw_text
-        ticket_note = (f" (ticket {record['ticket_id']})" if record.get("ticket_id")
+        ticket_note = (f" (existing ticket {record['ticket_id']})" if record.get("existing_ticket")
+                       else f" (ticket {record['ticket_id']})" if record.get("ticket_id")
                        else " (no ticket: tenant/unit not identified)")
         escalation = make_escalation(
             EMERGENCY, f"Emergency reported: {summary}{ticket_note}", department="maintenance",

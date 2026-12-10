@@ -32,7 +32,9 @@ def ticket_creation_router(state: MaintenanceState):
     # for vendor_matching/human_approval/vendor_assignment to work with -- go straight
     # to response_generator, which already has an error branch (see ticket_creation_status
     # == "error" check there), instead of running three more nodes against no ticket.
-    if state.get("ticket_creation_status") == "error":
+    # A duplicate (H4) has no new ticket either: tell the tenant about the
+    # existing one instead of matching a vendor for it again.
+    if state.get("ticket_creation_status") in ("error", "duplicate"):
         return "response_generator"
     return "vendor_matching"
 

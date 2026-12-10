@@ -294,20 +294,33 @@ async def create_ticket(
                     })
     
                 # 2 -- Duplicate open-ticket check ------------------------
+                # Any ticket for this unit + category that is not finished yet
+                # counts (OPEN, ASSIGNED, IN_PROGRESS, ...). The tenant is told
+                # the existing ticket's number and status (H4).
                 await cur.execute(
                     """
-                    SELECT ticket_id FROM maintenance_tickets
-                    WHERE  unit_id = %s AND category = %s AND status = 'OPEN'
+                    SELECT t.ticket_id, t.status, t.assignment_status, t.urgency,
+                           t.created_at, v.name
+                    FROM   maintenance_tickets t
+                    LEFT JOIN vendors v ON v.vendor_id = t.vendor_id
+                    WHERE  t.unit_id = %s AND t.category = %s
+                      AND  UPPER(t.status) NOT IN ('CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED')
+                    ORDER BY t.created_at DESC
+                    LIMIT 1
                     """,
                     (unit_id, category),
                 )
                 dup = await cur.fetchone()
                 if dup:
                     dup_id = dup[0]
+                    existing = {
+                        "ticket_id": dup_id, "status": dup[1], "assignment_status": dup[2],
+                        "urgency": dup[3], "created_at": str(dup[4]), "vendor_name": dup[5],
+                    }
                     await _write_audit_log(
                         cur,
                         action="CREATE_TICKET_DUPLICATE",
-                        details=f"Duplicate OPEN ticket {dup_id} for unit {unit_id}, category {category}",
+                        details=f"Duplicate of unfinished ticket {dup_id} for unit {unit_id}, category {category}",
                         actor=created_by,
                         before_state=None,
                         after_state={"existing_ticket_id": dup_id},
@@ -316,12 +329,13 @@ async def create_ticket(
                     return json.dumps({
                         "status": "duplicate",
                         "message": (
-                            f"An open ticket for '{category}' already exists at "
-                            f"unit {unit_id}. Would you like to attach a note to it instead?"
+                            f"An unfinished ticket for '{category}' already exists at "
+                            f"unit {unit_id}: {dup_id} ({dup[1]})."
                         ),
                         "existing_ticket_id": dup_id,
+                        "existing_ticket": existing,
                     })
-    
+
                 # 3 -- Resolve property_id --------------------------------
                 await cur.execute(
                     "SELECT property_id FROM units WHERE unit_id = %s", (unit_id,)

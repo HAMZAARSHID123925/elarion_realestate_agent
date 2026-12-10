@@ -30,6 +30,7 @@ class MaintenanceState(TypedDict):
     ticket_creation_status: Optional[str]
     ticket_creation_error: Optional[str]
     created_ticket_id: Optional[str]
+    existing_ticket: Optional[Dict[str, Any]]      # set when create_ticket found an unfinished duplicate (H4)
     db_property_id: Optional[str]
 
     # Vendor assignment (Stage 4)
