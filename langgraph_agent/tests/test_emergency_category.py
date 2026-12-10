@@ -56,3 +56,42 @@ async def test_escalation_node_ignores_the_llm_category(monkeypatch, llm_categor
                            "channel": "whatsapp", "urgency": "emergency", "issue_category": llm_category,
                            "db_tenant_id": "T-1", "db_unit_id": "U-1"})
     assert sent["category"] == "plumbing"
+
+
+def _dev_db_ready():
+    import os
+    return bool(os.environ.get("DATABASE_URL")) and os.environ.get("ELARION_TEST_BRANCH_GUARD") == "1"
+
+
+@pytest.mark.skipif(not _dev_db_ready(), reason="needs the guarded dev-branch test environment")
+@pytest.mark.asyncio
+async def test_emergency_is_not_a_duplicate_of_a_routine_ticket_on_dev_branch():
+    """Gas maps to plumbing; an open routine plumbing ticket must not swallow it."""
+    import os
+    import psycopg
+    import mcp_server
+    url, cat, made = os.environ["DATABASE_URL"], "pytest-emg-dup", []
+
+    async def create(urgency, key):
+        r = json.loads(await mcp_server.create_ticket(
+            tenant_id="T-TEST-01", unit_id="U-TEST-01", category=cat, description=key, urgency=urgency,
+            permission_to_enter="yes", pets_present="no", idempotency_key=f"{key}-{os.getpid()}",
+            source_channel="api"))
+        if r.get("ticket"):
+            made.append(r["ticket"]["ticket_id"])
+        return r
+    try:
+        assert (await create("medium", "pytest-routine"))["status"] == "success"
+        assert (await create("emergency", "pytest-emg-1"))["status"] == "success"   # own ticket
+        dup = await create("emergency", "pytest-emg-2")                               # 2nd emergency
+        assert dup["status"] == "duplicate" and dup["existing_ticket"]["urgency"] == "emergency"
+        assert (await create("low", "pytest-routine-2"))["status"] == "duplicate"   # routine dedupes
+    finally:
+        with psycopg.connect(url) as c:
+            for t in made:
+                c.execute("DELETE FROM audit_logs WHERE details LIKE %s", (f"%{t}%",))
+                c.execute("DELETE FROM maintenance_tickets WHERE ticket_id = %s", (t,))
+            c.commit()
+        if mcp_server.pool is not None:
+            await mcp_server.pool.close()
+            mcp_server.pool = None

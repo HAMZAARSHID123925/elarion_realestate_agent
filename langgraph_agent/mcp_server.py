@@ -233,10 +233,14 @@ async def lookup_property(unit_id: str) -> str:
     return json.dumps({"error": "Unit / property not found"})
 
 
-async def _find_unfinished_ticket(cur, unit_id: str, category: str):
+async def _find_unfinished_ticket(cur, unit_id: str, category: str, emergency_only: bool = False):
     """The newest ticket for this unit + category that is not finished yet
     (OPEN, ASSIGNED, IN_PROGRESS, ...), or None. One rule for both the early
-    duplicate check (find_open_ticket) and create_ticket."""
+    duplicate check (find_open_ticket) and create_ticket.
+
+    emergency_only: an emergency (e.g. a gas leak, category plumbing) is only a
+    duplicate of another unfinished *emergency*, never of a routine ticket in
+    the same category (a dripping sink must not swallow a gas leak)."""
     await cur.execute(
         """
         SELECT t.ticket_id, t.status, t.assignment_status, t.urgency,
@@ -245,10 +249,11 @@ async def _find_unfinished_ticket(cur, unit_id: str, category: str):
         LEFT JOIN vendors v ON v.vendor_id = t.vendor_id
         WHERE  t.unit_id = %s AND t.category = %s
           AND  UPPER(t.status) NOT IN ('CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED')
+          AND  (NOT %s OR LOWER(t.urgency) = 'emergency')
         ORDER BY t.created_at DESC
         LIMIT 1
         """,
-        (unit_id, category),
+        (unit_id, category, emergency_only),
     )
     row = await cur.fetchone()
     if not row:
@@ -343,7 +348,8 @@ async def create_ticket(
                 # Any ticket for this unit + category that is not finished yet
                 # counts (OPEN, ASSIGNED, IN_PROGRESS, ...). The tenant is told
                 # the existing ticket's number and status (H4).
-                existing = await _find_unfinished_ticket(cur, unit_id, category)
+                is_emergency = normalize_urgency(urgency, default=None) == URGENCY_EMERGENCY
+                existing = await _find_unfinished_ticket(cur, unit_id, category, emergency_only=is_emergency)
                 if existing:
                     dup_id = existing["ticket_id"]
                     await _write_audit_log(
