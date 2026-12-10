@@ -314,11 +314,25 @@ async def _process_and_reply(from_number: str, body_text: str, message_id: str, 
         logger.error(f"Error processing WhatsApp message from {from_number}: {e}")
         final_response = "Sorry, I ran into an error processing that. Please try again shortly."
 
-    # Printed (not just logged) so it's visible immediately in the console
-    # running whatsapp_server.py -- useful for local testing.
-    print(f"[WhatsApp -> {from_number}] {final_response}")
+    # Echoed to the console for local testing. Must never block the send: a
+    # console that can't encode a character (e.g. Windows cp1252 and the
+    # U+202F an LLM put in a time) used to raise here, and the tenant got no reply.
+    _console_echo(f"[WhatsApp -> {from_number}] {final_response}")
 
     _send_whatsapp_message(to=from_number, body=final_response)
+
+
+def _console_echo(line: str) -> None:
+    try:
+        print(line, flush=True)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        try:
+            print(line.encode(encoding, "replace").decode(encoding), flush=True)
+        except Exception:
+            pass
+    except Exception:
+        pass
 
 
 def _send_whatsapp_message(to: str, body: str) -> None:

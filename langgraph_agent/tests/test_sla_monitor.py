@@ -40,7 +40,7 @@ def run(monkeypatch):
         monkeypatch.setattr(mm, "maintenance_repository", Repo())
         monkeypatch.setattr(mm.alert_service, "send_maintenance_emergency_alert",
                             lambda **kw: alerts.append(kw["ticket_id"]) or {"status": "DISPATCHED"})
-        return asyncio.get_event_loop().run_until_complete(mm.check_stale_maintenance_tickets())
+        return asyncio.run(mm.check_stale_maintenance_tickets())
     return go, alerts, escalations
 
 
