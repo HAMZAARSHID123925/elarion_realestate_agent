@@ -79,13 +79,44 @@ async def lifespan(app: FastAPI):
         await platform_scheduler.start()
         logger.info("Background job scheduler started in server process.")
 
+    # Approve/reject on the dashboard resumes the maintenance graph in THIS
+    # process, and the pipeline endpoint runs maintenance + FAQ here too: both
+    # call their MCP servers. Without this, approving failed live with
+    # "MCP Client not connected" (Phase 3, L2).
+    await connect_mcp_clients()
+
     yield
 
     logger.info("Shutting down Elarion Core API Server and closing checkpointers...")
     if platform_scheduler.is_running():
         await platform_scheduler.stop()
+    await disconnect_mcp_clients()
     await close_checkpointer()
     logger.info("Checkpointer and scheduler connections closed cleanly.")
+
+
+def _mcp_clients():
+    from app.core_workflows.maintenance.mcp_client import mcp_client as maintenance_mcp
+    from app.core_workflows.faq.mcp_client import property_mcp_client as faq_mcp
+    return (("maintenance", maintenance_mcp), ("FAQ", faq_mcp))
+
+
+async def connect_mcp_clients() -> None:
+    """Connect each MCP client once at startup; a failure is logged, never fatal."""
+    for name, client in _mcp_clients():
+        try:
+            await client.connect()  # connects once; safe to call repeatedly
+            logger.info("%s MCP client connected.", name)
+        except Exception:
+            logger.exception("Failed to connect %s MCP client.", name)
+
+
+async def disconnect_mcp_clients() -> None:
+    for name, client in _mcp_clients():
+        try:
+            await client.disconnect()
+        except Exception as e:
+            logger.warning("Failed to disconnect %s MCP client: %s", name, e)
 
 
 # ── FastAPI App Initialization ────────────────────────────────────────────────
