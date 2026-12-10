@@ -27,7 +27,9 @@ async def duplicate_check_node(state: MaintenanceState) -> Dict[str, Any]:
     if state.get("duplicate_checked") == key:
         return {"ticket_creation_status": None}
     try:
-        raw = await mcp_client.call_tool("find_open_ticket", {"unit_id": unit_id, "category": category})
+        is_emergency = str(state.get("urgency") or "").lower() == "emergency"
+        raw = await mcp_client.call_tool("find_open_ticket", {"unit_id": unit_id, "category": category,
+                                                              "is_emergency": is_emergency})
         data = json.loads(raw) if raw else {}
     except Exception as e:
         logger.warning("[DUPLICATE CHECK] lookup failed, continuing: %s", e)

@@ -30,7 +30,7 @@ def mcp(monkeypatch):
 async def test_found_duplicate_stops_the_intake(mcp):
     calls, _ = mcp
     out = await duplicate_check_node({"db_unit_id": "U-1", "issue_category": "plumbing"})
-    assert calls == [("find_open_ticket", {"unit_id": "U-1", "category": "plumbing"})]
+    assert calls == [("find_open_ticket", {"unit_id": "U-1", "category": "plumbing", "is_emergency": False})]
     assert out["ticket_creation_status"] == "duplicate"
     assert out["existing_ticket"]["ticket_id"] == "TKT-0ld00001"
     assert graph_mod.duplicate_check_router({**out}) == "response_generator"
@@ -123,6 +123,14 @@ async def test_find_open_ticket_on_dev_branch():
         ticket = created["ticket"]["ticket_id"]
         found = json.loads(await mcp_server.find_open_ticket("U-TEST-01", category))
         assert found["status"] == "found" and found["existing_ticket"]["ticket_id"] == ticket
+        # Phase 3 live finding: an open emergency in the same category (gas = plumbing)
+        # must not swallow a routine report, and a routine ticket must not swallow an emergency.
+        assert json.loads(await mcp_server.find_open_ticket("U-TEST-01", category, True)) == {"status": "none"}
+        with psycopg.connect(url) as c:
+            c.execute("UPDATE maintenance_tickets SET urgency='emergency' WHERE ticket_id=%s", (ticket,)); c.commit()
+        assert json.loads(await mcp_server.find_open_ticket("U-TEST-01", category)) == {"status": "none"}
+        again = json.loads(await mcp_server.find_open_ticket("U-TEST-01", category, True))
+        assert again["existing_ticket"]["ticket_id"] == ticket
     finally:
         with psycopg.connect(url) as c:
             if ticket:

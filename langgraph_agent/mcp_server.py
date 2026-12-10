@@ -233,14 +233,15 @@ async def lookup_property(unit_id: str) -> str:
     return json.dumps({"error": "Unit / property not found"})
 
 
-async def _find_unfinished_ticket(cur, unit_id: str, category: str, emergency_only: bool = False):
+async def _find_unfinished_ticket(cur, unit_id: str, category: str, emergency: bool = False):
     """The newest ticket for this unit + category that is not finished yet
     (OPEN, ASSIGNED, IN_PROGRESS, ...), or None. One rule for both the early
     duplicate check (find_open_ticket) and create_ticket.
 
-    emergency_only: an emergency (e.g. a gas leak, category plumbing) is only a
-    duplicate of another unfinished *emergency*, never of a routine ticket in
-    the same category (a dripping sink must not swallow a gas leak)."""
+    emergency: an emergency is only a duplicate of another unfinished
+    emergency, and a routine request only of another unfinished routine
+    ticket. Gas leaks are category plumbing, so without this a dripping sink
+    would swallow a gas leak, or (seen live) a gas ticket would swallow a sink leak."""
     await cur.execute(
         """
         SELECT t.ticket_id, t.status, t.assignment_status, t.urgency,
@@ -249,11 +250,11 @@ async def _find_unfinished_ticket(cur, unit_id: str, category: str, emergency_on
         LEFT JOIN vendors v ON v.vendor_id = t.vendor_id
         WHERE  t.unit_id = %s AND t.category = %s
           AND  UPPER(t.status) NOT IN ('CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED')
-          AND  (NOT %s OR LOWER(t.urgency) = 'emergency')
+          AND  ((LOWER(COALESCE(t.urgency, '')) = 'emergency') = %s)
         ORDER BY t.created_at DESC
         LIMIT 1
         """,
-        (unit_id, category, emergency_only),
+        (unit_id, category, bool(emergency)),
     )
     row = await cur.fetchone()
     if not row:
@@ -265,10 +266,10 @@ async def _find_unfinished_ticket(cur, unit_id: str, category: str, emergency_on
 
 
 @mcp.tool()
-async def find_open_ticket(unit_id: str, category: str) -> str:
+async def find_open_ticket(unit_id: str, category: str, is_emergency: bool = False) -> str:
     """
     Early duplicate check: is there an unfinished ticket for this unit and
-    category? Read-only. Returns {"status": "found", "existing_ticket": {...}}
+    category, of the same kind (emergency vs routine)? Read-only. Returns {"status": "found", "existing_ticket": {...}}
     or {"status": "none"}.
     """
     if not unit_id or not category:
@@ -276,7 +277,7 @@ async def find_open_ticket(unit_id: str, category: str) -> str:
     db_pool = await get_pool()
     async with db_pool.connection() as conn:
         async with conn.cursor() as cur:
-            existing = await _find_unfinished_ticket(cur, unit_id, category)
+            existing = await _find_unfinished_ticket(cur, unit_id, category, emergency=is_emergency)
     if existing:
         return json.dumps({"status": "found", "existing_ticket": existing})
     return json.dumps({"status": "none"})
@@ -349,7 +350,7 @@ async def create_ticket(
                 # counts (OPEN, ASSIGNED, IN_PROGRESS, ...). The tenant is told
                 # the existing ticket's number and status (H4).
                 is_emergency = normalize_urgency(urgency, default=None) == URGENCY_EMERGENCY
-                existing = await _find_unfinished_ticket(cur, unit_id, category, emergency_only=is_emergency)
+                existing = await _find_unfinished_ticket(cur, unit_id, category, emergency=is_emergency)
                 if existing:
                     dup_id = existing["ticket_id"]
                     await _write_audit_log(
