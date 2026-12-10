@@ -9,6 +9,7 @@ from app.core_workflows.maintenance.nodes import (
     validation_node,
     priority_detection_node,
     escalation_node,
+    duplicate_check_node,
     request_builder_node,
     ticket_creation_node,
     vendor_matching_node,
@@ -21,6 +22,14 @@ def priority_router(state: MaintenanceState):
     if normalize_urgency(state.get("urgency"), default=None) == URGENCY_EMERGENCY:
         return "escalation"
     return "validation"
+
+def duplicate_check_router(state: MaintenanceState):
+    # An unfinished ticket for the same unit + category: stop before asking
+    # permission/pets and tell the tenant about the existing ticket.
+    if state.get("ticket_creation_status") == "duplicate":
+        return "response_generator"
+    return "validation"
+
 
 def validation_router(state: MaintenanceState):
     if state.get("missing_slots"):
@@ -54,6 +63,7 @@ def build_maintenance_graph(checkpointer=None):
     workflow.add_node("validation", validation_node)
     workflow.add_node("priority_detection", priority_detection_node)
     workflow.add_node("escalation", escalation_node)
+    workflow.add_node("duplicate_check", duplicate_check_node)
     workflow.add_node("request_builder", request_builder_node)
     workflow.add_node("ticket_creation", ticket_creation_node)
     workflow.add_node("vendor_matching", vendor_matching_node)
@@ -73,6 +83,14 @@ def build_maintenance_graph(checkpointer=None):
         priority_router,
         {
             "escalation": "escalation",
+            "validation": "duplicate_check"
+        }
+    )
+    workflow.add_conditional_edges(
+        "duplicate_check",
+        duplicate_check_router,
+        {
+            "response_generator": "response_generator",
             "validation": "validation"
         }
     )

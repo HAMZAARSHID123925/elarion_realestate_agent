@@ -233,6 +233,50 @@ async def lookup_property(unit_id: str) -> str:
     return json.dumps({"error": "Unit / property not found"})
 
 
+async def _find_unfinished_ticket(cur, unit_id: str, category: str):
+    """The newest ticket for this unit + category that is not finished yet
+    (OPEN, ASSIGNED, IN_PROGRESS, ...), or None. One rule for both the early
+    duplicate check (find_open_ticket) and create_ticket."""
+    await cur.execute(
+        """
+        SELECT t.ticket_id, t.status, t.assignment_status, t.urgency,
+               t.created_at, v.name
+        FROM   maintenance_tickets t
+        LEFT JOIN vendors v ON v.vendor_id = t.vendor_id
+        WHERE  t.unit_id = %s AND t.category = %s
+          AND  UPPER(t.status) NOT IN ('CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED')
+        ORDER BY t.created_at DESC
+        LIMIT 1
+        """,
+        (unit_id, category),
+    )
+    row = await cur.fetchone()
+    if not row:
+        return None
+    return {
+        "ticket_id": row[0], "status": row[1], "assignment_status": row[2],
+        "urgency": row[3], "created_at": str(row[4]), "vendor_name": row[5],
+    }
+
+
+@mcp.tool()
+async def find_open_ticket(unit_id: str, category: str) -> str:
+    """
+    Early duplicate check: is there an unfinished ticket for this unit and
+    category? Read-only. Returns {"status": "found", "existing_ticket": {...}}
+    or {"status": "none"}.
+    """
+    if not unit_id or not category:
+        return json.dumps({"error": "unit_id and category are required"})
+    db_pool = await get_pool()
+    async with db_pool.connection() as conn:
+        async with conn.cursor() as cur:
+            existing = await _find_unfinished_ticket(cur, unit_id, category)
+    if existing:
+        return json.dumps({"status": "found", "existing_ticket": existing})
+    return json.dumps({"status": "none"})
+
+
 # ── Tool: create_ticket ───────────────────────────────────────────────
 @mcp.tool()
 async def create_ticket(
@@ -299,26 +343,9 @@ async def create_ticket(
                 # Any ticket for this unit + category that is not finished yet
                 # counts (OPEN, ASSIGNED, IN_PROGRESS, ...). The tenant is told
                 # the existing ticket's number and status (H4).
-                await cur.execute(
-                    """
-                    SELECT t.ticket_id, t.status, t.assignment_status, t.urgency,
-                           t.created_at, v.name
-                    FROM   maintenance_tickets t
-                    LEFT JOIN vendors v ON v.vendor_id = t.vendor_id
-                    WHERE  t.unit_id = %s AND t.category = %s
-                      AND  UPPER(t.status) NOT IN ('CLOSED', 'RESOLVED', 'COMPLETED', 'CANCELLED')
-                    ORDER BY t.created_at DESC
-                    LIMIT 1
-                    """,
-                    (unit_id, category),
-                )
-                dup = await cur.fetchone()
-                if dup:
-                    dup_id = dup[0]
-                    existing = {
-                        "ticket_id": dup_id, "status": dup[1], "assignment_status": dup[2],
-                        "urgency": dup[3], "created_at": str(dup[4]), "vendor_name": dup[5],
-                    }
+                existing = await _find_unfinished_ticket(cur, unit_id, category)
+                if existing:
+                    dup_id = existing["ticket_id"]
                     await _write_audit_log(
                         cur,
                         action="CREATE_TICKET_DUPLICATE",
@@ -332,7 +359,7 @@ async def create_ticket(
                         "status": "duplicate",
                         "message": (
                             f"An unfinished ticket for '{category}' already exists at "
-                            f"unit {unit_id}: {dup_id} ({dup[1]})."
+                            f"unit {unit_id}: {dup_id} ({existing['status']})."
                         ),
                         "existing_ticket_id": dup_id,
                         "existing_ticket": existing,
