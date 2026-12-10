@@ -2,6 +2,7 @@ import json
 import logging
 from typing import Dict, Any, Optional
 
+from app.constants import emergency_category
 from app.core_workflows.maintenance.state import MaintenanceState
 from app.core_workflows.maintenance.replies import emergency_reply
 from app.core_workflows.maintenance.nodes.request_builder_node import request_builder_node
@@ -53,7 +54,9 @@ async def escalation_node(state: MaintenanceState) -> Dict[str, Any]:
         built = await request_builder_node(state)
         payload = {
             **built["ticket_payload"],
-            "category": state.get("issue_category") or "general",
+            # deterministic from the emergency keywords; the LLM's guess only as a fallback
+            "category": (emergency_category(f"{description} {_last_tenant_text(state)}")
+                         or state.get("issue_category") or "general"),
             "description": description,
             "urgency": "emergency",
             "permission_to_enter": state.get("permission_to_enter") or "unconfirmed",

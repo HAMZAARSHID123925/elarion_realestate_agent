@@ -146,6 +146,9 @@ async def test_emergency_ticket_row_on_dev_branch(monkeypatch):
     monkeypatch.setattr(mcp_client, "call_tool", call_tool)
     url = os.environ["DATABASE_URL"]
     category = "pytest-emergency"
+    # own category, so the test never collides with a real open ticket on the dev unit
+    en = sys.modules["app.core_workflows.maintenance.nodes.escalation_node"]
+    monkeypatch.setattr(en, "emergency_category", lambda text: category)
     ticket = None
     try:
         out = await escalation_node(_state(issue_category=category))

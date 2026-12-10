@@ -92,6 +92,47 @@ def is_emergency_text(text: Optional[str]) -> bool:
     return find_emergency_keyword(text) is not None
 
 
+# Emergency keyword -> ticket category, decided here and never by the LLM
+# (it labelled the same gas leak "general" on one run and "security" on the
+# next). Checked in this order, so "sparks and smoke" is a fire-safety issue.
+EMERGENCY_CATEGORY_RULES = [
+    ("plumbing", [   # gas lines are handled by the gas/plumbing contractor
+        "gas", "gas smell", "smell gas", "smell of gas", "gas leak", "gas leakage", "leaking gas",
+        "gas ki boo", "gas ki bu", "gas ki bo", "gas ki smell", "gas ki khushbu", "gas leak ho",
+        "گیس", "گیس کی بو", "گیس لیک",
+    ]),
+    ("safety", [
+        "fire", "on fire", "smoke", "smoky", "carbon monoxide", "co alarm", "co detector",
+        "aag", "aag lag", "aag lagi", "aag lag gayi", "dhuan", "dhuwan", "dhuaan", "آگ", "دھواں",
+    ]),
+    ("electrical", [
+        "electric shock", "electrocuted", "spark", "sparks", "sparking", "short circuit",
+        "smoking socket", "current lag raha", "current lag rha", "current lagta", "current lag gaya",
+        "karant", "bijli ka shock", "bijli ka jhatka", "bijli ki chingari", "chingari",
+        "کرنٹ", "بجلی کا جھٹکا",
+    ]),
+    ("plumbing", [
+        "flood", "flooding", "flooded", "active flooding", "burst pipe", "pipe burst",
+        "water pipe burst", "pani bhar gaya", "pani bhar gya", "pani bharh gaya", "paani bhar gaya",
+        "pani bhar", "flooding ho gayi", "pipe phat gaya", "pipe phat gya", "pipe phat", "pipe phata",
+        "پانی بھر گیا", "پائپ پھٹ گیا",
+    ]),
+    ("hvac", ["no heat"]),
+]
+_EMERGENCY_CATEGORY_RES = [(cat, _compile(words)) for cat, words in EMERGENCY_CATEGORY_RULES]
+
+
+def emergency_category(text: Optional[str]) -> Optional[str]:
+    """Fixed category for an emergency description, or None if no rule matches."""
+    if not text:
+        return None
+    low = text.lower()
+    for category, pattern in _EMERGENCY_CATEGORY_RES:
+        if pattern.search(low):
+            return category
+    return None
+
+
 # The tenant explicitly asks for a person: an explicit hand-off (escalation).
 HUMAN_HANDOFF_PHRASES = [
     "speak to a human", "talk to a human", "speak with a human", "talk with a human",

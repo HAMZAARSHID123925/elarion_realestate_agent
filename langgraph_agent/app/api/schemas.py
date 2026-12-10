@@ -122,7 +122,7 @@ class TicketCreateRequest(BaseModel):
     tenant_id: str = Field(description="Tenant ID reporting the issue")
     property_id: Optional[str] = Field(default=None, description="Property ID if known")
     unit_id: Optional[str] = Field(default=None, description="Unit ID if known")
-    category: str = Field(description="Issue category: plumbing, electrical, hvac, general, security")
+    category: str = Field(description="Issue category: plumbing, electrical, hvac, general, security, safety (fire/smoke/CO emergencies)")
     description: str = Field(description="Detailed issue description")
     urgency: str = Field(default="low", description="Urgency: low, medium, high")
     permission_to_enter: str = Field(default="unconfirmed", description="yes, no, unconfirmed")
