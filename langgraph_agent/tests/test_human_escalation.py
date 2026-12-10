@@ -192,10 +192,10 @@ class TestEscalationServiceAndIdempotency:
         }
 
         with patch(
-            "app.core_workflows.rent_renewal.human_escalation.service.repository.create_escalation",
+            "app.core_workflows.rent_renewal.human_escalation.service.repository.create_escalation_once",
             new_callable=AsyncMock,
         ) as mock_create:
-            mock_create.return_value = 301
+            mock_create.return_value = (301, True)
             res = await trigger_human_escalation(state)
 
             assert res["escalation_required"] is True

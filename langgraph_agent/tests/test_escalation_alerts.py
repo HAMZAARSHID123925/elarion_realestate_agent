@@ -1,6 +1,7 @@
 """C3 regression: every escalation posts a human alert to TEAM_ALERT_WEBHOOK_URL
 through app/jobs/alerts.py. httpx.post is replaced, so nothing is sent."""
 import asyncio
+import os
 import sys
 
 import pytest
@@ -102,8 +103,8 @@ async def test_renewal_escalation_posts_alert(webhook, monkeypatch):
     from app.core_workflows.rent_renewal.human_escalation import service
 
     async def create(**kw):
-        return 77
-    monkeypatch.setattr(service.repository, "create_escalation", create)
+        return 77, True
+    monkeypatch.setattr(service.repository, "create_escalation_once", create)
     import database.escalation_repository as er
 
     async def mark(eid, status):
@@ -115,3 +116,56 @@ async def test_renewal_escalation_posts_alert(webhook, monkeypatch):
         override_reason="TENANT_REQUESTED_HUMAN", override_priority="HIGH")
     assert out["escalation_id"] == 77
     assert len(webhook) == 1 and "Test Tenant One (T-TEST-01)" in webhook[0]["json"]["text"]
+
+
+# ── N2: an escalation that is already open must not alert again ─────────────
+
+@pytest.mark.asyncio
+async def test_renewal_escalation_alerts_only_when_new(webhook, monkeypatch):
+    from app.core_workflows.rent_renewal.human_escalation import service
+    import database.escalation_repository as er
+
+    calls = []
+
+    async def create(**kw):
+        calls.append(kw)
+        return 77, len(calls) == 1   # first call creates, later calls find it open
+    monkeypatch.setattr(service.repository, "create_escalation_once", create)
+
+    async def mark(eid, status):
+        return None
+    monkeypatch.setattr(er.escalation_repository, "mark_notified", mark)
+    state = {"lease_id": "L-TEST-01", "tenant_id": "T-TEST-01", "property_id": "P-TEST-01",
+             "tenant_name": "Test Tenant One"}
+    for _ in range(3):
+        out = await service.trigger_human_escalation(
+            state, override_reason="TENANT_REQUESTED_HUMAN", override_priority="HIGH")
+        assert out["escalation_id"] == 77
+    assert len(calls) == 3
+    assert len(webhook) == 1
+
+
+def _dev_db_ready() -> bool:
+    return bool(os.getenv("DATABASE_URL")) and os.getenv("ELARION_TEST_BRANCH_GUARD") == "1"
+
+
+@pytest.mark.skipif(not _dev_db_ready(), reason="needs the guarded dev-branch test environment")
+@pytest.mark.asyncio
+async def test_repository_reports_created_then_existing_on_dev_branch():
+    import psycopg
+    from app.core_workflows.rent_renewal.human_escalation import repository
+
+    kw = dict(lease_id="L-TEST-02", tenant_id="T-TEST-02", property_id="P-TEST-02",
+              escalation_reason="N2_PYTEST", escalation_priority="LOW", description="pytest N2")
+    ids = []
+    try:
+        first = await repository.create_escalation_once(**kw)
+        ids.append(first[0])
+        second = await repository.create_escalation_once(**kw)
+        assert first[1] is True and second == (first[0], False)
+        assert await repository.create_escalation(**kw) == first[0]
+    finally:
+        async with await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"]) as c:
+            await c.execute("DELETE FROM escalation_audit_logs WHERE escalation_id = ANY(%s)", (ids,))
+            await c.execute("DELETE FROM human_escalations WHERE escalation_id = ANY(%s)", (ids,))
+            await c.commit()

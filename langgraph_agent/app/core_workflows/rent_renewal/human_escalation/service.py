@@ -49,7 +49,7 @@ async def trigger_human_escalation(
     assigned_to = state.get("manager_id") or get_default_assigned_manager()
 
     try:
-        escalation_id = await repository.create_escalation(
+        escalation_id, created = await repository.create_escalation_once(
             lease_id=lease_id,
             tenant_id=tenant_id,
             property_id=property_id,
@@ -67,21 +67,26 @@ async def trigger_human_escalation(
         )
     except Exception as e:
         logger.warning("Database unconfigured or unavailable for escalation persistence (%s). Using fallback escalation ID.", e)
-        escalation_id = 901
+        escalation_id, created = 901, True
 
-    # C3: every escalation alerts a person (app/jobs/alerts.py).
+    # C3: every NEW escalation alerts a person (app/jobs/alerts.py). N2: an
+    # escalation that was already open was alerted when it was created, so a
+    # later turn on the same case must not alert again.
     from app.escalations import notify_team
-    await notify_team(
-        escalation_id if escalation_id != 901 else None,
-        reason=reason or "OTHER",
-        priority=priority or "MEDIUM",
-        description=desc or "Renewal case needs a property manager.",
-        tenant_id=None if tenant_id == "T-UNKNOWN" else tenant_id,
-        tenant_name=state.get("tenant_name"),
-        property_id=None if property_id == "P-UNKNOWN" else property_id,
-        lease_id=None if lease_id == "L-UNKNOWN" else lease_id,
-        department="rent_renewal",
-    )
+    if not created:
+        logger.info("Escalation #%s already open for lease %s; no new alert.", escalation_id, lease_id)
+    else:
+        await notify_team(
+            escalation_id if escalation_id != 901 else None,
+            reason=reason or "OTHER",
+            priority=priority or "MEDIUM",
+            description=desc or "Renewal case needs a property manager.",
+            tenant_id=None if tenant_id == "T-UNKNOWN" else tenant_id,
+            tenant_name=state.get("tenant_name"),
+            property_id=None if property_id == "P-UNKNOWN" else property_id,
+            lease_id=None if lease_id == "L-UNKNOWN" else lease_id,
+            department="rent_renewal",
+        )
 
     return {
         "escalation_required": True,

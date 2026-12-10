@@ -7,7 +7,7 @@ and recording audit trail events. Enforces idempotency to prevent duplicate acti
 import os
 import json
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 import psycopg
 from psycopg.rows import dict_row
@@ -27,7 +27,13 @@ def _get_db_url() -> str:
     return url
 
 
-async def create_escalation(
+async def create_escalation(**kwargs) -> int:
+    """Creates (or finds) an escalation and returns its id. See create_escalation_once."""
+    escalation_id, _created = await create_escalation_once(**kwargs)
+    return escalation_id
+
+
+async def create_escalation_once(
     lease_id: str,
     tenant_id: str,
     property_id: str,
@@ -36,10 +42,13 @@ async def create_escalation(
     description: Optional[str] = None,
     assigned_to: str = "Property Manager",
     metadata: Optional[Dict[str, Any]] = None,
-) -> int:
+) -> Tuple[int, bool]:
     """
     Creates an escalation record in human_escalations idempotently.
-    If an OPEN escalation for this lease and reason already exists, returns existing escalation_id.
+
+    Returns (escalation_id, created). If an OPEN escalation for this lease and
+    reason already exists, returns (existing_id, False) and writes nothing, so
+    callers alert a person only when created is True (N2).
     """
     db_url = _get_db_url()
     meta_json = json.dumps(metadata or {})
@@ -57,7 +66,7 @@ async def create_escalation(
             if existing:
                 logger.info("Found existing active escalation #%d for lease %s (%s). Skipping duplicate.",
                             existing["escalation_id"], lease_id, escalation_reason)
-                return existing["escalation_id"]
+                return existing["escalation_id"], False
 
             # 2. Insert new escalation record
             await cur.execute("""
@@ -98,7 +107,7 @@ async def create_escalation(
 
     logger.info("Created human escalation #%d for lease %s [reason=%s, priority=%s]",
                 escalation_id, lease_id, escalation_reason, escalation_priority)
-    return escalation_id
+    return escalation_id, True
 
 
 async def get_active_escalation(lease_id: str) -> Optional[Dict[str, Any]]:
