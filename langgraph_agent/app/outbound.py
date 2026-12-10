@@ -1,5 +1,5 @@
 """
-Outbound messages to tenants (H9).
+Outbound messages to tenants (H9) and vendors (on assignment).
 
 One place that sends a message to a person after the conversation turn is
 over: approval decisions, vendor assignment and ticket status changes. Used by
@@ -88,6 +88,17 @@ def resolve_tenant_target(ctx: Dict[str, Any], channel: Optional[str] = None,
     return "whatsapp", phone
 
 
+def resolve_vendor_target(ctx: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+    """Vendors have one contact column (phone): WhatsApp, or email if an address is stored."""
+    contact = ctx.get("vendor_phone")
+    if not contact:
+        return None, None
+    if is_email(contact):
+        return "email", normalize_contact(contact)
+    phone = normalize_phone(contact)
+    return ("whatsapp", phone) if phone else (None, None)
+
+
 # ── Wording ──────────────────────────────────────────────────────────────────
 
 _STATUS_TEXT = {
@@ -120,6 +131,22 @@ def tenant_message(event: str, ctx: Dict[str, Any], new_status: Optional[str] = 
         text = _STATUS_TEXT.get(status, f"status is now {status.replace('_', ' ').lower()}")
         return f"{hello}an update on your {ref}: it {text}."
     raise ValueError(f"unknown tenant event {event!r}")
+
+
+def vendor_message(ctx: Dict[str, Any]) -> str:
+    """Job sheet sent to the vendor when a ticket is assigned to them."""
+    where = ", ".join(x.strip() for x in (ctx.get("property_address"), ctx.get("property_city")) if x)
+    tenant_phone = normalize_phone(ctx.get("tenant_contact")) if ctx.get("tenant_contact") else None
+    return "\n".join([
+        f"New job assigned to {ctx.get('vendor_name') or 'you'}: maintenance ticket #{ctx.get('ticket_id')}.",
+        f"Issue: {(ctx.get('category') or 'general').title()}: {ctx.get('description') or 'see ticket'}",
+        f"Urgency: {(ctx.get('urgency') or 'medium').upper()}",
+        f"Location: unit {ctx.get('unit_id')}" + (f", {where}" if where else ""),
+        f"Tenant: {ctx.get('tenant_name') or 'tenant'}" + (f", {tenant_phone}" if tenant_phone else ""),
+        f"Permission to enter: {ctx.get('permission_to_enter') or 'unconfirmed'}. "
+        f"Pets: {ctx.get('pets_present') or 'unconfirmed'}.",
+        "Please contact the tenant to arrange a visit. Reply ACCEPT or DECLINE.",
+    ])
 
 
 # ── Sending + record keeping ─────────────────────────────────────────────────
@@ -182,6 +209,32 @@ async def notify_tenant(event: str, ticket_id: str, *, channel: Optional[str] = 
         await _record("TENANT_NOTIFIED", ticket_id, actor, out, transcript)
     except Exception as e:
         logger.error("[outbound] notify_tenant(%s, %s) failed: %s", event, ticket_id, e)
+        out.update({"status": "FAILED", "error": str(e)})
+    return out
+
+
+async def notify_vendor(ticket_id: str, *, actor: str = "system",
+                        ctx: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Send the job details to the ticket's assigned vendor. Same result shape and
+    guarantees as notify_tenant (records VENDOR_NOTIFIED, never raises)."""
+    out: Dict[str, Any] = {"event": "vendor_assigned", "ticket_id": ticket_id, "status": "SKIPPED", "channel": None}
+    try:
+        ctx = ctx or await load_ticket_context(ticket_id)
+        if not ctx or not ctx.get("vendor_id"):
+            out["error"] = "ticket has no assigned vendor"
+            return out
+        out["vendor_id"] = ctx["vendor_id"]
+        send_channel, to = resolve_vendor_target(ctx)
+        text = vendor_message(ctx)
+        out.update({"text": text, "channel": send_channel})
+        if not send_channel:
+            out["error"] = "no vendor contact on file"
+        else:
+            sent = await send_message(send_channel, to, text, subject=f"New job: ticket #{ticket_id}")
+            out.update({"status": sent.get("status"), "error": sent.get("error")})
+        await _record("VENDOR_NOTIFIED", ticket_id, actor, out)
+    except Exception as e:
+        logger.error("[outbound] notify_vendor(%s) failed: %s", ticket_id, e)
         out.update({"status": "FAILED", "error": str(e)})
     return out
 

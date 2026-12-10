@@ -174,10 +174,11 @@ async def update_ticket(
 
 
 async def _notify_tenant_of_update(ticket_id: str, before: dict, after: dict, actor: str) -> None:
-    from app.outbound import STATUS_CHANGED, TICKET_ASSIGNED, notify_tenant
+    from app.outbound import STATUS_CHANGED, TICKET_ASSIGNED, notify_tenant, notify_vendor
     old_status = str(before.get("status") or "").upper()
     new_status = str(after.get("status") or "").upper()
     if after.get("vendor_id") and after.get("vendor_id") != before.get("vendor_id"):
+        await notify_vendor(ticket_id, actor=actor)
         await notify_tenant(TICKET_ASSIGNED, ticket_id, actor=actor)
     elif new_status and new_status != old_status:
         await notify_tenant(STATUS_CHANGED, ticket_id, new_status=new_status, actor=actor)

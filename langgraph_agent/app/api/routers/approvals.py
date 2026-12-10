@@ -36,7 +36,7 @@ from app.approvals import (
     maintenance_approval_service,
 )
 from app.outbound import (
-    NEEDS_MANUAL, TICKET_ASSIGNED, VENDOR_REJECTED, delivered, load_ticket_context, notify_tenant,
+    NEEDS_MANUAL, TICKET_ASSIGNED, VENDOR_REJECTED, delivered, load_ticket_context, notify_tenant, notify_vendor,
 )
 from database.audit_repository import audit_repository
 from database.conversation_repository import conversation_repository
@@ -166,6 +166,8 @@ async def _notify_tenant_of_decision(decision: str, result: dict, actor: str) ->
     if decision == "approve":
         assigned = bool(ctx) and str(ctx.get("assignment_status") or "").upper() == "ASSIGNED"
         event = TICKET_ASSIGNED if assigned else NEEDS_MANUAL
+        if assigned:
+            await notify_vendor(ticket_id, actor=actor, ctx=ctx)
     else:
         event = VENDOR_REJECTED
     return await notify_tenant(event, ticket_id, channel=result.get("channel"),

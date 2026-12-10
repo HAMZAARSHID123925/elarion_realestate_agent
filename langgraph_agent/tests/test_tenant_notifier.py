@@ -107,17 +107,24 @@ async def test_approval_decision_notifies_tenant(monkeypatch, decision, assignme
     async def notify(ev, tid, **kw):
         calls.append((ev, tid, kw["channel"], kw["contact"]))
         return {"status": "SENT"}
+    async def vendor(tid, **kw):
+        calls.append(("vendor", tid))
+        return {"status": "SENT"}
     monkeypatch.setattr(ar, "load_ticket_context", ctx)
     monkeypatch.setattr(ar, "notify_tenant", notify)
+    monkeypatch.setattr(ar, "notify_vendor", vendor)
     out = await ar._notify_tenant_of_decision(decision, {"ticket_id": "TKT-1", "channel": "whatsapp",
                                                          "requester": "923710151072"}, "admin:k")
-    assert calls == [(event, "TKT-1", "whatsapp", "923710151072")]
+    expected = [(event, "TKT-1", "whatsapp", "923710151072")]
+    if event == TICKET_ASSIGNED:          # step 7: the vendor gets the job details first
+        expected.insert(0, ("vendor", "TKT-1"))
+    assert calls == expected
     assert ar.delivered(out)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("before,after,expected", [
-    ({"status": "OPEN", "vendor_id": None}, {"status": "OPEN", "vendor_id": "V-1"}, [TICKET_ASSIGNED]),
+    ({"status": "OPEN", "vendor_id": None}, {"status": "OPEN", "vendor_id": "V-1"}, ["vendor", TICKET_ASSIGNED]),
     ({"status": "OPEN"}, {"status": "IN_PROGRESS"}, [(STATUS_CHANGED, "IN_PROGRESS")]),
     ({"status": "OPEN"}, {"status": "OPEN"}, []),
 ])
@@ -128,7 +135,11 @@ async def test_ticket_patch_notifies_tenant(monkeypatch, before, after, expected
     async def notify(ev, tid, **kw):
         calls.append(ev if ev != STATUS_CHANGED else (ev, kw["new_status"]))
         return {"status": "SENT"}
+    async def vendor(tid, **kw):
+        calls.append("vendor")
+        return {"status": "SENT"}
     monkeypatch.setattr(outbound, "notify_tenant", notify)
+    monkeypatch.setattr(outbound, "notify_vendor", vendor)
     await mr._notify_tenant_of_update("TKT-1", before, after, actor="admin:k")
     assert calls == expected
 
