@@ -109,3 +109,38 @@ _HANDOFF_RE = _compile(HUMAN_HANDOFF_PHRASES)
 def wants_human(text: Optional[str]) -> bool:
     """True when the tenant explicitly asks to talk to a person."""
     return bool(text) and _HANDOFF_RE.search(text.lower()) is not None
+
+
+# ── Maintenance status inquiries ("any update on my request?") ───────────────
+# An identified tenant asking about an existing ticket goes to the ticket-status
+# lookup instead of starting a new maintenance intake.
+_TICKET_STATUS_RE = re.compile(
+    r"\b(?:"
+    r"(?:status|update|progress|news)\s+(?:of|on|for|about)\s+(?:my|the|our)\s+"
+    r"(?:\w+\s+)?(?:request|ticket|complaint|repair|maintenance|job|issue)"
+    r"|what'?s\s+happening\s+with\s+(?:my|the|our)\s+(?:\w+\s+)?(?:request|ticket|repair|complaint|issue)"
+    r"|when\s+(?:is|will)\s+(?:the|a|my|your|someone|anyone)?\s*(?:plumber|technician|electrician|vendor|repairman|someone|anyone)\s+(?:come|coming|arrive|be\s+here)"
+    r"|(?:has|is)\s+(?:anyone|someone|a\s+technician|the\s+technician)\s+(?:been\s+)?(?:assigned|coming)"
+    r"|tkt-[0-9a-z]{4,}"
+    r"|(?:koi|kya)\s+update"
+    r")",
+)
+_ANY_UPDATE_RE = re.compile(r"\b(?:any|got\s+an?)\s+(?:update|updates|news|progress)\b")
+_OTHER_TOPICS_RE = re.compile(r"\b(?:rent|lease|renewal|renew|deposit|payment|invoice|apartment|flat|house)\b")
+TICKET_ID_RE = re.compile(r"\b(TKT-[0-9a-z]{4,})\b", re.IGNORECASE)
+
+
+def wants_ticket_status(text: Optional[str]) -> bool:
+    """True when the message asks about an existing maintenance request."""
+    t = (text or "").lower()
+    if not t.strip():
+        return False
+    if _TICKET_STATUS_RE.search(t):
+        return True
+    # a bare "any update?" counts unless it's clearly about rent, a lease, etc.
+    return bool(_ANY_UPDATE_RE.search(t)) and not _OTHER_TOPICS_RE.search(t)
+
+
+def ticket_id_in(text: Optional[str]) -> Optional[str]:
+    m = TICKET_ID_RE.search(text or "")
+    return ("TKT-" + m.group(1)[4:].lower()) if m else None

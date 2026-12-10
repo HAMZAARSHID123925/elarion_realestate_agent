@@ -26,7 +26,7 @@ import re
 import logging
 from dataclasses import dataclass
 
-from app.constants import is_emergency_text, wants_human
+from app.constants import is_emergency_text, wants_human, wants_ticket_status
 from typing import Dict, Any, Optional
 
 from langchain_core.runnables import RunnableConfig
@@ -40,6 +40,7 @@ from app.checkpointer import get_checkpointer
 from app.utils.conversation import conversation_id_for
 from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
 from app.department_nodes import (
+    run_ticket_status,
     department_router,
     run_maintenance,
     run_faq,
@@ -88,8 +89,10 @@ def entry_router(state: PipelineState) -> str:
         is_faq_switch = any(kw in raw_text for kw in faq_keywords)
         is_emergency_switch = is_emergency_text(raw_text)
         is_handoff_switch = wants_human(raw_text)
+        # "any update?" mid-renewal is about the renewal; mid-maintenance it's a ticket lookup
+        is_status_switch = active == "maintenance" and wants_ticket_status(raw_text)
 
-        if not is_faq_switch and not is_emergency_switch and not is_handoff_switch:
+        if not (is_faq_switch or is_emergency_switch or is_handoff_switch or is_status_switch):
             logger.info(f"entry_router: Resuming active workflow for department: {active}")
             return active
             
@@ -106,6 +109,7 @@ def build_pipeline_graph() -> StateGraph:
     workflow.add_node("faq", run_faq)
     workflow.add_node("rent_renewal", run_rent_renewal)
     workflow.add_node("rent_reminder", run_rent_reminder)
+    workflow.add_node("ticket_status", run_ticket_status)
     workflow.add_node("fallback", fallback_node)
     workflow.add_node("compose_response", compose_response)
 
@@ -127,6 +131,7 @@ def build_pipeline_graph() -> StateGraph:
     workflow.add_edge("faq", "compose_response")
     workflow.add_edge("rent_renewal", "compose_response")
     workflow.add_edge("rent_reminder", "compose_response")
+    workflow.add_edge("ticket_status", "compose_response")
     workflow.add_edge("fallback", "compose_response")
     workflow.add_edge("compose_response", END)
 

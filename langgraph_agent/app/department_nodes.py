@@ -89,7 +89,7 @@ async def _get_rent_reminder_graph():
 
 # --- Router ---
 
-def department_router(state: PipelineState) -> Command[Literal["maintenance", "faq", "rent_renewal", "rent_reminder", "fallback"]]:
+def department_router(state: PipelineState) -> Command[Literal["maintenance", "faq", "rent_renewal", "rent_reminder", "ticket_status", "fallback"]]:
     """Reads Layer 2's decision and dispatches to the matching Layer 3 department."""
     response = state.get("response")
     action = response.action_taken if response else None
@@ -97,6 +97,8 @@ def department_router(state: PipelineState) -> Command[Literal["maintenance", "f
 
     if action in ("human_escalation", "needs_human_review"):
         destination = "fallback"
+    elif action == "routed_to_ticket_status":
+        destination = "ticket_status"
     elif action == "routed_to_maintenance_workflow" or intent == "maintenance":
         destination = "maintenance"
     elif action == "routed_to_faq_workflow" or intent in ("faq", "billing"):
@@ -109,7 +111,8 @@ def department_router(state: PipelineState) -> Command[Literal["maintenance", "f
         destination = "fallback"
 
     logger.info(f"department_router: action={action} intent={intent} -> {destination}")
-    return Command(goto=destination, update={"active_department": destination if destination != "fallback" else None})
+    return Command(goto=destination, update={
+        "active_department": destination if destination not in ("fallback", "ticket_status") else None})
 
 
 
@@ -197,6 +200,31 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
         "handled_by": "maintenance",
     }
 
+
+
+async def run_ticket_status(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
+    """Step 8: answer "any update on my request?" from the tenant's own tickets."""
+    import json as _json
+    from app.constants import ticket_id_in
+    from app.core_workflows.maintenance.mcp_client import mcp_client
+    from app.core_workflows.maintenance.replies import ticket_status_reply
+
+    request = state["request"]
+    profile = state.get("user_profile") or {}
+    tenant_id = profile.get("user_id")
+    asked_for = ticket_id_in(request.raw_text)
+    try:
+        raw = await mcp_client.call_tool("get_ticket_status", {"tenant_id": tenant_id, "ticket_id": asked_for or ""})
+        data = _json.loads(raw) if raw else {}
+        if data.get("status") != "success":
+            raise RuntimeError(data.get("message") or "no result")
+        reply = ticket_status_reply(data.get("tickets") or [], asked_for=asked_for, name=profile.get("name"))
+    except Exception as e:
+        logger.error(f"run_ticket_status failed: {e}")
+        reply = ("I couldn't look up your maintenance requests just now. Please try again in a few minutes, "
+                 "or tell me if anything is urgent.")
+    return {"active_department": None, "department_result": None, "final_response": reply,
+            "escalation": None, "handled_by": "ticket_status"}
 
 
 FAQ_UNAVAILABLE_REPLY = (

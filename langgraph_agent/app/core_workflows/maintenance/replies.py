@@ -62,3 +62,32 @@ def duplicate_reply(ticket: dict) -> str:
     return (f"You already have a request open for this: {describe_ticket(ticket)}. "
             "I haven't created a second ticket. If anything has changed or got worse, "
             "tell me and I'll add it for the team.")
+
+
+FINISHED = {"CLOSED", "RESOLVED", "COMPLETED", "CANCELLED"}
+
+
+def ticket_status_reply(tickets: list, asked_for: Optional[str] = None, name: Optional[str] = None) -> str:
+    """Step 8: reply to "any update on my request?" from get_ticket_status rows."""
+    if asked_for and not tickets:
+        return (f"I couldn't find ticket #{asked_for} on your account. Please check the number, "
+                "or tell me what the problem is and I'll look into it.")
+    open_tickets = [t for t in tickets if str(t.get("status") or "").upper() not in FINISHED]
+    if asked_for or (tickets and not open_tickets and len(tickets) == 1):
+        t = tickets[0]
+        return f"Here's the latest: {describe_ticket(t)} ({_short(t)})."
+    if not open_tickets:
+        return ("You don't have any open maintenance requests right now. If something needs fixing, "
+                "just describe the problem and I'll log it.")
+    if len(open_tickets) == 1:
+        t = open_tickets[0]
+        return f"Here's the latest: {describe_ticket(t)} ({_short(t)})."
+    lines = [f"You have {len(open_tickets)} open maintenance requests:"]
+    lines += [f"- {describe_ticket(t)} ({_short(t)})" for t in open_tickets[:3]]
+    return "\n".join(lines)
+
+
+def _short(t: dict) -> str:
+    what = (t.get("category") or "maintenance").lower()
+    when = str(t.get("created_at") or "")[:10]
+    return f"{what}, reported {when}" if when else what

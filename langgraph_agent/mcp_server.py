@@ -393,6 +393,52 @@ async def create_ticket(
         return json.dumps({"status": "error", "message": f"Server error: {str(e)}"})
 
 
+# ── Tool: get_ticket_status ───────────────────────────────────────────
+@mcp.tool()
+async def get_ticket_status(tenant_id: str, ticket_id: str = "") -> str:
+    """
+    Maintenance tickets for one tenant, for "any update on my request?".
+
+    Only the given tenant's tickets are ever returned. With ticket_id, just
+    that ticket (if it belongs to the tenant). Otherwise up to 5 tickets:
+    unfinished ones first, newest first. Each has status, assignment status,
+    vendor name, urgency, category, description, created_at and the time of
+    the last status change.
+    """
+    if not tenant_id:
+        return json.dumps({"status": "error", "message": "tenant_id is required"})
+    try:
+        db_pool = await get_pool()
+        async with db_pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    SELECT t.ticket_id, t.status, t.assignment_status, t.urgency, t.category,
+                           t.description, t.created_at, v.name,
+                           (SELECT MAX(l.timestamp) FROM ticket_status_log l WHERE l.ticket_id = t.ticket_id)
+                    FROM   maintenance_tickets t
+                    LEFT JOIN vendors v ON v.vendor_id = t.vendor_id
+                    WHERE  t.tenant_id = %s
+                      AND  (%s = '' OR t.ticket_id = %s)
+                    ORDER BY (UPPER(t.status) IN ('CLOSED','RESOLVED','COMPLETED','CANCELLED')), t.created_at DESC
+                    LIMIT 5
+                    """,
+                    (tenant_id, ticket_id or "", ticket_id or ""),
+                )
+                rows = await cur.fetchall()
+        tickets = [
+            {"ticket_id": r[0], "status": r[1], "assignment_status": r[2], "urgency": r[3],
+             "category": r[4], "description": r[5], "created_at": str(r[6]), "vendor_name": r[7],
+             "last_status_change": str(r[8]) if r[8] else None}
+            for r in rows
+        ]
+        return json.dumps({"status": "success", "tenant_id": tenant_id, "tickets": tickets})
+    except psycopg.Error as e:
+        return json.dumps({"status": "error", "message": f"Database error: {str(e)}"})
+    except Exception as e:
+        return json.dumps({"status": "error", "message": f"Server error: {str(e)}"})
+
+
 # ── Internal helper — log one assignment attempt row ──────────────────
 async def _log_attempt(cur, ticket_id: str, vendor_id, strategy: str, result: str, reason: str) -> None:
     await cur.execute(

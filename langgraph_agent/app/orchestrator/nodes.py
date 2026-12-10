@@ -4,6 +4,7 @@ import re
 
 from app.constants import (
     is_emergency_text, wants_human, normalize_urgency, URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY,
+    wants_ticket_status,
 )
 from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field
@@ -380,6 +381,14 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
         action_taken = "human_escalation"
         response_msg = ("Of course. I've asked a member of our property team to contact you directly. "
                         "If anything is urgent or unsafe, please tell me now.")
+    elif wants_ticket_status(raw_text) and not (intent == "maintenance" and urgency == "emergency"):
+        # "Any update on my request?" -- look up existing tickets instead of a new intake.
+        if (state.get("user_profile") or {}).get("status") == "known":
+            action_taken = "routed_to_ticket_status"
+            response_msg = "Let me check on your maintenance request."
+        else:
+            action_taken = "needs_human_review"
+            response_msg = "unknown_user_self_id"  # fallback asks them to identify first
     elif intent == "maintenance":
         # ALWAYS route maintenance to the maintenance workflow -- urgency is irrelevant here.
         action_taken = "routed_to_maintenance_workflow"
