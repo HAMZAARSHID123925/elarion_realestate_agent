@@ -13,11 +13,10 @@ from app.core_workflows.rent_renewal.renewal_reminder.config import get_from_ema
 
 logger = logging.getLogger(__name__)
 
-# Environment variables
-RESEND_API_KEY = os.getenv("RESEND_API_KEY")
-WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN")
-WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
-WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v25.0")
+# Credentials are read at call time (not at import), so a changed or removed
+# environment variable takes effect immediately and tests can unset them.
+def _env(name: str, default: Optional[str] = None) -> Optional[str]:
+    return os.getenv(name, default)
 
 
 async def dispatch_reminder(
@@ -57,6 +56,7 @@ async def dispatch_reminder(
 async def _dispatch_email(recipient: str, subject: str, body: str) -> Dict[str, Any]:
     """Dispatches via Resend API or logs locally if unconfigured."""
     from_address = get_from_email_address()
+    RESEND_API_KEY = _env("RESEND_API_KEY")
 
     if not RESEND_API_KEY:
         logger.info(
@@ -121,6 +121,9 @@ async def _dispatch_email(recipient: str, subject: str, body: str) -> Dict[str, 
 
 async def _dispatch_whatsapp(recipient: str, body: str) -> Dict[str, Any]:
     """Dispatches via Meta WhatsApp Cloud API or logs locally if unconfigured."""
+    WHATSAPP_ACCESS_TOKEN = _env("WHATSAPP_ACCESS_TOKEN")
+    WHATSAPP_PHONE_NUMBER_ID = _env("WHATSAPP_PHONE_NUMBER_ID")
+    WHATSAPP_API_VERSION = _env("WHATSAPP_API_VERSION", "v25.0")
     if not WHATSAPP_ACCESS_TOKEN or not WHATSAPP_PHONE_NUMBER_ID:
         logger.info(
             "[Mock WhatsApp Outbound] WhatsApp credentials not set. Sent renewal reminder to %s.",
