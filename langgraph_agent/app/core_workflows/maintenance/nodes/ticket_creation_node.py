@@ -9,6 +9,14 @@ from app.core_workflows.maintenance.mcp_client import mcp_client
 
 logger = logging.getLogger(__name__)
 
+KNOWN_CHANNELS = {"whatsapp", "vapi", "email", "api", "web", "portal"}
+
+
+def source_channel_for(channel) -> str:
+    """Channel name stored on the ticket; unknown or missing -> 'api'."""
+    name = str(channel or "").strip().lower()
+    return name if name in KNOWN_CHANNELS else "api"
+
 
 async def ticket_creation_node(state: MaintenanceState) -> Dict[str, Any]:
     """Calls MCP server to create ticket."""
@@ -37,7 +45,10 @@ async def ticket_creation_node(state: MaintenanceState) -> Dict[str, Any]:
         "urgency": normalize_urgency(payload.get("urgency"), default="low"),
         "permission_to_enter": payload.get("permission_to_enter") or "unconfirmed",
         "pets_present": payload.get("pets_present") or "unconfirmed",
-        "idempotency_key": idempotency_key
+        "idempotency_key": idempotency_key,
+        # M1: the channel the tenant actually used (same names as conversations.channel),
+        # instead of create_ticket's "voice" default.
+        "source_channel": source_channel_for(state.get("channel")),
     }
 
     print(f"\n[TICKET CREATION] -> Calling MCP create_ticket with args: {args}")

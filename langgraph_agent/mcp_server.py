@@ -242,7 +242,7 @@ async def create_ticket(
     permission_to_enter: str,
     pets_present:        str,
     idempotency_key:     str,
-    source_channel:      str = "voice",
+    source_channel:      str = "api",
     created_by:          str = "system",
 ) -> str:
     """
