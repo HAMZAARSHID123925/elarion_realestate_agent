@@ -192,7 +192,7 @@ async def lookup_tenant_by_unit(unit_id: str) -> str:
 async def lookup_property(unit_id: str) -> str:
     """
     Look up a property by unit_id or unit_number (joins units to properties).
-    Returns unit_id, property_id, address, unit_number.
+    Returns unit_id, property_id, address, unit_number, city, country.
     """
     if not unit_id:
         return json.dumps({"error": "Unit not specified"})
@@ -206,7 +206,7 @@ async def lookup_property(unit_id: str) -> str:
         async with conn.cursor() as cur:
             await cur.execute(
                 """
-                SELECT u.unit_id, u.property_id, p.address, u.unit_number
+                SELECT u.unit_id, u.property_id, p.address, u.unit_number, p.city, p.country
                 FROM   units      u
                 JOIN   properties p ON p.property_id = u.property_id
                 WHERE  u.unit_id ILIKE %s
@@ -227,6 +227,8 @@ async def lookup_property(unit_id: str) -> str:
             "property_id": row[1],
             "address":     row[2],
             "unit_number": row[3],
+            "city":        row[4],
+            "country":     row[5],
         })
     return json.dumps({"error": "Unit / property not found"})
 

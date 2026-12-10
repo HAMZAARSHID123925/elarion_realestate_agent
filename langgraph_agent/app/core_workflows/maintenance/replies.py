@@ -8,18 +8,19 @@ Every reply states only what has actually happened (H4).
 """
 from typing import Optional
 
-VOICE_CHANNELS = {"vapi", "voice", "phone"}
+from app.utils.emergency_numbers import emergency_safety_line
 
-EMERGENCY_SAFETY = (
-    "If anyone is in danger, leave the area now and call emergency services on 1122."
-)
+VOICE_CHANNELS = {"vapi", "voice", "phone"}
 
 
 def is_voice(channel: Optional[str]) -> bool:
     return (channel or "").strip().lower() in VOICE_CHANNELS
 
 
-def emergency_reply(channel: Optional[str], ticket_id: Optional[str], existing: bool = False) -> str:
+def emergency_reply(channel: Optional[str], ticket_id: Optional[str], existing: bool = False,
+                    country: Optional[str] = None) -> str:
+    """country: the property's country; picks the emergency number (none -> 'local services')."""
+    safety = emergency_safety_line(country)
     if ticket_id and existing:
         logged = (f"It matches your open ticket #{ticket_id}, and I'm alerting our property team "
                   "to it as an emergency now.")
@@ -29,9 +30,9 @@ def emergency_reply(channel: Optional[str], ticket_id: Optional[str], existing: 
         logged = "I'm alerting our property team now."
     if is_voice(channel):
         return (f"This sounds like an emergency. {logged} A member of the team will call you back "
-                f"right away. {EMERGENCY_SAFETY}")
+                f"right away. {safety}")
     return (f"This sounds like an emergency. {logged} A member of the team will contact you "
-            f"as soon as possible. {EMERGENCY_SAFETY}")
+            f"as soon as possible. {safety}")
 
 
 def describe_ticket(ticket: dict) -> str:

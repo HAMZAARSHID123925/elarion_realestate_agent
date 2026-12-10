@@ -1,10 +1,12 @@
+import json
 import logging
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from app.core_workflows.maintenance.state import MaintenanceState
 from app.core_workflows.maintenance.replies import emergency_reply
 from app.core_workflows.maintenance.nodes.request_builder_node import request_builder_node
 from app.core_workflows.maintenance.nodes.ticket_creation_node import ticket_creation_node
+from app.core_workflows.maintenance.mcp_client import mcp_client
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +16,19 @@ def _last_tenant_text(state: MaintenanceState) -> str:
         if getattr(m, "type", None) == "human" and getattr(m, "content", None):
             return m.content
     return ""
+
+
+async def property_country(unit_id: Optional[str]) -> Optional[str]:
+    """The country of the unit's property (for the emergency number), or None."""
+    if not unit_id:
+        return None
+    try:
+        raw = await mcp_client.call_tool("lookup_property", {"unit_id": unit_id})
+        data = json.loads(raw) if raw else {}
+        return data.get("country") if isinstance(data, dict) else None
+    except Exception as e:  # the reply falls back to "local emergency services"
+        logger.warning("[EMERGENCY] property country lookup failed: %s", e)
+        return None
 
 
 async def escalation_node(state: MaintenanceState) -> Dict[str, Any]:
@@ -57,6 +72,8 @@ async def escalation_node(state: MaintenanceState) -> Dict[str, Any]:
     except Exception as e:  # the escalation and alert must still happen
         logger.error("[EMERGENCY] ticket creation failed: %s", e)
 
+    country = await property_country(out.get("db_unit_id") or state.get("db_unit_id"))
+
     record["ticket_id"] = ticket_id or existing_id
     record["existing_ticket"] = bool(existing_id and not ticket_id)
     out.update({
@@ -64,6 +81,7 @@ async def escalation_node(state: MaintenanceState) -> Dict[str, Any]:
         "escalation_record": record,
         "created_ticket_id": ticket_id,
         "final_response": emergency_reply(state.get("channel"), ticket_id or existing_id,
-                                          existing=bool(existing_id and not ticket_id)),
+                                          existing=bool(existing_id and not ticket_id),
+                                          country=country),
     })
     return out
