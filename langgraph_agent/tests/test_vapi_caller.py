@@ -36,8 +36,8 @@ def test_caller_number_is_user_id_and_call_id_is_thread(captured):
 
 def test_top_level_customer_number_is_used(captured):
     _post({"messages": [{"role": "user", "content": "hi"}],
-           "call": {"id": "call-2"}, "customer": {"number": "923119051194"}})
-    assert captured[0]["user_id"] == "+923119051194"
+           "call": {"id": "call-2"}, "customer": {"number": "923245096264"}})
+    assert captured[0]["user_id"] == "+923245096264"
 
 
 def test_withheld_number_falls_back_to_call_id(captured):

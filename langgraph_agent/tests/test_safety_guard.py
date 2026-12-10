@@ -18,7 +18,7 @@ from app.core_workflows.rent_renewal.renewal_reminder import channels  # noqa: E
 async def test_token_is_read_at_call_time_not_import():
     # Token added AFTER import: the dispatcher must see it and try to send,
     # and the guard must stop that send.
-    with patch.dict(os.environ, {"WHATSAPP_ACCESS_TOKEN": "x", "WHATSAPP_PHONE_NUMBER_ID": "1"}):
+    with patch.dict(os.environ, {"WHATSAPP_ACCESS_TOKEN": "x", "WHATSAPP_PHONE_NUMBER_ID": "1", "OUTBOUND_ALLOWLIST": ""}):
         res = await channels.dispatch_reminder("+923001234567", "s", "b", channel="whatsapp")
     assert res["status"] == "FAILED"
     assert "blocked in tests" in res["error"]
@@ -33,7 +33,7 @@ async def test_token_removed_after_import_means_mock():
 
 @pytest.mark.asyncio
 async def test_resend_key_read_at_call_time():
-    with patch.dict(os.environ, {"RESEND_API_KEY": "x"}):
+    with patch.dict(os.environ, {"RESEND_API_KEY": "x", "OUTBOUND_ALLOWLIST": ""}):
         res = await channels.dispatch_reminder("t@example.com", "s", "b", channel="email")
     assert res["status"] == "FAILED" and "blocked in tests" in res["error"]
 

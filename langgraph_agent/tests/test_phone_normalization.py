@@ -71,7 +71,7 @@ async def test_lookup_tenant_matches_every_format():
                     "0092 371 0151072"]:
             result = json.loads(await mcp_server.lookup_tenant(raw))
             assert result.get("tenant_id") == "T-TEST-01", (raw, result)
-        two = json.loads(await mcp_server.lookup_tenant("923119051194"))
+        two = json.loads(await mcp_server.lookup_tenant("923245096264"))
         assert two.get("tenant_id") == "T-TEST-02", two
         unknown = json.loads(await mcp_server.lookup_tenant("923000000099"))
         assert unknown.get("error") == "Tenant not found"

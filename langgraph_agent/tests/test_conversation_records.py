@@ -21,7 +21,7 @@ def test_conversation_id_is_full_length_and_stable_across_formats():
     assert a == conversation_id_for("whatsapp", "+92 371 0151072") == conversation_id_for("WhatsApp", "03710151072")
     assert a.startswith("TF-") and len(a) == 35
     assert a != conversation_id_for("vapi", "923710151072")
-    assert a != conversation_id_for("whatsapp", "923119051194")
+    assert a != conversation_id_for("whatsapp", "923245096264")
 
 
 def test_no_collisions_across_many_contacts():
@@ -97,7 +97,7 @@ async def test_pipeline_api_returns_real_intent_and_department(monkeypatch):
                                    active_department=None, conversation_id="TF-x", tenant_id="T-TEST-02",
                                    escalation_id=None, awaiting_approval=False)
     monkeypatch.setattr(pipeline, "handle_request_detailed", fake_detailed)
-    resp = await process_pipeline_message(PipelineMessageRequest(user_id="+923119051194", text="renew"))
+    resp = await process_pipeline_message(PipelineMessageRequest(user_id="+923245096264", text="renew"))
     assert resp.intent == "rent_renewal" and resp.active_department == "rent_renewal"
     assert resp.intent != "Processed" and resp.tenant_id == "T-TEST-02"
 
@@ -114,7 +114,7 @@ async def test_pending_approval_names_caller_not_call_id():
 
     class State:
         interrupts = (Intr(),)
-        values = {"request": UnifiedRequest(channel="vapi", user_id="+923119051194", raw_text="x",
+        values = {"request": UnifiedRequest(channel="vapi", user_id="+923245096264", raw_text="x",
                                             channel_metadata={})}
         created_at = None
 
@@ -124,7 +124,7 @@ async def test_pending_approval_names_caller_not_call_id():
 
     svc = ap.MaintenanceApprovalService(graph_getter=None, thread_lister=None)
     items = await svc._pending_for(Graph(), "vapi:call-123")
-    assert items[0]["requester"] == "+923119051194"
+    assert items[0]["requester"] == "+923245096264"
     assert items[0]["channel"] == "vapi"
     assert items[0]["thread_id"] == "vapi:call-123"
 

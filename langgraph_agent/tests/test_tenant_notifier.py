@@ -38,7 +38,7 @@ def test_messages():
 
 @pytest.mark.parametrize("ctx,channel,contact,expected", [
     (CTX, "whatsapp", "923710151072", ("whatsapp", "+923710151072")),
-    (CTX, "vapi", "+923119051194", ("whatsapp", "+923119051194")),
+    (CTX, "vapi", "+923245096264", ("whatsapp", "+923245096264")),
     (CTX, "email", "Tenant@Example.com", ("email", "tenant@example.com")),
     ({**CTX, "source_channel": "api"}, None, None, ("whatsapp", "+923710151072")),
     ({**CTX, "tenant_contact": None}, None, None, (None, None)),
@@ -65,10 +65,10 @@ def capture(monkeypatch):
 @pytest.mark.asyncio
 async def test_notify_tenant_sends_and_records(capture):
     sent, records = capture
-    out = await notify_tenant(TICKET_ASSIGNED, "TKT-1", channel="vapi", contact="+923119051194", ctx=CTX)
+    out = await notify_tenant(TICKET_ASSIGNED, "TKT-1", channel="vapi", contact="+923245096264", ctx=CTX)
     assert out["status"] == "SENT" and out["channel"] == "whatsapp"
-    assert sent == [("whatsapp", "+923119051194", out["text"])]
-    assert records == [("TENANT_NOTIFIED", "TKT-1", "SENT", ("vapi", "+923119051194"))]
+    assert sent == [("whatsapp", "+923245096264", out["text"])]
+    assert records == [("TENANT_NOTIFIED", "TKT-1", "SENT", ("vapi", "+923245096264"))]
 
 
 @pytest.mark.asyncio

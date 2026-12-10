@@ -45,6 +45,11 @@ async def dispatch_reminder(
     """
     channel_norm = channel.strip().lower()
 
+    if channel_norm in ("email", "whatsapp"):
+        from app.utils.send_allowlist import blocked_result, send_allowed
+        if not send_allowed(recipient):
+            return blocked_result(channel_norm, recipient)
+
     if channel_norm == "email":
         return await _dispatch_email(recipient, subject, body)
     elif channel_norm == "whatsapp":

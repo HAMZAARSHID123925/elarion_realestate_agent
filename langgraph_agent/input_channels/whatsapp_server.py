@@ -336,6 +336,9 @@ def _console_echo(line: str) -> None:
 
 
 def _send_whatsapp_message(to: str, body: str) -> None:
+    from app.utils.send_allowlist import send_allowed
+    if not send_allowed(to):
+        return
     if not (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID):
         logger.warning(
             f"WHATSAPP_ACCESS_TOKEN / WHATSAPP_PHONE_NUMBER_ID not set -- "
