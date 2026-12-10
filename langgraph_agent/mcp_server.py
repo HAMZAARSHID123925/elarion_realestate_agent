@@ -22,7 +22,8 @@ from mcp.server.fastmcp import FastMCP
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app.constants import normalize_urgency, URGENCY_EMERGENCY  # noqa: E402
-from app.utils.phone import normalize_contact  # noqa: E402
+from app.utils.phone import normalize_contact
+from app.utils.vendor_ranking import rank_vendors  # noqa: E402
 
 # Launched by the app's MCP client: use only the environment it passed (C1).
 # Run by hand (`python mcp_server.py`): read langgraph_agent/.env explicitly.
@@ -399,133 +400,65 @@ async def assign_vendor(
     urgency:     str,
 ) -> str:
     """
-    Run the vendor assignment routing engine for a ticket, following strategy order:
+    Rank vendors for a ticket and propose the best one (H3). Tiers, in order:
 
-    1. Preferred/Contracted  — vendor with is_contracted=TRUE for this property_id + category
-    2. Emergency priority    — if urgency="emergency" (case-insensitive), restrict candidate pool to accepts_emergency=TRUE
-    3. Skill filter          — category match is mandatory at every step
-    4. Location-based        — rank remaining candidates by service_area match to property_id
-    5. Availability filter   — deprioritize/exclude vendors where active_jobs >= capacity
-    6. Fallback/On-call pool — vendors with service_area='FALLBACK_POOL'
-    7. Exhausted              — no candidate found anywhere -> NEEDS_MANUAL_ASSIGNMENT
+    1. CONTRACTED      contracted for this property, same category
+    2. LOCATION_BASED  same category, serving this property or its city
+    3. FALLBACK_POOL   a "general" vendor for the property/city, then the
+                       on-call pool (category match before "general")
+    4. EXHAUSTED       nothing eligible -> NEEDS_MANUAL_ASSIGNMENT
 
-    Every step taken is written to assignment_attempts for audit/coordinator visibility.
-    Does NOT commit the assignment — only proposes a candidate. Call commit_assignment
-    after human approval.
+    Eligible = active, below capacity, and for emergencies accepts_emergency.
+    Ranking lives in app/utils/vendor_ranking.py. Each tier writes an
+    assignment_attempts row. Does NOT commit the assignment: call
+    commit_assignment after human approval.
     """
     try:
         db_pool = await get_pool()
         async with db_pool.connection() as conn:
             async with conn.cursor() as cur:
-
-                # ── Strategy 1: Preferred / Contracted vendor ──────────────
-                await cur.execute(
-                    """
-                    SELECT vendor_id, name, phone, category, service_area,
-                           accepts_emergency, capacity, active_jobs
-                    FROM   vendors
-                    WHERE  contracted_property_id = %s
-                      AND  category = %s
-                      AND  is_contracted = TRUE
-                      AND  active = TRUE
-                    """,
-                    (property_id, category),
-                )
-                contracted = await cur.fetchone()
-
-                # Normalize once: callers may pass "emergency", "Emergency", etc.
-                # This used to compare against the exact string "EMERGENCY", which
-                # the priority_detection_node keyword net never actually sent
-                # (it used lowercase "emergency") -- so genuinely urgent tickets
-                # were silently skipping emergency-vendor treatment. Comparing
-                # case-insensitively here matches the unified low/medium/high/
-                # emergency label set used across the whole project now.
                 is_emergency = normalize_urgency(urgency, default=None) == URGENCY_EMERGENCY
 
-                if contracted and contracted[7] < contracted[6]:
-                    # capacity check (active_jobs < capacity) — otherwise fall through
-                    if not (is_emergency and not contracted[5]):
-                        await _log_attempt(cur, ticket_id, contracted[0], "CONTRACTED", "MATCHED",
-                                            "Contracted vendor available and within capacity")
+                await cur.execute("SELECT city FROM properties WHERE property_id = %s", (property_id,))
+                prop_row = await cur.fetchone()
+                property_city = prop_row[0] if prop_row else None
+
+                await cur.execute(
+                    """
+                    SELECT vendor_id, name, phone, category, service_area, is_contracted,
+                           contracted_property_id, accepts_emergency, capacity, active_jobs, active
+                    FROM   vendors
+                    WHERE  active = TRUE
+                    """
+                )
+                cols = [d.name for d in cur.description]
+                vendors = [dict(zip(cols, r)) for r in await cur.fetchall()]
+
+                tiers = rank_vendors(vendors, property_id=property_id, category=category,
+                                     is_emergency=is_emergency, property_city=property_city)
+                for tier in tiers:
+                    best = tier.best
+                    if best:
+                        note = (f"{len(tier.candidates)} eligible candidate(s); "
+                                f"{best['category']} vendor serving {best['service_area']}"
+                                + (" (emergency)" if is_emergency else ""))
+                        await _log_attempt(cur, ticket_id, best["vendor_id"], tier.tier, "MATCHED", note)
                         await conn.commit()
                         return json.dumps({
-                            "status": "matched", "strategy": "CONTRACTED",
-                            "vendor": {"vendor_id": contracted[0], "name": contracted[1],
-                                       "phone": contracted[2], "category": contracted[3]},
+                            "status": "matched", "strategy": tier.tier,
+                            "vendor": {"vendor_id": best["vendor_id"], "name": best["name"],
+                                       "phone": best["phone"], "category": best["category"]},
                         })
+                    if tier.skipped:
+                        v = tier.skipped[0]
+                        await _log_attempt(cur, ticket_id, v["vendor_id"], tier.tier, "SKIPPED",
+                                            f"{len(tier.skipped)} vendor(s) matched but not eligible: {v['skip_reason']}")
+                    else:
+                        await _log_attempt(cur, ticket_id, None, tier.tier, "NO_CANDIDATE",
+                                            f"No {category} vendor for {property_id}"
+                                            + (f" / {property_city.strip()}" if property_city else "")
+                                            if tier.tier != "FALLBACK_POOL" else "No general or on-call pool vendor")
 
-                if contracted:
-                    await _log_attempt(cur, ticket_id, contracted[0], "CONTRACTED", "SKIPPED",
-                                        "Contracted vendor over capacity or cannot take emergency job")
-                else:
-                    await _log_attempt(cur, ticket_id, None, "CONTRACTED", "NO_CANDIDATE",
-                                        "No contracted vendor for this property/category")
-
-                # ── Strategy 3+4+5: Skill filter (always) + Location + Availability ──
-                # Emergency urgency restricts to accepts_emergency=TRUE vendors (Strategy 2)
-                base_query = """
-                    SELECT vendor_id, name, phone, category, service_area,
-                           accepts_emergency, capacity, active_jobs
-                    FROM   vendors
-                    WHERE  category = %s
-                      AND  active = TRUE
-                      AND  service_area = %s
-                      AND  active_jobs < capacity
-                """
-                params = [category, property_id]
-                if is_emergency:
-                    base_query += " AND accepts_emergency = TRUE"
-                base_query += " ORDER BY active_jobs ASC"
-
-                await cur.execute(base_query, tuple(params))
-                candidates = await cur.fetchall()
-
-                if candidates:
-                    top = candidates[0]
-                    strategy_label = "EMERGENCY_BROADCAST" if is_emergency else "LOCATION_BASED"
-                    await _log_attempt(cur, ticket_id, top[0], strategy_label, "MATCHED",
-                                        f"Skill+location+availability match, {len(candidates)} candidate(s) found")
-                    await conn.commit()
-                    return json.dumps({
-                        "status": "matched", "strategy": strategy_label,
-                        "vendor": {"vendor_id": top[0], "name": top[1],
-                                   "phone": top[2], "category": top[3]},
-                    })
-
-                await _log_attempt(cur, ticket_id, None, "LOCATION_BASED", "NO_CANDIDATE",
-                                    "No skilled/available vendor found in service area")
-
-                # ── Strategy 6: Fallback / On-call pool ─────────────────────
-                # Skill filter (category) is ALWAYS applied, even in the fallback pool —
-                # an on-call marketplace vendor still has to actually carry the right skill tag.
-                fallback_query = """
-                    SELECT vendor_id, name, phone, category, service_area,
-                           accepts_emergency, capacity, active_jobs
-                    FROM   vendors
-                    WHERE  service_area = 'FALLBACK_POOL'
-                      AND  category = %s
-                      AND  active = TRUE
-                      AND  active_jobs < capacity
-                """
-                fallback_params = [category]
-                if is_emergency:
-                    fallback_query += " AND accepts_emergency = TRUE"
-                fallback_query += " ORDER BY active_jobs ASC"
-
-                await cur.execute(fallback_query, tuple(fallback_params))
-                fallback = await cur.fetchone()
-
-                if fallback:
-                    await _log_attempt(cur, ticket_id, fallback[0], "FALLBACK_POOL", "MATCHED",
-                                        "On-call pool vendor assigned")
-                    await conn.commit()
-                    return json.dumps({
-                        "status": "matched", "strategy": "FALLBACK_POOL",
-                        "vendor": {"vendor_id": fallback[0], "name": fallback[1],
-                                   "phone": fallback[2], "category": fallback[3]},
-                    })
-
-                # ── Strategy 7: Exhausted ────────────────────────────────────
                 await _log_attempt(cur, ticket_id, None, "EXHAUSTED", "NO_CANDIDATE",
                                     "All strategies exhausted, no vendor available")
                 await cur.execute(
@@ -534,18 +467,15 @@ async def assign_vendor(
                 )
                 await conn.commit()
 
-                # Pull attempt history for the coordinator
                 await cur.execute(
                     "SELECT strategy_used, result, reason, timestamp FROM assignment_attempts "
                     "WHERE ticket_id = %s ORDER BY timestamp ASC",
                     (ticket_id,),
                 )
-                history_rows = await cur.fetchall()
                 history = [
                     {"strategy": r[0], "result": r[1], "reason": r[2], "timestamp": str(r[3])}
-                    for r in history_rows
+                    for r in await cur.fetchall()
                 ]
-
                 return json.dumps({
                     "status": "needs_manual_assignment",
                     "strategy": "EXHAUSTED",
