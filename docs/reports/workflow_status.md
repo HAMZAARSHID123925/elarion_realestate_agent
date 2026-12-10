@@ -12,6 +12,12 @@
 >   - The property-search server starts.
 > - **New finding:** N1. Leasing loses context after the first question, so leasing still fails end to end.
 
+> **Update 2026-12-10, after Step 2 (Maintenance).**
+> - **Fixed and verified in [latest.md](latest.md) run 4:** H3, H4, H9, H10, M1, M2, M3, N2, N3, N4, plus the emergency ticket, vendor notification, `get_ticket_status` and SLA-monitor steps.
+> - **Rewritten:** the Maintenance section (code 60% → 78%, end to end 30% → 65%).
+> - **Dashboard check D** has now been run and passed. The Layer 5 table below still says "not run".
+> - **FAQ:** with the dev Pinecone namespace (`policy-docs-dev`), "Can I keep a cat?" is answered with citations. The FAQ section is not re-scored yet.
+
 **Sources**
 - Reading the code (paths below; `langgraph_agent/` is the backend root unless a path starts with `database/` or `UnitRally_Dashboard_Source/`).
 - Level 1 + Level 2 results and bug IDs from [docs/reports/latest.md](latest.md). Format checks are **F1–F10**. Scenario rows are **WA-n** (WhatsApp), **API-n** (pipeline API / approvals), **VAPI-n** and **E-n** (email). **D** is the dashboard check.
@@ -176,71 +182,69 @@ Remaining:
 
 ## Workflow 1: Maintenance
 
+> Re-scored 2026-12-10 after Step 2 (Maintenance). Evidence: [latest.md](latest.md) run 4 (Level 2 on the Neon dev branch, every WhatsApp/email/vendor send intercepted, one real Slack alert).
+
 ### a) How it works today
 
-1. **Trigger:** the orchestrator routes intent `maintenance` (or an emergency keyword) to `run_maintenance` (`app/department_nodes.py:121`). Follow-up turns enter directly through `entry_router`. The wrapper carries already-filled slots across turns and pre-fills tenant and unit from a known profile.
+1. **Trigger:** the orchestrator routes intent `maintenance` (or an emergency keyword) to `run_maintenance` (`app/department_nodes.py`). It passes the real channel and carries slots, re-ask counts and the known tenant/unit across turns.
 2. **Subgraph** (`app/core_workflows/maintenance/graph.py`):
-   - **`receptionist_node`** (`nodes/receptionist_node.py:33`) identifies the tenant with MCP `lookup_tenant`, then falls back to name and unit.
-   - **`issue_collection_node`** has the LLM fill slots: tenant, unit, category, description, permission to enter, pets.
-   - **`priority_detection_node`** applies the emergency keyword net. If emergency, it goes to **`escalation_node`** (`nodes/escalation_node.py`). That node only builds an `escalation_record` dict, logs "TODO: Live transfer integration needed here", and replies "Please stay on the line" (M3). **There is no DB write, no ticket and no alert** (C3); the only DB row comes from the conversation logger (C4).
-   - **`validation_node`**: if slots are missing, the graph ends the turn with a question. Non-answers are accepted (M2).
-   - **`request_builder_node`** builds the ticket payload.
-   - **`ticket_creation_node`** calls MCP `create_ticket` (`mcp_server.py:221`), which inserts `maintenance_tickets` plus `audit_logs` CREATE_TICKET_SUCCESS. Duplicates get CREATE_TICKET_DUPLICATE, and the node still treats them as success (H4). `source_channel` defaults to "voice" (M1).
-   - **`vendor_matching_node`** calls MCP `assign_vendor` (`mcp_server.py:381`). That runs CONTRACTED, then LOCATION_BASED (`service_area = property_id`), then EXHAUSTED, writing a `vendor_assignment_attempts` row per step. Outside P-100 the result is NEEDS_MANUAL_ASSIGNMENT (H3).
-   - **`human_approval_node`** (`nodes/human_approval_node.py`): if a vendor was matched, it calls `interrupt()` with the approval request, saved by the Postgres checkpointer. Otherwise it skips.
-   - **`vendor_assignment_node`**: on approve it calls MCP `commit_assignment`, which sets `assignment_status = ASSIGNED` and the vendor's `active_jobs + 1` and writes an audit row.
-   - **`response_generator_node`** writes the tenant reply.
-3. **Approve / reject:**
-   - `GET /api/v1/approvals` (`app/api/routers/approvals.py:55`) lists paused threads.
-   - `POST /api/v1/approvals/maintenance/decision` resumes with `Command(resume=…)`.
-   - The UI is `Approvals.tsx` (live).
-   - The tenant is **not** messaged after the decision (H9), and the vendor is never contacted.
-4. **After assignment:** staff update tickets through `PATCH /api/v1/maintenance/tickets/{id}` (`app/api/routers/maintenance.py:125`), which writes the ticket status log. **No tenant or vendor message is sent on status changes.**
-5. **SLA monitor:** `app/jobs/maintenance_monitor.py` checks unassigned tickets (emergency over 1 h, standard over 24 h) and calls `alerts.py`. It needs migration 006 and the scheduler; **`ENABLE_BACKGROUND_SCHEDULER=false`**, and 006 isn't applied (M9).
-6. **Dashboard:** `Maintenance.tsx` (live board) through `/api/v1/maintenance/tickets`; property cards through `Properties.tsx` (L2 miscount).
+   - **`receptionist_node`** identifies the tenant (MCP `lookup_tenant`, then name and unit).
+   - **`issue_collection_node`** has the LLM fill the slots. Permission to enter and pets are classified deterministically (`maintenance/yes_no.py`); the LLM's yes/no is never trusted for the question being asked.
+   - **`priority_detection_node`** applies the emergency keyword net. If emergency → **`escalation_node`**: creates an **emergency ticket** linked to the tenant (or names the open duplicate), and the department result raises an EMERGENCY escalation plus a team alert that cites the ticket. The reply fits the channel (`maintenance/replies.py`): voice says "we'll call you back right away", text says "as soon as possible". Never "stay on the line".
+   - **`validation_node`** asks for missing slots. An unclear yes/no is re-asked up to 2 times, then recorded as "unconfirmed" (M2).
+   - **`ticket_creation_node`** calls MCP `create_ticket` with the real `source_channel` (M1). A duplicate (same unit and category, ticket not finished) is its own outcome: the tenant is told the existing ticket number and status, and no second ticket is made (H4).
+   - **`vendor_matching_node`** calls MCP `assign_vendor`, which ranks candidates (`app/utils/vendor_ranking.py`): CONTRACTED for the property → same category at the property or city → general pool. Capacity and emergency capability are checked, and each tier is logged in `assignment_attempts` (H3).
+   - **`human_approval_node`** pauses with `interrupt()`; **`vendor_assignment_node`** commits on approve.
+3. **Approve / reject:** `GET /api/v1/approvals` lists paused runs; `POST /api/v1/approvals/maintenance/decision` resumes them.
+   - Approve → ASSIGNED: the vendor gets a job sheet (ticket, issue, urgency, address, tenant contact, permission/pets) and the tenant is told who was assigned.
+   - Reject: the tenant is told a coordinator is arranging a technician.
+   - The outbound notifier is `app/outbound.py`. It sends on the channel the tenant used (VAPI callers by WhatsApp) and records an audit row plus a transcript entry (H9, step 7).
+4. **While paused:** a new message no longer drops the approval (N3).
+   - An emergency or "any update?" runs on a one-off side thread.
+   - Anything else gets a holding reply naming the ticket.
+5. **After assignment:**
+   - `PATCH /api/v1/maintenance/tickets/{id}` writes `ticket_status_log`. A status or vendor change messages the tenant, and a vendor change also messages the new vendor.
+   - Tenants can ask "any update on my request?": the MCP `get_ticket_status` tool answers it, scoped to the tenant (step 8).
+6. **SLA monitor:** `app/jobs/maintenance_monitor.py` checks open unassigned tickets (including NEEDS_MANUAL_ASSIGNMENT) against 1 h (emergency) and 24 h targets. It alerts once per level. Run it as a separate worker (`python -m app.jobs.scheduler`, see `docs/operations/scheduler.md`); `--run-once maintenance_monitor` runs it once. Migration 006 is on the dev branch only.
+7. **Dashboard:** `Maintenance.tsx` board, Conversations, Overview, Escalations and Approvals all list the new rows (check D passed).
 
 ### b) Blueprint steps
 
 | Blueprint step | Status | Evidence |
 |---|---|---|
-| Collect issue | **Built** | Multi-turn slot filling worked on WhatsApp, the API and VAPI (WA-1, API-1-id, VAPI-1). Weak spots: accepts non-answers (M2); emergencies collect nothing (escalation ends the run) |
-| Create ticket | **Built** | TKT-c9db63e3 and TKT-b1604922 created and linked correctly (WA-1, API-1-id), with audit rows. Bugs: wrong `source_channel` (M1); duplicate reported as "created" (H4, VAPI-1); emergencies create **no ticket** (WA-2) |
-| Assign vendor | **Partial** | Matching, the approval interrupt and commit are all coded. Matching fails outside P-100 (H3, A1), so the approval → resume path was never exercised (A2 not run; only the 19 in-memory tests in `tests/test_approvals.py`). Vendor never notified |
-| Send tenant updates | **Partial** | Only the in-chat reply at the moment of creation. No message on approval (H9), assignment, schedule or status change; no outbound "update" function exists |
-| Track completion | **Partial** | `maintenance_tickets.status` + `ticket_status_log`; staff can PATCH status from the board. No vendor-side completion, no tenant confirmation, SLA monitor off (scheduler disabled, migration 006 missing; C3/M9). Tenants can't ask "any update?" (no status-lookup tool; the message would start a new maintenance intake) |
-| Capture invoice / photo | **Missing** | WhatsApp ignores non-text (`whatsapp_server.py:265`); Gmail skips attachments (`gmail_service.py:146`); no storage, no invoice/cost/photo columns or endpoint |
+| Collect issue | **Built** | WA-1, VAPI-1, API-1-id. The unclear permission answer ("Unit T1-101") was re-asked, then answered (WA-1). Emergencies skip collection by design and get a ticket anyway |
+| Create ticket | **Built** | TKT-892f20e6 (whatsapp), TKT-09723b9c (vapi), TKT-cc8f01f2 (api), each with the right `source_channel`. Emergency tickets TKT-d14a15c7 / TKT-dc9494a5. The duplicate was refused and the existing ticket named (WA-dup) |
+| Assign vendor | **Built** (vendor replies not handled) | All three tiers matched live: CONTRACTED V-TEST-01P, LOCATION_BASED V-TEST-02P, FALLBACK_POOL V-TEST-02G. Approve → ASSIGNED and vendor messaged (A2, API-approve); reject (REJECT). The vendor's ACCEPT/DECLINE reply is not processed yet |
+| Send tenant updates | **Built** | Tenant messaged on approve, reject and status change (PATCH → IN_PROGRESS), and recorded in audit_logs and the transcript. Sends were intercepted in the test; a real WhatsApp send was not part of this run |
+| Track completion | **Partial** | Status log + PATCH + `get_ticket_status` work (WA-update, API-N3-status). The SLA monitor ran once on dev (SUCCESS). Gaps: no worker deployed, 006 not on main, no vendor-side completion or tenant confirmation |
+| Capture invoice / photo | **Missing** | Deferred by decision (Step 2: "leave photo/invoice capture for later") |
 
 ### c) Does it work end to end now?
-**Partly: intake and ticket creation work, and nothing after that.**
-- Identification on WhatsApp/VAPI: **C2**, **H5** (WA-1, VAPI-1).
-- Database isolation: **C1**.
-- Emergencies: no ticket and no alert, **C3** (WA-2, VAPI-2); escalation on the wrong tenant, **C4**; every leak escalated CRITICAL, **H6**.
-- Vendor matching blocks the approval path: **H3** (A1, A2).
-- False "created" reply: **H4** (VAPI-1).
-- Tenant not told of the decision: **H9**.
-- Smaller: **M1**, **M2**, **M3**, **M8**; live sends blocked by **C5**.
+**Yes for intake → ticket → vendor → approval → tenant/vendor updates → status, on the dev branch.** Every Step 2 scenario passed (see latest.md run 4). Open:
+- **Vendor replies:** a vendor's ACCEPT/DECLINE isn't read.
+- **SLA monitor:** needs a deployed worker, plus migration 006 on main (planned together with 013/014 after Phase 2).
+- **Minor (not fixed):**
+  - Duplicates are detected only after the permission/pets questions.
+  - The LLM labels gas leaks inconsistently ("general" / "security").
+  - Reject leaves `assignment_status = UNASSIGNED` rather than a manual-assignment flag.
+  - While an approval is pending, "any update?" says "waiting for a technician" rather than "awaiting approval".
 
 ### d) Channels
 | WhatsApp | VAPI | Email | Dashboard |
 |---|---|---|---|
-| Intake + ticket work via name fallback (WA-1); emergency path broken (WA-2) | Intake works; caller not identified; duplicate claim (VAPI-1) | Not run (E1) | Board shows tickets (live page); approvals queue empty (A1); check D not run |
+| Leak, duplicate, "any update?", gas (real Slack alert), FAQ all pass | Leak + reject and gas pass; updates go to the caller's WhatsApp | Not rerun (shares the pipeline; replies go through the same notifier) | Check D passed; Approvals queue shows paused runs and empties after decisions |
 
 ### e) Percentages
-- **Code built: 60%.**
-- **Works end to end: 30%.**
+- **Code built: 78%** (was 60%).
+- **Works end to end: 65%** (was 30%). Not counted: a real tenant/vendor WhatsApp send (intercepted by rule), the SLA worker and 006 on main, and photo/invoice capture.
 
 ### f) To finish it
-1. Fix vendor matching: rank by property, then category, then service area, instead of an exact `service_area = property_id` filter; add real vendors per property. **(M)** Fixes H3, unblocks A2.
-2. Emergency path: create a ticket with urgency emergency, write the escalation with the correct tenant, alert a human, reply with a channel-appropriate message. **(M)** Fixes C3, M3, plus orchestrator steps 4–5.
-3. Treat `create_ticket` "duplicate" as its own outcome and tell the tenant the existing ticket number. **(S)** Fixes H4.
-4. Pass the real channel into `create_ticket`. **(S)** Fixes M1.
-5. Re-ask when a permission or pets answer is not yes/no. **(S)** Fixes M2.
-6. Message the tenant on approve, reject, assign and status change (an outbound notifier used by `approvals.py` and the ticket PATCH). **(M)** Fixes H9 and "send tenant updates".
-7. Message the vendor on assignment (WhatsApp/email with ticket details and an accept link or reply). **(M)**
-8. Add a `get_ticket_status` tool and route "any update on…" to it. **(S)**
-9. Apply migration 006 and run the scheduler as a separate worker so the SLA monitor runs. **(S)**
-10. Accept photos and documents: WhatsApp media download, email attachments, a storage bucket, `ticket_attachments` table, plus invoice amount and status fields. **(L)**
-11. Run the A2 approve/resume test (`supp.py`) after step 1. **(S)**
+1. Process vendor replies (ACCEPT/DECLINE over WhatsApp/email → assignment status, tenant told). **(M)**
+2. Deploy the scheduler worker; apply 006 to main with 013/014 after Phase 2 (backup branch first). **(S)**
+3. Check for duplicates as soon as the category is known, before the permission/pets questions. **(S)**
+4. Normalise the emergency category (gas → gas/plumbing) and set a manual-assignment flag on reject. **(S)**
+5. Accept photos and documents (WhatsApp media, email attachments, storage, `ticket_attachments`, invoice fields). **(L)** Deferred.
+6. One supervised live send to a real test phone, once the user OKs it. **(S)**
 
 ---
 
@@ -462,13 +466,13 @@ Remaining:
 | Workflow | Code built % | Works end to end % | Blocking bugs |
 |---|---|---|---|
 | Orchestrator | 88% (was 75%) | 70% (was 35%) | H8, N1, M9; live config C5, C6, L5. *Fixed in Step 1: C1, C2, C3, C4, H5, H6, H7, M4, M5, M6* |
-| 1. Maintenance | 60% | 30% | C1, C2, C3, C4, H3, H4, H5, H6, H9, M1, M2, M3, C5 (live sends) |
+| 1. Maintenance | 78% (was 60%) | 65% (was 30%) | Vendor replies not processed; SLA worker not deployed, 006 not on main; photo/invoice deferred. *Fixed in Step 2: H3, H4, H9, H10, M1, M2, M3, N2, N3, N4* |
 | 2. Rent reminder and arrears | 55% | 0% | H2, C2, H5, C3 (alerts), C5, H10 |
 | 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
 | 4. Lease / renewal and documents | 65% | 10% | H4, C2, H5, C5, H10, C3 (manager alert) |
 | 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
 | Channels (Layer 1) | 4 of 7 channels coded (WhatsApp, Email, VAPI partial; web form, tenant portal, owner and vendor messages missing) | WhatsApp/VAPI route but don't identify; Email untested | C2, C5, C6, H5, H8 |
-| Outputs (Layer 5) | Dashboard partial, audit partial, summaries missing | 4 of 12 new-UI pages live | C4, H6, M4, M7, L2; check D not run |
+| Outputs (Layer 5) | Dashboard partial, audit partial, summaries missing | 4 of 12 new-UI pages live | M7, L2; check D passed (2026-12-10) |
 
 Cross-cutting items not tied to one workflow:
 - **M8:** `PoolClosed` after a checkpointer close.
