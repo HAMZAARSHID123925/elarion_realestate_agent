@@ -137,6 +137,7 @@ async def update_ticket(
     request_id = getattr(request.state, "request_id", None)
     try:
         updates = payload.model_dump(exclude_unset=True)
+        before = await maintenance_repository.get_ticket_by_id(ticket_id)
         success = await maintenance_repository.update_ticket(ticket_id, updates)
         if not success:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
@@ -152,6 +153,10 @@ async def update_ticket(
 
         # Refetch full ticket
         ticket_data = await maintenance_repository.get_ticket_by_id(ticket_id)
+
+        # H9: tell the tenant about a status change or a newly assigned vendor.
+        await _notify_tenant_of_update(ticket_id, before or {}, ticket_data or {},
+                                       actor=f"{user.role}:{user.key_identifier}")
         status_log = await maintenance_repository.get_ticket_status_log(ticket_id)
         
         return TicketDetailResponse(
@@ -166,6 +171,16 @@ async def update_ticket(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to update maintenance ticket: {str(e)}"
         )
+
+
+async def _notify_tenant_of_update(ticket_id: str, before: dict, after: dict, actor: str) -> None:
+    from app.outbound import STATUS_CHANGED, TICKET_ASSIGNED, notify_tenant
+    old_status = str(before.get("status") or "").upper()
+    new_status = str(after.get("status") or "").upper()
+    if after.get("vendor_id") and after.get("vendor_id") != before.get("vendor_id"):
+        await notify_tenant(TICKET_ASSIGNED, ticket_id, actor=actor)
+    elif new_status and new_status != old_status:
+        await notify_tenant(STATUS_CHANGED, ticket_id, new_status=new_status, actor=actor)
 
 
 @router.get(

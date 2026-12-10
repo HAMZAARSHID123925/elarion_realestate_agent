@@ -35,6 +35,9 @@ from app.approvals import (
     conversation_id_for,
     maintenance_approval_service,
 )
+from app.outbound import (
+    NEEDS_MANUAL, TICKET_ASSIGNED, VENDOR_REJECTED, delivered, load_ticket_context, notify_tenant,
+)
 from database.audit_repository import audit_repository
 from database.conversation_repository import conversation_repository
 from database.escalation_repository import escalation_repository
@@ -128,8 +131,12 @@ async def decide_maintenance(
         request_id=getattr(request.state, "request_id", None),
     )
 
-    # Record the decision in the tenant's transcript (system line, not an AI message:
-    # the tenant is not messaged automatically from here).
+    # H9: tell the tenant what was decided, on the channel they used.
+    notice = None
+    if not result.get("still_paused") and result.get("ticket_id"):
+        notice = await _notify_tenant_of_decision(payload.decision, result, actor)
+
+    # Record the decision in the tenant's transcript (system line).
     if result.get("channel") and result.get("requester"):
         try:
             await conversation_repository.append_system_event(
@@ -146,8 +153,23 @@ async def decide_maintenance(
         ticket_id=result.get("ticket_id"),
         final_response=result.get("final_response"),
         still_paused=result.get("still_paused", False),
-        tenant_notified=False,
+        tenant_notified=delivered(notice),
+        tenant_notification_status=(notice or {}).get("status"),
     )
+
+
+async def _notify_tenant_of_decision(decision: str, result: dict, actor: str) -> dict:
+    """Approve -> 'vendor assigned' (or 'coordinator arranging' if the commit failed);
+    reject -> 'coordinator arranging a technician'."""
+    ticket_id = result["ticket_id"]
+    ctx = await load_ticket_context(ticket_id)
+    if decision == "approve":
+        assigned = bool(ctx) and str(ctx.get("assignment_status") or "").upper() == "ASSIGNED"
+        event = TICKET_ASSIGNED if assigned else NEEDS_MANUAL
+    else:
+        event = VENDOR_REJECTED
+    return await notify_tenant(event, ticket_id, channel=result.get("channel"),
+                               contact=result.get("requester"), actor=actor, ctx=ctx)
 
 
 @router.post("/escalations/{escalation_id}/decision", response_model=EscalationDecisionResponse,

@@ -614,6 +614,7 @@ class MaintenanceDecisionResponse(BaseModel):
     final_response: Optional[str] = None
     still_paused: bool = False
     tenant_notified: bool = False
+    tenant_notification_status: Optional[str] = None   # SENT | MOCKED | FAILED | SKIPPED
 
 
 class EscalationDecisionRequest(BaseModel):
