@@ -23,6 +23,7 @@ needs to change when a new channel is added; only a new adapter that also
 calls handle_request() is needed.
 """
 import re
+import uuid
 import logging
 from dataclasses import dataclass
 
@@ -196,11 +197,61 @@ async def invoke_pipeline(
     # channel -- this is what "continuing a conversation" means to the
     # checkpointer.
     config = thread_config(channel, user_id, thread_key)
+    turn_input = {"request": request, "escalation": None, "handled_by": None}
+
+    # N3: a new message must never restart a thread that is paused for a vendor
+    # approval -- a fresh run on that thread drops the pending interrupt, the
+    # approval vanishes from the queue and the tenant is asked the same
+    # questions again. Emergencies and "any update?" are single-turn paths, so
+    # they run on a one-off side thread; anything else gets a holding reply.
+    pending = await pending_vendor_approval(graph, config)
+    if pending is not None:
+        if is_emergency_text(raw_text) or wants_ticket_status(raw_text):
+            side = {"configurable": {"thread_id": f"{config['configurable']['thread_id']}:while-paused:{uuid.uuid4().hex[:8]}"}}
+            result = await graph.ainvoke(turn_input, side)
+            return result, side
+        return held_for_approval_result(pending), config
 
     # escalation is per turn: reset it so a checkpointed value from an earlier
     # turn is never raised again.
-    result = await graph.ainvoke({"request": request, "escalation": None, "handled_by": None}, config)
+    result = await graph.ainvoke(turn_input, config)
     return result, config
+
+
+HELD_FOR_APPROVAL_REPLY = (
+    "Thanks. Your request{ticket} is with our maintenance coordinator, who is approving "
+    "the technician now. I'll message you as soon as that's done. If anything becomes "
+    "dangerous (gas, fire, flooding, sparks), tell me straight away and I'll alert the team."
+)
+
+
+async def pending_vendor_approval(graph, config: RunnableConfig) -> Optional[Dict[str, Any]]:
+    """The thread's pending vendor-approval payload, plus its profile, or None."""
+    from app.approvals import is_vendor_approval  # lazy: approvals imports this module
+
+    try:
+        snapshot = await graph.aget_state(config)
+    except Exception as e:
+        logger.warning("Could not read thread state before the turn: %s", e)
+        return None
+    for intr in getattr(snapshot, "interrupts", ()) or ():
+        if is_vendor_approval(intr.value):
+            values = snapshot.values or {}
+            return {"value": intr.value, "user_profile": values.get("user_profile")}
+    return None
+
+
+def held_for_approval_result(pending: Dict[str, Any]) -> Dict[str, Any]:
+    ticket_id = (pending.get("value") or {}).get("ticket_id")
+    return {
+        "final_response": HELD_FOR_APPROVAL_REPLY.format(ticket=f" #{ticket_id}" if ticket_id else ""),
+        "user_profile": pending.get("user_profile"),
+        "intent": "maintenance",
+        "active_department": "maintenance",
+        "handled_by": "maintenance",
+        "escalation": None,
+        "held_for_approval": True,
+    }
 
 
 async def resume_pipeline(config: RunnableConfig, resume_value: Any) -> tuple[Dict[str, Any], RunnableConfig]:
@@ -264,8 +315,8 @@ async def handle_request_detailed(
             ),
         }
 
-    awaiting_approval = "__interrupt__" in result
-    if awaiting_approval:
+    awaiting_approval = "__interrupt__" in result or bool(result.get("held_for_approval"))
+    if "__interrupt__" in result:
         final_resp = "I have submitted your request for review. I will notify you as soon as it's approved."
     else:
         final_resp = result.get("final_response") or "I'm sorry, something went wrong. Please try again."
