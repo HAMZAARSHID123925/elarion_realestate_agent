@@ -293,10 +293,27 @@ async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
                     message_id=message_id,
                     profile_name=profile_name,
                 )
-            # "statuses" entries (sent/delivered/read receipts) are silently
-            # skipped -- not tenant input, nothing to process.
+            # "statuses" entries (sent/delivered/read/failed receipts) are not
+            # tenant input: one log line each, so delivery problems are visible.
+            for status in value.get("statuses", []):
+                _log_meta_status(status)
 
     return JSONResponse(content={"status": "received"}, status_code=200)
+
+
+def _log_meta_status(status: dict) -> None:
+    """One line per Meta delivery status: message id, status, error code(s)."""
+    try:
+        errors = status.get("errors") or []
+        codes = ",".join(str(e.get("code")) for e in errors) or "-"
+        detail = "; ".join(str(e.get("title") or e.get("message") or "") for e in errors)
+        line = (f"[META STATUS] id={status.get('id')} status={status.get('status')} "
+                f"to={status.get('recipient_id')} error_code={codes}")
+        if detail:
+            line += f" error={detail[:200]}"
+        (logger.warning if errors else logger.info)(line)
+    except Exception as e:  # logging must never break the webhook
+        logger.warning(f"[META STATUS] could not log status entry: {e}")
 
 
 async def _process_and_reply(from_number: str, body_text: str, message_id: str, profile_name: str):
