@@ -1,4 +1,49 @@
-# Test Report: Elarion / UnitRally (2026-12-10, run 4, after Step 2: Maintenance)
+# Test Report: Elarion / UnitRally (2026-12-10, run 4b: Phase 2 polish; run 4 below)
+
+## Run 4b: Phase 2 polish (before the live test)
+
+**Scope:** the 4 polish items, then a rerun of WA-1, WA-2, WA-dup and VAPI-2.
+- WA-1 was extended with "any update?" while paused, then a **reject**, so item 4 is shown live.
+
+**Environment:** Neon dev branch (`.env.test`). Every WhatsApp send **and every team alert** was intercepted (no real Slack this time). Main database not touched.
+
+**Commits** (one per fix, each with regression tests; full `langgraph_agent/tests` run before every commit):
+
+| Commit | Item | Fix |
+|---|---|---|
+| `e98ac3ac` | 1 | Emergency number from the property's country: US/CA 911, UK 999, PK 1122, EU 112, AU 000, … Unknown or missing country → "call your local emergency services". New **migration 015** `properties.country` (dev only; P-TEST-01/02 set to PK). `lookup_property` returns city + country; a failed lookup falls back safely. No hard-coded 1122 left in replies |
+| `d079fda4` | 2 | Emergency keywords pick the category deterministically: gas → **plumbing** (gas/plumbing contractor); fire/smoke/carbon monoxide → **safety**; flood/burst pipe → **plumbing**; sparks/shock/short circuit → **electrical**; no heat → **hvac**. Covers English, Roman Urdu and Urdu; every emergency keyword maps. The LLM value is only a fallback |
+| `03c76def` | 3 | New `duplicate_check` node runs as soon as unit + category are known (once per unit + category), before permission/pets. New read-only MCP tool `find_open_ticket` shares one query with `create_ticket`, which still re-checks |
+| `0dfbca93` | 4 | Reject writes **NEEDS_MANUAL_ASSIGNMENT** on the ticket, plus an audit row. New MCP tool `mark_needs_manual_assignment`, also used when committing an approved vendor fails; it never downgrades ASSIGNED. A matched vendor marks the ticket **PENDING_APPROVAL**, so "any update?" says "awaiting approval" |
+| `1259fb3e` | 2 follow-up | An emergency is a duplicate only of another unfinished **emergency** of the same unit + category. Without this, a routine sink-leak ticket (plumbing) would have swallowed a gas leak (now also plumbing) |
+
+**Level 1:** `langgraph_agent/tests` **458 passed**, 2 skipped (was 392). Root `tests/` unchanged (M8).
+
+### Results
+
+| Row | Expected | Result |
+|---|---|---|
+| **WA-1** leak | Ticket plumbing / whatsapp; V-TEST-01P CONTRACTED; ticket **PENDING_APPROVAL**; paused | **PASS**: TKT-c47f5626, `assignment_status` PENDING_APPROVAL, 1 interrupt |
+| **WA-1-update** (paused) | Says "awaiting approval"; approval kept | **PASS**: "Here's the latest: ticket #TKT-c47f5626 is awaiting approval: our coordinator is confirming the technician (plumbing, reported 2026-12-10)." The interrupt is still pending |
+| **WA-1-reject** | Ticket **NEEDS_MANUAL_ASSIGNMENT** in the DB + audit row; tenant told | **PASS**: ticket after reject: `NEEDS_MANUAL_ASSIGNMENT`. Audit "Ticket TKT-c47f5626 needs manual vendor assignment: coordinator rejected the proposed vendor V-TEST-01P". Tenant WhatsApp (intercepted): "…our coordinator is arranging a technician for it…" |
+| **WA-dup** | Duplicate found **before** permission/pets | **PASS**: one turn, no question asked. "You already have a request open for this: ticket #TKT-c47f5626 needs manual assignment: our coordinator is arranging a technician. I haven't created a second ticket…" No new ticket |
+| **WA-2** gas (WhatsApp) | Own emergency ticket, category plumbing, not a duplicate of the sink ticket; 1122 (property PK); text wording | **PASS**: TKT-b618fe72 plumbing / emergency / whatsapp; escalation #70 EMERGENCY / CRITICAL, alert intercepted. "…A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call emergency services on 1122." |
+| **VAPI-2** gas (phone) | Category plumbing; voice wording; 1122 | **PASS**: TKT-3b66bb44 plumbing / emergency / vapi; escalation #71. "…A member of the team will call you back right away. If anyone is in danger, … call emergency services on 1122." |
+
+In run 4 the LLM labelled the same gas leak "general" (WhatsApp) and "security" (VAPI); both channels now give **plumbing**.
+
+Other countries are covered by the Level 1 tests (911 / 999 / local-services default through `escalation_node` with a mocked property).
+
+**Notes**
+- WA-1's urgency came out "high" this run (LLM; "medium" in run 4). Urgency is still LLM-judged for non-emergencies.
+- Escalation ids jumped (#48 → #70) because Level 1 dev-branch tests also create escalations.
+- **Migration 015** is on dev only. It goes to main with 006 (and the 013/014 re-check) after Phase 2, with a backup branch. On main every property starts with no country, so replies say "local emergency services" until a country is set: existing Lahore/Peshawar properties need `country = 'PK'`.
+
+**Test data added on dev:** TKT-c47f5626 (needs manual assignment), TKT-b618fe72 and TKT-3b66bb44 (open emergencies), escalations #70 and #71. Earlier open test tickets were set to CLOSED in prep.
+
+---
+
+# Run 4 (2026-12-10, after Step 2: Maintenance)
 
 **What was tested:**
 - Level 1: the automated tests.
