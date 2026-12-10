@@ -51,7 +51,7 @@ async def test_duplicate_is_its_own_outcome(dup_mcp):
 async def test_duplicate_reply_names_existing_ticket_and_status():
     out = await response_generator_node({"ticket_creation_status": "duplicate", "existing_ticket": EXISTING})
     text = out["final_response"]
-    assert "#TKT-OLD1" in text and "coordinator to assign" in text
+    assert "#TKT-OLD1" in text and "needs manual assignment" in text
     assert "haven't created" in text
     assert "has been created" not in text and "has been logged" not in text
 

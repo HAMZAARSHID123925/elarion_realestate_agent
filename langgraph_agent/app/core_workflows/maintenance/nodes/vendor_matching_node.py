@@ -45,7 +45,7 @@ async def vendor_matching_node(state: MaintenanceState) -> Dict[str, Any]:
             return {
                 "vendor_candidate": result.get("vendor"),
                 "assignment_strategy_used": result.get("strategy"),
-                "assignment_status": "UNASSIGNED",  # still pending human approval
+                "assignment_status": "PENDING_APPROVAL",  # waits for the coordinator (human_approval_node)
             }
         elif result.get("status") == "needs_manual_assignment":
             return {

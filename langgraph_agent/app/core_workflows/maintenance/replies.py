@@ -48,9 +48,9 @@ def describe_ticket(ticket: dict) -> str:
     elif assignment == "ASSIGNED" or status == "ASSIGNED":
         state = f"has been assigned to {vendor}" if vendor else "has been assigned to a technician"
     elif assignment == "NEEDS_MANUAL_ASSIGNMENT":
-        state = "is open and waiting for our coordinator to assign a technician"
+        state = "needs manual assignment: our coordinator is arranging a technician"
     elif assignment == "PENDING_APPROVAL":
-        state = "is open and a technician assignment is waiting for approval"
+        state = "is awaiting approval: our coordinator is confirming the technician"
     else:
         state = "is open and waiting for a technician to be assigned"
     if str(ticket.get("urgency") or "").lower() == "emergency":

@@ -532,6 +532,12 @@ async def assign_vendor(
                                 f"{best['category']} vendor serving {best['service_area']}"
                                 + (" (emergency)" if is_emergency else ""))
                         await _log_attempt(cur, ticket_id, best["vendor_id"], tier.tier, "MATCHED", note)
+                        # the proposed vendor now waits for a coordinator's approval
+                        await cur.execute(
+                            "UPDATE maintenance_tickets SET assignment_status = 'PENDING_APPROVAL' "
+                            "WHERE ticket_id = %s AND COALESCE(UPPER(assignment_status), 'UNASSIGNED') <> 'ASSIGNED'",
+                            (ticket_id,),
+                        )
                         await conn.commit()
                         return json.dumps({
                             "status": "matched", "strategy": tier.tier,
@@ -632,6 +638,41 @@ async def commit_assignment(
         return json.dumps({"status": "error", "message": f"Database error: {str(e)}"})
     except Exception as e:
         return json.dumps({"status": "error", "message": f"Server error: {str(e)}"})
+
+
+@mcp.tool()
+async def mark_needs_manual_assignment(ticket_id: str, reason: str, actor: str = "human_coordinator") -> str:
+    """
+    Flag a ticket for manual vendor assignment (the coordinator rejected the
+    proposed vendor, or committing the assignment failed). Never downgrades a
+    ticket that is already ASSIGNED. Writes an audit row.
+    """
+    try:
+        db_pool = await get_pool()
+        async with db_pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "SELECT assignment_status FROM maintenance_tickets WHERE ticket_id = %s", (ticket_id,))
+                row = await cur.fetchone()
+                if not row:
+                    return json.dumps({"status": "error", "message": f"Ticket {ticket_id} not found"})
+                if str(row[0] or "").upper() == "ASSIGNED":
+                    return json.dumps({"status": "unchanged", "assignment_status": "ASSIGNED"})
+                await cur.execute(
+                    "UPDATE maintenance_tickets SET assignment_status = 'NEEDS_MANUAL_ASSIGNMENT' "
+                    "WHERE ticket_id = %s", (ticket_id,))
+                await _write_audit_log(
+                    cur,
+                    action="NEEDS_MANUAL_ASSIGNMENT",
+                    details=f"Ticket {ticket_id} needs manual vendor assignment: {reason}",
+                    actor=actor,
+                    before_state={"assignment_status": row[0]},
+                    after_state={"assignment_status": "NEEDS_MANUAL_ASSIGNMENT"},
+                )
+                await conn.commit()
+        return json.dumps({"status": "success", "assignment_status": "NEEDS_MANUAL_ASSIGNMENT"})
+    except Exception as e:
+        return json.dumps({"status": "error", "message": f"{type(e).__name__}: {e}"})
 
 
 # ── Entry point ───────────────────────────────────────────────────────

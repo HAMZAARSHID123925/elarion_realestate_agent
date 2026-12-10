@@ -74,7 +74,7 @@ export type MaintenanceTicket = {
   /** OPEN | IN_PROGRESS | RESOLVED | CLOSED (free text in the DB) */
   status: string;
   vendor_id: string | null;
-  /** UNASSIGNED | ASSIGNED | DISPATCHED | NEEDS_MANUAL_ASSIGNMENT */
+  /** UNASSIGNED | PENDING_APPROVAL | ASSIGNED | DISPATCHED | NEEDS_MANUAL_ASSIGNMENT */
   assignment_status: string;
   created_at: string | null;
 };
