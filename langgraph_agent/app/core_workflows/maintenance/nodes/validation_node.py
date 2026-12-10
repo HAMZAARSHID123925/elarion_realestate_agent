@@ -2,6 +2,7 @@ import logging
 from typing import Dict, Any
 
 from app.core_workflows.maintenance.state import MaintenanceState
+from app.core_workflows.maintenance.yes_no import MAX_REASKS, REASK_PROMPTS, UNCONFIRMED, YES_NO_SLOTS
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +43,27 @@ async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
     # Trigger ONLY if this slot was ALREADY asked on the previous turn and the user replied,
     # but extraction still left it missing. Never ask the exact same question twice!
     is_repeated_question = (last_asked == next_slot)
+
+    # M2: permission / pets need a clear yes or no. An unclear reply is asked
+    # again (at most MAX_REASKS times), then stored as "unconfirmed".
+    if is_repeated_question and next_slot in YES_NO_SLOTS:
+        counts = dict(state.get("reask_counts") or {})
+        asked_again = counts.get(next_slot, 0)
+        if asked_again < MAX_REASKS:
+            counts[next_slot] = asked_again + 1
+            logger.info(f"validation_node: unclear answer for '{next_slot}', re-asking ({counts[next_slot]}/{MAX_REASKS})")
+            return {
+                "final_response": REASK_PROMPTS[next_slot],
+                "last_asked_slot": next_slot,
+                "reask_counts": counts,
+            }
+        logger.info(f"validation_node: no clear answer for '{next_slot}' after {MAX_REASKS} re-asks; marking unconfirmed")
+        remaining_missing = [s for s in missing if s != next_slot]
+        next_prompt_slot = remaining_missing[0] if remaining_missing else None
+        out = {next_slot: UNCONFIRMED, "missing_slots": remaining_missing, "last_asked_slot": next_prompt_slot}
+        if next_prompt_slot:
+            out["final_response"] = SLOT_PROMPTS.get(next_prompt_slot, f"Please provide {next_prompt_slot}.")
+        return out
 
     if is_repeated_question and latest_human_msg and len(latest_human_msg) >= 1:
         logger.info(

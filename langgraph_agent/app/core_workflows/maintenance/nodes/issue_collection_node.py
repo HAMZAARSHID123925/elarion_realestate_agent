@@ -3,6 +3,7 @@ from typing import Dict, Any
 
 from app.constants import normalize_urgency
 from app.core_workflows.maintenance.state import MaintenanceState
+from app.core_workflows.maintenance.yes_no import UNCONFIRMED, YES_NO_SLOTS, classify_yes_no, is_clear
 from app.core_workflows.maintenance.nodes.common import (
     get_llm,
     HAS_GROQ_QUEUE,
@@ -117,23 +118,23 @@ Output ONLY the JSON object."""
                 # User gave a direct answer to the category question
                 updates["issue_category"] = "general"
 
-        # 2. Permission to enter
-        if not updates.get("permission_to_enter") and not state.get("permission_to_enter"):
-            if active_question == "permission_to_enter" or any(k in latest_lower for k in ["permission", "enter", "access"]):
-                # Negative check MUST come first so "no you cannot enter" evaluates to "no"
-                if any(k in latest_lower for k in ["no", "never", "cannot", "can't", "cant", "not allowed", "don't", "dont", "refuse", "prohibited", "only when", "absence", "presence"]):
-                    updates["permission_to_enter"] = "no"
-                elif any(k in latest_lower for k in ["yes", "yeah", "yep", "sure", "ok", "okay", "fine", "allowed", "permitted", "granted", "anytime", "go ahead", "can enter", "you can enter", "free to enter"]):
-                    updates["permission_to_enter"] = "yes"
-
-        # 3. Pets present
-        if not updates.get("pets_present") and not state.get("pets_present"):
-            if active_question == "pets_present" or any(k in latest_lower for k in ["pet", "pets", "dog", "cat", "animal"]):
-                # Negative check MUST come first so "no pets" evaluates to "no"
-                if any(k in latest_lower for k in ["no", "none", "no pet", "no pets", "nah", "nope", "don't have", "dont have", "zero"]):
-                    updates["pets_present"] = "no"
-                elif any(k in latest_lower for k in ["yes", "dog", "cat", "have pet", "have pets", "have a dog", "have a cat", "puppy", "kitten"]):
-                    updates["pets_present"] = "yes"
+        # 2 + 3. Permission to enter / pets (M2): only a clear yes or no fills
+        # these slots. The LLM's guesses ("unconfirmed", or "yes" for a reply
+        # like "Unit T1-101") are never trusted for them; validation_node
+        # re-asks when the answer is unclear.
+        for slot in YES_NO_SLOTS:
+            if is_clear(state.get(slot)) or state.get(slot) == UNCONFIRMED:
+                updates.pop(slot, None)          # already settled on an earlier turn
+                continue
+            # A bare "yes" only answers the question that was actually asked.
+            answer = classify_yes_no(slot, latest_msg) if active_question == slot else None
+            llm_value = str(updates.pop(slot, "") or "").lower()
+            if answer:
+                updates[slot] = answer
+            elif active_question != slot and is_clear(llm_value):
+                # volunteered in a longer message ("you can come in anytime"): the
+                # LLM read the whole sentence, keep its clear yes/no
+                updates[slot] = llm_value
 
         # 4. Urgency heuristic
         # Canonical urgency labels (low/medium/high/emergency) -- LLM may say "High"/"urgent".

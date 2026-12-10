@@ -25,6 +25,7 @@ class MaintenanceState(TypedDict):
     # State tracking
     missing_slots: List[str]
     last_asked_slot: Optional[str]
+    reask_counts: Optional[Dict[str, int]]          # M2: re-asks per yes/no slot (max 2)
     ticket_payload: Optional[Dict[str, Any]]
     escalation_record: Optional[Dict[str, Any]]
     ticket_creation_status: Optional[str]

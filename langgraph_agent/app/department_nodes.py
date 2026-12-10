@@ -137,7 +137,7 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
         "issue_description", "urgency", "permission_to_enter",
         "pets_present", "db_tenant_id", "db_unit_id",
         "ticket_payload", "created_ticket_id", "missing_slots",
-        "last_asked_slot",
+        "last_asked_slot", "reask_counts",
     ]:
         if prev.get(slot) is not None:
             sub_input[slot] = prev[slot]
