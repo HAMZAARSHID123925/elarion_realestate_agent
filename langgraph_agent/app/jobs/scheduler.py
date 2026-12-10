@@ -140,5 +140,24 @@ def run_standalone():
         loop.close()
 
 
+def run_once(job_name: str) -> Dict[str, Any]:
+    """Runs one registered job immediately and exits (for checks, or an external cron)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    result = asyncio.run(run_registered_job(job_name))
+    logger.info(f"[SCHEDULER] run-once '{job_name}' finished: {result}")
+    return result
+
+
 if __name__ == "__main__":
-    run_standalone()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Elarion background job worker")
+    parser.add_argument("--run-once", metavar="JOB", choices=sorted(JOB_REGISTRY),
+                        help="run one registered job now and exit (default: run the scheduler loop)")
+    args = parser.parse_args()
+    if args.run_once:
+        run_once(args.run_once)
+    else:
+        run_standalone()

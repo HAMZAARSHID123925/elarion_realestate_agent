@@ -163,13 +163,37 @@ class MaintenanceRepository:
                 await conn.commit()
                 return dict(row)
 
+    async def list_unassigned_open_tickets(self, limit: int = 500) -> List[Dict[str, Any]]:
+        """
+        OPEN tickets without a committed vendor (UNASSIGNED, NEEDS_MANUAL_ASSIGNMENT,
+        pending approval or empty), oldest first, with the SLA de-duplication columns
+        from migration 006 (last_escalated_at, escalation_level).
+        """
+        db_url = self._url()
+        async with await psycopg.AsyncConnection.connect(db_url) as conn:
+            async with conn.cursor(row_factory=dict_row) as cur:
+                await cur.execute(
+                    """
+                    SELECT ticket_id, tenant_id, property_id, unit_id, category, description,
+                           urgency, status, assignment_status, vendor_id, created_at,
+                           last_escalated_at, escalation_level
+                    FROM   maintenance_tickets
+                    WHERE  UPPER(status) = 'OPEN'
+                      AND  COALESCE(UPPER(assignment_status), 'UNASSIGNED') <> 'ASSIGNED'
+                    ORDER BY created_at ASC
+                    LIMIT %s;
+                    """,
+                    (limit,),
+                )
+                return [dict(r) for r in await cur.fetchall()]
+
     async def record_ticket_escalation(
         self,
         ticket_id: str,
         escalation_level: str
     ) -> bool:
         """
-        Dudably marks ticket as escalated with timestamp to prevent duplicate hourly alerts.
+        Durably marks ticket as escalated with timestamp to prevent duplicate hourly alerts.
         """
         db_url = self._url()
         async with await psycopg.AsyncConnection.connect(db_url) as conn:

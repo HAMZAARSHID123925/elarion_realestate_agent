@@ -155,10 +155,15 @@ class AlertService:
             "urgency": urgency,
             "unassigned_hours": unassigned_hours
         }
-        msg = f"EMERGENCY Ticket {ticket_id} ({category}) has remained UNASSIGNED for {unassigned_hours:.1f} hours! Description: {description}"
+        urgent = str(urgency).lower() in ("emergency", "high")
+        label = f"{str(urgency).upper()} ticket" if urgent else "Ticket"
+        sla = "1-hour" if urgent else "24-hour"
+        msg = (f"SLA breach: {label} {ticket_id} ({category}) has had no technician assigned for "
+               f"{unassigned_hours:.1f} hours ({sla} target). Description: {description}\n"
+               "Assign a vendor from the Maintenance board.")
         record = self._record_alert(
-            alert_type="MAINTENANCE_EMERGENCY_SLA_BREACH",
-            severity="CRITICAL",
+            alert_type="MAINTENANCE_EMERGENCY_SLA_BREACH" if urgent else "MAINTENANCE_STANDARD_SLA_BREACH",
+            severity="CRITICAL" if urgent else "HIGH",
             message=msg,
             metadata=meta
         )

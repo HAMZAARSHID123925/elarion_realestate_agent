@@ -24,7 +24,10 @@ async def check_stale_maintenance_tickets() -> Dict[str, Any]:
     logger.info("--- Starting Maintenance SLA & Stale Ticket Check ---")
 
     try:
-        open_tickets = await maintenance_repository.list_tickets(status="OPEN", limit=100)
+        # OPEN and not ASSIGNED: UNASSIGNED, NEEDS_MANUAL_ASSIGNMENT (no vendor matched or
+        # the manager rejected one), pending approval. Includes escalation_level, which
+        # list_tickets() does not select -- without it de-duplication never worked.
+        open_tickets = await maintenance_repository.list_unassigned_open_tickets()
     except Exception as e:
         # Raise instead of returning {"status": "FAILED"}: the job runner then
         # records a real failure, retries, and dead-letters/alerts -- before,
@@ -58,7 +61,7 @@ async def check_stale_maintenance_tickets() -> Dict[str, Any]:
 
         age_hours = (now - created_dt).total_seconds() / 3600.0
 
-        if assignment_status == "UNASSIGNED":
+        if str(assignment_status or "UNASSIGNED").upper() != "ASSIGNED":
             if is_urgent(urgency) and age_hours >= 1.0:  # emergency or high -> 1h SLA
                 if escalation_level == "EMERGENCY_SLA":
                     logger.debug(f"[MAINTENANCE SLA] Ticket {ticket_id} already escalated for EMERGENCY_SLA. Skipping duplicate alert.")

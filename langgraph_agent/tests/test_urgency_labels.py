@@ -55,7 +55,7 @@ async def test_sla_monitor_alerts_emergency_tickets(monkeypatch):
     alerts, escalations = [], []
 
     class FakeRepo:
-        async def list_tickets(self, *a, **k):
+        async def list_unassigned_open_tickets(self, *a, **k):
             return tickets
 
         async def record_ticket_escalation(self, ticket_id, level):
@@ -75,7 +75,7 @@ async def test_sla_monitor_raises_when_tickets_cannot_be_queried(monkeypatch):
     import app.jobs.maintenance_monitor as mm
 
     class BrokenRepo:
-        async def list_tickets(self, *a, **k):
+        async def list_unassigned_open_tickets(self, *a, **k):
             raise RuntimeError('column "last_escalated_at" does not exist')
 
     monkeypatch.setattr(mm, "maintenance_repository", BrokenRepo())
