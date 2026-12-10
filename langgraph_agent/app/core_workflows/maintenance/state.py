@@ -7,6 +7,7 @@ class MaintenanceState(TypedDict):
     
     # Input user info
     user_id: Optional[str]
+    channel: Optional[str]          # whatsapp | vapi | email | api (reply wording, source_channel)
     
     # Mandatory slots
     tenant_identity: Optional[str]

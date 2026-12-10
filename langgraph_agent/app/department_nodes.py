@@ -127,6 +127,7 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
     sub_input: Dict[str, Any] = {
         "messages": list(prev_messages) + [current_human],
         "user_id": request.user_id,
+        "channel": request.channel,
     }
 
     # On follow-up turns (active_department == "maintenance"), carry over every
@@ -178,10 +179,13 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
     record = result.get("escalation_record")
     if record:
         summary = record.get("issue") or request.raw_text
+        ticket_note = (f" (ticket {record['ticket_id']})" if record.get("ticket_id")
+                       else " (no ticket: tenant/unit not identified)")
         escalation = make_escalation(
-            EMERGENCY, f"Emergency reported: {summary}", department="maintenance",
+            EMERGENCY, f"Emergency reported: {summary}{ticket_note}", department="maintenance",
             details={"unit": record.get("unit"), "issue": record.get("issue"),
-                     "detected_reason": record.get("reason")},
+                     "detected_reason": record.get("reason"),
+                     "ticket_id": record.get("ticket_id")},
         )
 
     return {
