@@ -18,6 +18,10 @@
 > - **Dashboard check D** has now been run and passed. The Layer 5 table below still says "not run".
 > - **FAQ:** with the dev Pinecone namespace (`policy-docs-dev`), "Can I keep a cat?" is answered with citations. The FAQ section is not re-scored yet.
 
+> **Update 2026-12-11, after Phase 4 (Lease renewal & documents).**
+> - **Fixed and verified in [latest.md](latest.md) run 6:** H4 for renewal (P4-1/P4-2), manager alerts + Approvals actions, WhatsApp templates, one reminder per lease, honest document replies, live Leasing page, escalation lease (P4-10).
+> - **Rewritten:** the Workflow 4 section (code 65% → 85%, end to end 10% → 65%) and its summary row.
+
 **Sources**
 - Reading the code (paths below; `langgraph_agent/` is the backend root unless a path starts with `database/` or `UnitRally_Dashboard_Source/`).
 - Level 1 + Level 2 results and bug IDs from [docs/reports/latest.md](latest.md). Format checks are **F1–F10**. Scenario rows are **WA-n** (WhatsApp), **API-n** (pipeline API / approvals), **VAPI-n** and **E-n** (email). **D** is the dashboard check.
@@ -359,64 +363,82 @@ Remaining:
 
 ## Workflow 4: Lease / renewal and documents
 
+> **Rewritten 2026-12-11 after Phase 4 (P4-0 … P4-11), verified in [latest.md](latest.md) run 6.**
+> All scenarios ran on the Neon dev branch with every send intercepted.
+
 ### a) How it works today
 
-**Proactive path, all on Neon, scheduler off:**
-1. `lease_expiry_scan` job → `app/core_workflows/rent_renewal/lease_expiry/scheduler_entry.py` → `service.py` and `rule_engine.py`. It reads active `leases` and inserts `lease_expiry_events` (90/60/30/7-day windows, `ON CONFLICT DO NOTHING`) and a `lease_expiry_scan_runs` row. Manual trigger: `POST /api/v1/workflows/lease-expiry/scan`.
-2. `renewal_reminder_scan` job → `renewal_reminder/service.py` `run_renewal_reminder_dispatch`. It reads pending expiry events, renders `templates.py`, sends through `renewal_reminder/channels.py` (WhatsApp Graph API; token read at import, line 18), and writes `renewal_reminders`, setting the event status. Manual trigger: `POST /api/v1/workflows/renewal-reminder/scan`.
+**Proactive path (scheduler jobs, both run once on dev):**
+1. `lease_expiry_scan` writes `lease_expiry_events` for active leases in the 90/60/30/7-day windows, plus an expired-lease event.
+2. `renewal_reminder_scan` (`renewal_reminder/service.py`, P4-7):
+   - **One reminder per lease:** only the most urgent window; older events are marked SUPERSEDED.
+   - **No reminder after the tenant answered** (SKIPPED_ANSWERED).
+   - Recipients are normalized.
+   - **WhatsApp follows the 24-hour rule** (`app/whatsapp_send.py`, P4-5):
+     - free text only if the tenant wrote in the last 23.5 h;
+     - otherwise the approved Meta template (`lease_renewal_reminder`, or `lease_renewal_update` for an ended lease);
+     - otherwise nothing is sent and the status is NO_TEMPLATE.
+   - **After a WhatsApp send, the tenant's conversation is primed** with the lease, so a bare "YES" reaches the renewal workflow.
 
 **Conversational path:**
-3. Intent `rent_renewal` routes to `run_rent_renewal` (`app/department_nodes.py:262`).
-   - The known profile supplies only `tenant_id`, `tenant_name` and `unit_id`. **`lease_id`, `property_id` and `lease_end_date` are never loaded.**
-4. **Subgraph** (`app/core_workflows/rent_renewal/graph.py`):
-   - **`lease_check_node`**, then `route_entry_path`. A tenant message goes to **`intent_classification_node`**, which classifies YES, NO, NEGOTIATION or UNCLEAR. It writes `renewal_intents` **only if `lease_id` is set**, which it never is from chat.
-   - YES or NEGOTIATION goes to **`manager_notification_node`**, which calls `notify_manager_of_renewal_intent` to insert `manager_notifications`, **again only if `lease_id` is set**. Either way it returns `PENDING_MANAGER_REVIEW`, so the tenant hears "I've passed your renewal request to your property manager" (H4, WA-4, VAPI-4).
-   - NO goes to `decline_node`; UNCLEAR goes to `clarification_node`.
-   - Document stage: **`document_check_node`** (checklist from `document_tracking/config.py`), then **`document_request_node`** (asks for missing documents) or **`document_verification_node`**.
-   - **`escalation_detection_node`** / **`human_escalation_node`** go through `human_escalation/service.py`, inserting `human_escalations` + `escalation_audit_logs`.
-   - **`manager_action_node`** runs `process_manager_decision`.
-   - Everything ends at **`renewal_tracker_node`**.
-5. **Document upload:** `document_tracking/service.py` `submit_renewal_document` writes `renewal_documents`, but **nothing calls it** except a test. There is no upload endpoint, and the channels drop attachments. `GET /api/v1/documents` lists documents (`app/api/routers/documents.py`).
-6. **Manager side:**
-   - `GET /api/v1/renewals` and `/leases` (`renewals.py`, `leases.py`) list data.
-   - `manager_notifications` has **no UI and no alert send**; `notify_manager_of_renewal_intent` only inserts the row and logs.
-   - Renewal escalations appear in Approvals.
-7. **Dashboard:** `Leasing.tsx` is **demo data**.
+3. `run_rent_renewal` loads the tenant's active lease from Neon (`lease_context.py`, P4-1): lease_id, property, end date and rent. The renewal subgraph resets its per-turn state each turn.
+4. Tenant answers:
+   - **YES / NEGOTIATION** inside 90 days:
+     - writes `renewal_intents`;
+     - creates (or adds to) one open `manager_notifications` request per lease;
+     - posts a **Slack alert** (P4-4).
+     - The tenant hears "your property manager has been notified" **only when that request was saved** (P4-2).
+   - **YES / NEGOTIATION more than 90 days out:** recorded as EARLY_INTEREST. The tenant is told when renewals open (P4-3).
+   - **NO:** writes TENANT_DECLINED. The tenant is told the property team can see it.
+   - **UNCLEAR:** one clarification question. A second unclear answer is handed off to a person (RENEWAL_HANDOFF).
+   - **Unknown sender, no lease, lease unreadable, or nothing saved:** an escalation plus an honest reply (P4-2). The escalation names the lease the conversation was about (P4-10).
+5. **Manager side (P4-6):**
+   - Renewal requests appear in the dashboard **Approvals** queue with three actions: **Approve renewal / Request more info / Decline**.
+   - Endpoint: `POST /api/v1/approvals/renewals/{id}/decision`.
+   - Each decision is claimed atomically, audited (`RENEWAL_DECISION`) and recorded in the transcript.
+   - The tenant gets the outcome on their own channel: WhatsApp free text inside 24 h, else the `lease_renewal_update` template; or email.
+   - The approval message includes the document checklist.
+6. **Documents (P4-8):**
+   - The checklist and request message are kept.
+   - Nothing can be received yet, and the agent says so. WhatsApp images, documents, videos and voice notes now get an honest reply instead of being dropped. Text like "I've sent my CNIC" gets the same reply.
+   - The checklist reads `renewal_documents`, never conversation state, and the bot never marks a document VERIFIED.
+7. **Dashboard:** `Leasing.tsx` is **live** (P4-9, P4-11), from `GET /api/v1/leasing/overview`. It shows:
+   - expiring leases with their last reminder, the tenant's answer and the decision;
+   - reminder history;
+   - tenant answers;
+   - manager decisions.
 
 ### b) Blueprint steps
 
 | Blueprint step | Status | Evidence |
 |---|---|---|
-| Expiry reminders | **Partial** (code Built) | Expiry scan + reminder dispatch fully coded on Neon with dedupe; Level 1 tests pass (`test_lease_expiry_tracking` 39, `test_renewal_reminder` 14/15). Not run because the scheduler is off; WhatsApp token invalid (C5); token read at import (H10); WhatsApp recipient format must match stored phone (C2 data). Not exercised in Level 2 |
-| Collect documents | **Partial** | Checklist, request text, verification and repository coded (`test_document_tracking` 15 pass). **No way for a tenant to send a document**: WhatsApp media ignored, email attachments skipped, no upload endpoint or portal |
-| Notify manager | **Partial** | `manager_notifications` row and renewal escalations coded, but from chat nothing is written because `lease_id` is never passed (H4, WA-4, VAPI-4); no alert or message to the manager; no UI for manager notifications |
+| Expiry reminders | **Built** | Run 6 S1: 18 events → 6 reminders, one per lease (12 superseded). Template names were chosen correctly for each lease; non-allowlisted tenants were BLOCKED; T-TEST-01 got free text inside the window and its conversation was primed. A re-run sent nothing. **Live use still needs:** the two Meta templates approved, the template env vars set, and the scheduler worker running |
+| Collect documents | **Partial** (by design until Phase 8) | Checklist and honest request message; no false "received/verified" (run 6 X, `test_documents_guard`). No upload channel yet |
+| Notify manager | **Built** | Run 6 S1/S3: intent → request → Slack alert → Approvals card → approve / ask for info / decline → tenant messaged (WhatsApp sent; email BLOCKED by the test allowlist, as designed) |
 
 ### c) Does it work end to end now?
-**No.**
-- The tenant is told the manager was notified while nothing is saved: **H4** (WA-4, VAPI-4).
-- Identification blocks known-tenant context on WhatsApp/VAPI: **C2**, **H5**.
-- Proactive reminders can't go out: scheduler off, **C5**, **H10**.
-- Documents can't be received: no media handling, see the Maintenance photo task.
-- Manager not alerted: **C3** root.
-- `Leasing.tsx` is demo-only.
+**Yes on the dev branch, with sends intercepted.** S1–S5 all gave the right reply and the right DB record (latest.md run 6).
+
+Still open:
+- **Live WhatsApp reminders** need the two templates approved in Meta and `WHATSAPP_TEMPLATE_RENEWAL_REMINDER` / `WHATSAPP_TEMPLATE_RENEWAL_UPDATE` set. Until then, out-of-window reminders are recorded as NO_TEMPLATE and nothing is sent.
+- **Stale workflow capture (Phase 3 open item):** a tenant with an unfinished maintenance request who writes "I want to renew my lease" gets the maintenance question again (run 6 S5, T-TEST-02).
+- **Documents** can't be received until Phase 8.
 
 ### d) Channels
 | WhatsApp | VAPI | Email | Dashboard |
 |---|---|---|---|
-| Reply only, nothing recorded (WA-4) | Same (VAPI-4) | Not run (E4) | Leasing page demo only; renewal escalations would show in Approvals |
+| Reminders (template / 24 h text), all answers, outcome messages, honest media reply | Same pipeline; not re-run this phase | Answers and outcomes work (S3); sends BLOCKED by the test allowlist | Leasing page live; renewal requests on Approvals |
 
 ### e) Percentages
-- **Code built: 65%.**
-- **Works end to end: 10%** (intent classification and reply only).
+- **Code built: 85%** (document intake is the remaining gap).
+- **Works end to end: 65%** on dev. To go higher: Meta templates approved, the scheduler worker running in production, and document upload (Phase 8).
 
 ### f) To finish it
-1. In `run_rent_renewal`, load the tenant's active lease (lease_id, property_id, end date, rent) from Neon before invoking the subgraph. **(S)** Fixes H4 for renewal.
-2. Make `_renewal_reply` say "notified" only when `manager_notification_id` is set; otherwise escalate. **(S)** Fixes H4.
-3. Alert the manager on new `manager_notifications` and show them in the Approvals queue (approve terms / reject). **(M)**
-4. Document intake: an upload endpoint, plus WhatsApp media and email attachments calling `submit_renewal_document`. Shares the storage work with Maintenance step 10. **(L)**
-5. Run the scheduler worker; fix `channels.py:18`; normalize the recipient phone. **(S)**
-6. Make `Leasing.tsx` live (expiring leases, reminder history, intents, documents). **(M)**
-7. Run the expiry-scan and reminder-dispatch path on the dev branch with sends intercepted (it was never run in Level 2). **(S)**
+1. Create and approve the two Meta templates (text in latest.md run 6), set the env vars, and run the live WhatsApp test. **(S, user)**
+2. Run the scheduler worker in production (`app/jobs/scheduler.py`), or an external daily cron calling `--run-once lease_expiry_scan` and `--run-once renewal_reminder_scan`. **(S)**
+3. A new message on a different topic should leave an unfinished workflow (Phase 3 open item; renewal is affected too). **(M, needs a decision)**
+4. Document upload, Phase 8: an endpoint plus WhatsApp media and email attachments calling `submit_renewal_document`; a person marks documents VERIFIED. **(L)**
+5. Timestamps on Approvals / escalations are sent without a timezone, so "x ago" is wrong west of GMT (the Leasing page is fixed: P4-11). **(S)**
 
 ---
 
@@ -469,7 +491,7 @@ Remaining:
 | 1. Maintenance | 78% (was 60%) | 65% (was 30%) | Vendor replies not processed; SLA worker not deployed, 006 not on main; photo/invoice deferred. *Fixed in Step 2: H3, H4, H9, H10, M1, M2, M3, N2, N3, N4* |
 | 2. Rent reminder and arrears | 55% | 0% | H2, C2, H5, C3 (alerts), C5, H10 |
 | 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
-| 4. Lease / renewal and documents | 65% | 10% | H4, C2, H5, C5, H10, C3 (manager alert) |
+| 4. Lease / renewal and documents | 85% | 65% | Meta templates not yet approved; scheduler worker not running in production; stale-workflow capture (Phase 3 item); document upload (Phase 8) |
 | 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
 | Channels (Layer 1) | 4 of 7 channels coded (WhatsApp, Email, VAPI partial; web form, tenant portal, owner and vendor messages missing) | WhatsApp/VAPI route but don't identify; Email untested | C2, C5, C6, H5, H8 |
 | Outputs (Layer 5) | Dashboard partial, audit partial, summaries missing | 4 of 12 new-UI pages live | M7, L2; check D passed (2026-12-10) |

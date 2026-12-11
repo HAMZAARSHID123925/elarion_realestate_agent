@@ -1,53 +1,148 @@
-# Test Report: Elarion / UnitRally (2026-12-10, run 5: Phase 3, first live WhatsApp test)
+# Test Report: Elarion / UnitRally (2026-12-11, run 6: Phase 4, lease renewal & documents)
 
-**Previous report:** run 4 and run 4b (2026-12-10) are kept, unchanged, in [run4_2026-12-10.md](run4_2026-12-10.md).
+**Previous reports:** run 5 (Phase 3 live WhatsApp test) is in [run5_2026-12-10.md](run5_2026-12-10.md); runs 4 and 4b are in [run4_2026-12-10.md](run4_2026-12-10.md).
 
-## Run 5: Phase 3, live WhatsApp test (2026-12-10, 11:20–12:12 PKT server time)
+## Summary
 
-**Scope:** the first test with **real** WhatsApp sends, scenarios L1–L6, on the **Neon dev branch** (`langgraph_agent/.env.test`). The user sent each message from their phone; the bot's replies, the vendor message and one Slack alert went out for real.
+- **Fixes:** Phase 4 is built: 12 fix/feature commits (P4-0 … P4-11) on `new-frontend`, each with regression tests.
+- **Tests:** the full backend suite gives **548 passed, 2 skipped**. The dashboard type-checks and builds.
+- **Dev scenarios:** S1–S5 all gave the right reply and the right database record. Run on the **Neon dev branch** (`.env.test`), with **every outbound send intercepted**: WhatsApp Graph API, Slack webhook and email were recorded, not sent. Only the LLM (Groq) was real.
+- **Scenario run bugs:** two were found and fixed: P4-10 (escalation pointed at the wrong lease) and P4-11 (Leasing page times).
+- **Open items** are listed at the end. The main one for you: **create the two WhatsApp templates in Meta** (exact text below) before the live test.
 
-**Result, as recorded by the user:** Phase 3 complete, all live tests passed. L1 and L2 passed on a retest after two live-only bugs were fixed (below). L6's purpose (a message from the second number is recognised as Test Tenant Two) passed. L6 also showed an open finding, and its ticket was never finished: see L6.
+## Commits
 
-### Setup
+| ID | Commit | What changed |
+|---|---|---|
+| P4-0 | `6fd1a0e3` | The Slack webhook URL is no longer written to the logs (HTTP client loggers at WARNING) |
+| P4-1 | `03d50881` | **H4:** `run_rent_renewal` loads the tenant's active lease (lease_id, property, end date, rent) from Neon before the subgraph; per-turn state reset |
+| P4-2 | `c1256d06` | "Your property manager has been notified" only when the request row was saved; otherwise an escalation and an honest reply (unknown sender, no lease, lease unreadable, not recorded, still unclear) |
+| P4-3 | `b733a9af` | YES / negotiation more than 90 days before the end date → EARLY_INTEREST, tenant told when renewals open |
+| P4-4 | `f2c67151` | Slack alert on every renewal intent (YES / NEGOTIATION); one open request per lease, later messages added to it |
+| P4-5 | `672db75a` | WhatsApp template sending (name + parameters); free text only inside the 24-hour window; NO_TEMPLATE otherwise |
+| P4-6 | `5a46191a`, `adee460e` | Renewal requests in the Approvals queue: **Approve renewal / Request more info / Decline**; tenant messaged with the outcome on their channel; audited |
+| P4-7 | `74ec257f` | Reminders: one per lease, none after an answer, WhatsApp via template, conversation primed so "YES" reaches renewal |
+| P4-8 | `86b9cce1` | The agent never claims it received a document: honest reply to media and to "I've sent my CNIC"; checklist reads the DB; no auto-VERIFIED |
+| P4-9 | `b3a08c4f` | Live Leasing page (`GET /api/v1/leasing/overview`) |
+| P4-10 | `a5d5eec0` | Escalations record and alert the lease the conversation was about (found in S4) |
+| P4-11 | `4884a9bd` | Leasing page: true "x ago" times (UTC) and "lease ended" label (found in the page check) |
+
+## Dev data used
+
+| Tenant | Contact | Lease | Ends (days left on 2026-12-11) | Used for |
+|---|---|---|---|---|
+| T-TEST-01 Test Tenant One | +923710151072 (WhatsApp, allowlisted) | L-TEST-01, PKR 55,000 | 2027-01-31 (51) | S1 |
+| T-100 Hamza Arshid (seed) | +923001234567 (not allowlisted) | L-003 nearest of 5 leases, PKR 95,000 | 2026-12-24 (13) | S4, S2 |
+| T-101 John Doe (seed) | tenant@example.com (email) | L-002, PKR 120,000 | 2027-01-23 (43) | S3 |
+| T-TEST-02 Test Tenant Two | +923245096264 | L-TEST-02 | 2027-06-30 (201) | S5 |
+
+For the run, the harness set `WHATSAPP_TEMPLATE_RENEWAL_REMINDER=lease_renewal_reminder` and `WHATSAPP_TEMPLATE_RENEWAL_UPDATE=lease_renewal_update`, as if both templates were approved.
+
+## Scenarios
+
+### S1: expiring lease → reminder → YES → manager approves → tenant told: **PASS**
 
 | Step | Result |
 |---|---|
-| Credentials in `.env.test` | `WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID`: **OK** (Graph API call succeeded). `WHATSAPP_APP_SECRET`: **OK** |
-| Number change | T-TEST-02 is now `+923245096264` (replaces `+923119051194`, removed from tenants, vendors and test fixtures). V-TEST-01P, V-TEST-01G, V-TEST-02P and V-TEST-02G all use `+923245096264` |
-| Send block | New `OUTBOUND_ALLOWLIST=+923710151072,+923245096264` (commit `4cb3741d`): WhatsApp or email to any other recipient returns BLOCKED before any network call. The launcher also blocked all email at the HTTP layer and let Slack through |
-| Signatures | `VALIDATE_META_SIGNATURE=true`. Through ngrok, a post with no signature or a wrong one got HTTP 403 |
-| Servers | Core API (8080) and WhatsApp server (8003), both on `.env.test`; connections to the main database refused. ngrok on 8003. Rent reminder scheduler off |
-| Meta | Callback `https://pueblo-stellar-creme.ngrok-free.dev/whatsapp/webhook`, subscribed to `messages`. Meta test number, so `+923245096264` was added to the test recipient list |
-| Warm-up | "hello" from `+923245096264` at 11:22:31 → reply in 10 s, recognised as Test Tenant Two (U-TEST-02). Opened the 24-hour window for the vendor message |
+| `lease_expiry_scan` (run-once) | 8 leases scanned, **18 events** created, 0 errors |
+| `renewal_reminder_scan` (run-once) | 18 events → **one reminder per lease** (6), 12 SUPERSEDED. Details below. |
+| T-TEST-01: "YES" | Reply: *"Thanks, Test. I've recorded that you'd like to renew your lease for 1 Test Street, Lahore (it ends on 31 January 2027), and your property manager has been notified. They'll review it and get back to you here with the renewal terms."*<br>DB: `renewal_intents` #1 YES / PENDING_MANAGER_REVIEW; `manager_notifications` #7 RENEWAL_INTENT_YES / PENDING, alert DISPATCHED.<br>Slack (intercepted): *"Renewal request #7: Test Tenant One (T-TEST-01) wants to renew · Lease L-TEST-01, 1 Test Street, Lahore, ends 2027-01-31, rent PKR 55,000/month · Tenant said on whatsapp: "YES" · Open the Approvals page…"* |
+| Manager approves (`POST /api/v1/approvals/renewals/7/decision`, note "Same rent for 12 months.") | HTTP 200, #7 → **APPROVED**, audit `RENEWAL_DECISION`.<br>Tenant message sent as WhatsApp free text (inside 24 h), intercepted: *"Hi Test, an update on your lease renewal for 1 Test Street, Lahore: Your property manager has approved the renewal of your lease (the current lease ends on 31 January 2027). We'll send you the new lease agreement to sign. Please have these documents ready: Signed Renewal Lease Agreement, Government CNIC / National ID Copy. We'll tell you how to send them; documents can't be received in this chat yet. Note from your property manager: Same rent for 12 months. If you have any questions, just reply here."* |
 
-### Results
+Reminder dispatch details:
 
-| Row | What was sent | Expected | Actual | Reply time | Result |
-|---|---|---|---|---|---|
-| **L1** (first try) | Leak report from `+923710151072`, "yes", "no pets" | Ticket, vendor proposed, paused | TKT-ad230ea9 plumbing, PENDING_APPROVAL, V-TEST-01P proposed, paused | 16 s / 8 s / 8 s | PASS (superseded by the retest after L2 failed) |
-| **L1** (earlier attempt from `+923245096264`) | Sink leak | New routine ticket | "You already have emergency ticket #TKT-3b66bb44": an old gas **emergency** (gas is now plumbing) swallowed a routine leak | – | **FAIL, live only.** Fixed in `32e12534`: routine and emergency tickets are never duplicates of each other |
-| **L3** (before approval) | "Any update on my request?" | "awaiting approval" | "Here's the latest: ticket #TKT-ad230ea9 is awaiting approval: our coordinator is confirming the technician (plumbing, reported 2026-12-10)." Still paused | 7 s | **PASS** |
-| **L2** (first try) | Approve TKT-ad230ea9 on the dashboard | Vendor ASSIGNED; vendor + tenant messaged | Decision recorded as approve, but `commit_assignment` failed: "MCP Client not connected". The core API never connected its MCP clients at startup (only the WhatsApp server did); earlier tests ran in one process. Ticket stayed PENDING_APPROVAL; no vendor send; tenant got the "coordinator is arranging a technician" text | – | **FAIL, live only.** Fixed in `88e8b7da`: the core API connects both MCP clients at startup. TKT-ad230ea9 set to CANCELLED on dev |
-| – | – | – | Meta delivery statuses reached the webhook but were not logged | – | Added in `74502666`: one `[META STATUS]` line per status (message id, status, recipient, error code) |
-| **L1** (retest) | Leak report from `+923710151072`, "Yes", "No" | Ticket, vendor proposed, paused | **TKT-563972b0**: T-TEST-01 / U-TEST-01 / P-TEST-01, plumbing, medium, OPEN, **PENDING_APPROVAL**, permission yes, pets no, channel whatsapp. Approvals queue: paused on `whatsapp:923710151072`, V-TEST-01P Test Plumbing One (contracted) | 15 s / 7 s / 8 s; Meta: delivered, read | **PASS** |
-| **L2** (retest) | Approve TKT-563972b0 at 11:57:24 | Vendor ASSIGNED; job message to the vendor; "assigned" to the tenant | ASSIGNED to V-TEST-01P. Vendor message to `+923245096264` at 11:57:31 (7 s), tenant message to `+923710151072` at 11:57:34 (10 s); Meta: sent → read, no error code. Audit: CREATE_TICKET_SUCCESS → ASSIGN_VENDOR → MAINTENANCE_APPROVAL_DECISION → VENDOR_NOTIFIED (SENT) → TENANT_NOTIFIED (SENT) | Approve click returned in **14.8 s** | **PASS** |
-| **L3** (after approval) | "Any updates of my request" | Assigned + vendor | "Here's the latest: ticket #TKT-563972b0 has been assigned to Test Plumbing One (contracted P-TEST-01) (plumbing, reported 2026-12-10)." | 7 s | **PASS** |
-| **L4** | "I smell gas in the hallway" | Emergency ticket, 1122, real Slack alert, separate from the routine ticket | **TKT-0cc78990** plumbing / emergency / OPEN, separate from TKT-563972b0. Escalation **#75** EMERGENCY / CRITICAL on T-TEST-01 / P-TEST-01 / L-TEST-01. Reply: "This sounds like an emergency. I've logged it as an emergency ticket, #TKT-0cc78990, and I'm alerting our property team now… call emergency services on 1122." **Slack webhook HTTP 200** | 14 s; alert after 10 s | **PASS** |
-| **L5** | "Can I keep a cat?" | Pet-policy answer, no ticket, no hand-off | "Yes, you may keep a cat… up to two domestic pets per unit… prior written approval… register the cat within 7 days with proof of vaccination (Pet Policy, Sec. 1; Sec. 3)." FAQ workflow, Pinecone `elarion-faq` / `policy-docs-dev`. No ticket, no escalation | 20 s (slowest) | **PASS** |
-| **L6** | From `+923245096264`: "hi the light in my kitchen is not working" | Recognised as Test Tenant Two; new request | Recognised as Test Tenant Two (no name/unit questions). But the message was absorbed into a half-finished **plumbing** request (started when the vendor phone replied "okay i will approve this job", see finding 1): "Resuming active workflow for department: maintenance"; jumped to the pets question, never asked permission to enter. The run stopped (machine low on memory, all three background processes stopped) before the final answer, so no U-TEST-02 ticket was created | 6 s | Identification **PASS**; open finding 3 |
+| Lease | Window | Channel | Result |
+|---|---|---|---|
+| L-TEST-01 | 60-day | WhatsApp | **SENT** as free text (the tenant wrote within 24 h); conversation **PRIMED** |
+| L-001 | 90-day | WhatsApp | template `lease_renewal_reminder` built → BLOCKED (not on OUTBOUND_ALLOWLIST) |
+| L-003 | 30-day | WhatsApp | template `lease_renewal_reminder` → BLOCKED (allowlist) |
+| L-005 | lease ended | WhatsApp | template `lease_renewal_update` → BLOCKED (allowlist) |
+| L-002, L-004 | 60-day, lease ended | email | BLOCKED (allowlist) |
 
-### Found only live
+A second `renewal_reminder_scan` found 0 pending events and sent nothing.
 
-| # | Finding | Status |
-|---|---|---|
-| – | Gas emergency swallowed a routine leak as its "duplicate" | Fixed `32e12534` |
-| – | Core API never connected to MCP, so a dashboard approval could not commit the vendor | Fixed `88e8b7da` |
-| – | Meta delivery statuses not logged | Fixed `74502666` |
-| 1 | **Vendor replies are not processed.** The vendor's "okay i will approve this job" was read as Test Tenant Two starting a maintenance request ("What type of issue are you experiencing?"). With a real vendor on their own number, the bot would treat them as an unknown sender | Open (vendor channel not built) |
-| 2 | **Approve click takes 14.8 s**: the commit and both WhatsApp sends run before the response | Open (small: send after responding) |
-| 3 | **A new problem in the middle of an unfinished request is absorbed into it** (electrical light folded into a plumbing request; permission question skipped) | Open |
-| 4 | The Slack alert's metadata had `lease_id: None` (the escalation row itself has L-TEST-01): the alert is built before the lease is filled in | Open (minor) |
-| 5 | **Security: the Slack webhook URL was written in plain text to the server log.** The HTTP client logs every request URL at INFO level, and for a Slack webhook the URL is the secret | Fixed in Phase 4 (`P4-0`, see the next run). The user may want to regenerate the webhook in Slack and update `.env` / `.env.test` |
-| 6 | The final "submitted for review" message has no ticket number | Open (minor) |
+### S2: NO: **PASS**
+T-100: *"No, I won't renew my lease, I'm moving out at the end"*
+- Reply: *"Thank you for letting us know. I've recorded that you don't plan to renew your lease for 123 Main St Building, which ends on 24 December 2026. Your property team can see this in their records. If you change your mind before then, just message us here."*
+- DB: `renewal_intents` #4 NO / TENANT_DECLINED on **L-003**, the nearest of T-100's five leases. No manager request; it shows on the Leasing page.
 
-**Test data on dev after run 5:** TKT-563972b0 (ASSIGNED, V-TEST-01P), TKT-0cc78990 (open emergency), escalation #75; TKT-ad230ea9 and the run 4b tickets CANCELLED. Test Tenant Two's maintenance conversation is left mid-request (at the pets question).
+### S3: NEGOTIATION ("can you lower the rent?"), by email: **PASS**
+| Step | Result |
+|---|---|
+| T-101: "I'd like to renew my lease, but can you lower the rent?" | Reply: *"Thanks, John. I've recorded that you'd like to discuss the renewal terms for 123 Main St Building, and your property manager has been notified. They'll review your request and reply to you here. Your current lease and rent stay as they are until then (the lease ends on 23 January 2027)."*<br>DB: intent #5 NEGOTIATION; request #8 RENEWAL_NEGOTIATION / PENDING. Slack alert: *"…wants to discuss the renewal terms…"* |
+| Manager: **Request more info**, "What rent and term are you proposing?" | #8 → INFO_REQUESTED. Tenant email built ("…needs a little more information before deciding: What rent and term are you proposing? Please reply…") → BLOCKED by the test allowlist, shown on the card as "Not sent" |
+| T-101: "I could do 50000 a month for 12 months." | Reply: *"Thanks, John. I've added this to your open renewal request…"*<br>DB: intent #6; request #8 now holds 2 messages.<br>Slack: *"Update on renewal request #8 … Asked for: proposed rent PKR 50,000, 12-month term"* |
+| Manager: **Decline**, "We can't lower the rent this year." | #8 → DECLINED, audited. Tenant email built ("…has decided not to renew your lease, which ends on 23 January 2027. Their note: …") → BLOCKED (allowlist) |
+
+### S4: UNCLEAR: **PASS** (after P4-10)
+T-100: *"Not sure if I want to renew my lease"*
+- Reply: *"Thanks for your message, Hamza. Your lease for 123 Main St Building ends on 24 December 2026. Would you like to renew it? Reply YES to renew, NO if you plan to move out, or tell me what you'd like to change…"*
+- DB: intent #2 UNCLEAR / CLARIFICATION_REQUIRED.
+
+T-100: *"hmm maybe, let me think"*
+- Reply: *"Sorry, I still couldn't tell whether you'd like to renew. I've asked a member of our property team to contact you to talk it through."*
+- DB: escalation RENEWAL_HANDOFF, plus a Slack alert.
+- **Bug found:** escalation #113 was linked to **L-007** (T-100's latest lease, ending 2028), not L-003. Fixed in **P4-10**. Re-run: escalation #122 and its alert name **L-003**.
+
+### S5: "I want to renew" from a tenant with no expiring lease: **PASS** (logic), with a finding
+- **Fresh conversation:** reply *"Thanks, Test. Your current lease for 2 Test Street, Lahore runs until 30 June 2027, so it isn't due for renewal yet. Renewals open 90 days before the end date, on 1 April 2027, and we'll message you then. I've noted that you'd like to renew."* DB: intent #7 YES / **EARLY_INTEREST**; no manager request, no alert.
+- **T-TEST-02's real WhatsApp thread:** reply *"Are there any pets in the unit? Please reply Yes or No."* The thread still holds the unfinished maintenance request from the Phase 3 live test (L6), so the renewal message was taken as an answer to it. This is the **open Phase 3 finding** "new message absorbed into an unfinished request"; renewal is affected too. Not fixed here: it needs a design decision (below).
+
+### Extra checks
+- **Document claim:** T-TEST-01, *"I've sent my CNIC"*, got *"Thanks for letting me know. I can't receive documents in this chat yet, so nothing has been received on our side. Please keep them ready: your property team will tell you how to send them."* The workflow did not run.
+- **Leasing page** (headless browser, live dev data, all writes blocked): every check passed.
+  - 6 expiring leases, matching the API.
+  - L-TEST-01 shows Approved; L-002 shows Declined.
+  - Reminder, answer and decision lists match the API.
+  - No demo label, no page errors.
+- **Approvals page:** the "Renewal requests" section renders (0 pending, since both requests were decided).
+
+## WhatsApp templates to create in Meta
+
+Create both in WhatsApp Manager → Message templates:
+- **Category:** Utility.
+- **Language:** English (`en`).
+- **Body:** exactly as below. Variables are numbered in order.
+- No header, footer or buttons needed.
+
+After approval, set in `langgraph_agent/.env` (and `.env.test` for the live test):
+```
+WHATSAPP_TEMPLATE_RENEWAL_REMINDER=lease_renewal_reminder
+WHATSAPP_TEMPLATE_RENEWAL_UPDATE=lease_renewal_update
+WHATSAPP_TEMPLATE_LANGUAGE=en
+```
+
+**1. `lease_renewal_reminder`**: the proactive reminder when the tenant hasn't written in the last 24 h.
+```
+Hi {{1}}, your lease for {{2}} ends on {{3}}, which is {{4}} days from now. Would you like to renew it? Reply YES to renew, NO if you plan to move out, or tell us what you would like to discuss.
+```
+Sample values for Meta's review: {{1}} `Ali`, {{2}} `1 Test Street, Lahore`, {{3}} `31 January 2027`, {{4}} `51`.
+
+**2. `lease_renewal_update`**: the manager's decision (and an ended-lease reminder) outside the 24 h window.
+```
+Hi {{1}}, there is an update on your lease renewal for {{2}}: {{3}} Reply to this message if you have any questions.
+```
+Sample values: {{1}} `Ali`, {{2}} `1 Test Street, Lahore`, {{3}} `Your property manager has approved the renewal of your lease.`
+
+Until both are approved, a reminder or decision for a tenant who hasn't written in 24 h is recorded as **NO_TEMPLATE** and **not sent**. The Leasing page and the Approvals card show "Not sent".
+
+## Test data written on the dev branch
+- `lease_expiry_events` 18
+- `renewal_reminders` 6
+- `renewal_intents` #1–#7, plus 2 UNCLEAR rows from the S4 re-run
+- `manager_notifications` #7 (APPROVED) and #8 (DECLINED)
+- `human_escalations` #110–#113 and #122
+  - #110–#112 are unknown-sender handoffs from a first harness pass in which the tenant-lookup client wasn't connected. The agent's honest fallback worked, but these aren't real cases.
+  - All are still OPEN on the Approvals page: resolve or dismiss them, or tell me to.
+- Extra checkpoint threads: `whatsapp:923245096264:p4-fresh` and `whatsapp:923001234567:p4-recheck`.
+
+## Open items
+1. **Meta templates:** create the two above; then the short live WhatsApp test. *(you)*
+2. **Stale-workflow capture** (Phase 3 item, seen again in S5): a new message on another topic is absorbed by an unfinished maintenance request. Options:
+   - (a) classify each message first and leave the workflow when the topic clearly changes;
+   - (b) expire unfinished drafts after N hours;
+   - (c) both.
+   *Your decision.*
+3. **Scheduler in production:** the jobs work with `--run-once`. Production needs the worker process, or a daily cron calling it.
+4. **Timestamps without a timezone** on Approvals / escalations (and probably other pages): "x ago" is wrong west of GMT. The Leasing page is fixed (P4-11); the shared serializer is not.
+5. **Document upload:** Phase 8.
