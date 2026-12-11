@@ -2,7 +2,7 @@
 Tests for the Layer-3 department wrappers in app/department_nodes.py:
   - run_rent_renewal returns the subgraph's real reply and carries renewal
     state across turns (multi-turn clarification -> confirmation).
-  - run_rent_reminder returns a reply generated from the subgraph result.
+  - (run_rent_reminder: see test_rent_conversation.py, P5-5)
 No network, no database: classifier is mocked, graphs use MemorySaver.
 """
 import os
@@ -21,7 +21,6 @@ import importlib
 # resolve the module object explicitly.
 icn = importlib.import_module("app.core_workflows.rent_renewal.nodes.intent_classification_node")
 from app.core_workflows.rent_renewal.graph import build_rent_renewal_graph
-from app.core_workflows.rent_reminder.graph import build_rent_reminder_graph
 
 
 def _request(text, user_id="+923001234567"):
@@ -114,47 +113,3 @@ async def test_rent_renewal_ignores_other_department_result(renewal_graph, monke
     out = await dn.run_rent_renewal(state, {"configurable": {"thread_id": "t-2"}})
     assert "don't plan to renew" in out["final_response"]  # decline_node, not a stale result
     assert out.get("escalation") is None
-
-
-@pytest.fixture
-def reminder_graph(monkeypatch):
-    import app.core_workflows.rent_reminder.nodes as rr_nodes
-    import app.core_workflows.rent_reminder.notifications as rr_notif
-    db_writes, sent = [], []
-    monkeypatch.setattr(rr_nodes, "update_tenant_reminder_status", lambda **kw: db_writes.append(kw))
-
-    async def fake_dispatch(recipient, subject, body, channel="email"):
-        sent.append(recipient)
-        return {"success": True, "status": "MOCKED", "channel": channel, "recipient": recipient}
-
-    monkeypatch.setattr(rr_notif, "dispatch_reminder", fake_dispatch)
-    graph = build_rent_reminder_graph(checkpointer=MemorySaver())
-
-    async def get_graph():
-        return graph
-
-    monkeypatch.setattr(dn, "_get_rent_reminder_graph", get_graph)
-    return SimpleNamespace(db_writes=db_writes, sent=sent)
-
-
-@pytest.mark.asyncio
-async def test_rent_reminder_reply_generated_from_result(reminder_graph, monkeypatch):
-    from datetime import date
-    tenant = {
-        "tenant_id": "T-101", "tenant_name": "Ali", "tenant_phone": "+923001234567",
-        "property_address": "Unit 1", "rent_amount": 45000.0, "rent_due_date": date.today().isoformat(),
-        "payment_status": "overdue",
-    }
-    monkeypatch.setattr(dn, "get_tenant_by_contact", lambda contact: tenant)
-    out = await dn.run_rent_reminder({"request": _request("I will pay friday")},
-                                     {"configurable": {"thread_id": "t-rr"}})
-    assert out["final_response"] != "Your rent reminder inquiry has been processed."
-    assert "45,000.00" in out["final_response"]
-    assert reminder_graph.sent == []  # replied in chat, no duplicate WhatsApp
-
-
-@pytest.mark.asyncio
-async def test_rent_reminder_unknown_tenant(reminder_graph, monkeypatch):
-    monkeypatch.setattr(dn, "get_tenant_by_contact", lambda contact: None)
-    out = await dn.run_rent_reminder({"request": _request("rent?")}, {"configurable": {"thread_id": "t-u"}})
-    assert "find a rent account" in out["final_response"]

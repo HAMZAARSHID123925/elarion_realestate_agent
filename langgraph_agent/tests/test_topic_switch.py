@@ -58,9 +58,15 @@ async def test_short_answers_continue_without_the_llm(monkeypatch, text):
 async def test_classifier_decides_longer_messages_with_context(monkeypatch):
     llm = LLM('{"continues": false, "topic": "rent"}')
     monkeypatch.setattr(ts, "_llm", lambda: llm)
-    d = await ts.classify_against_workflow("maintenance", PETS_Q, "how much do I owe for this month?")
+    d = await ts.classify_against_workflow("maintenance", PETS_Q, "what was the total on my last month's statement?")
     assert d.switch and d.topic == "rent"
     assert PETS_Q in llm.calls[0] and "maintenance request" in llm.calls[0]
+
+    # P5-5: balance questions match the rent keywords and switch without the LLM
+    llm0 = LLM(error=RuntimeError("must not be called"))
+    monkeypatch.setattr(ts, "_llm", lambda: llm0)
+    d = await ts.classify_against_workflow("maintenance", PETS_Q, "how much do I owe for this month?")
+    assert d.switch and d.topic == "rent" and not llm0.calls
 
     llm2 = LLM('{"continues": true, "topic": "maintenance"}')
     monkeypatch.setattr(ts, "_llm", lambda: llm2)

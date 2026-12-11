@@ -186,6 +186,39 @@ class AlertService:
         record["status"] = self._post_team_webhook(msg, meta)
         return record
 
+    def send_payment_claim_alert(
+        self,
+        payment_id: Optional[int],
+        tenant_name: Optional[str],
+        tenant_id: str,
+        lease_id: str,
+        property_address: Optional[str],
+        amount_text: str,
+        reference: Optional[str] = None,
+        method: Optional[str] = None,
+        due_text: str = "",
+        tenant_text: str = "",
+        channel: Optional[str] = None,
+        update: bool = False,
+    ) -> Dict[str, Any]:
+        """Tells the team a tenant says they paid (P5-5): staff confirm or reject it
+        on the Rent page. record["status"] is DISPATCHED | LOGGED_ONLY | FAILED."""
+        head = "Update on payment claim" if update else "Payment claim"
+        lines = [
+            f"{head} #{payment_id}: {tenant_name or tenant_id} ({tenant_id}) says they paid {amount_text}"
+            + (f" by {method}" if method else "") + (f", reference {reference}" if reference else ""),
+            f"Lease {lease_id}, {property_address or ''}: {due_text}".rstrip(", :"),
+        ]
+        if tenant_text:
+            lines.append(f'Tenant said{f" on {channel}" if channel else ""}: "{tenant_text[:300]}"')
+        lines.append("Not confirmed yet: open the Rent page to confirm or reject it.")
+        msg = "\n".join(lines)
+        meta = {"payment_id": payment_id, "tenant_id": tenant_id, "lease_id": lease_id, "channel": channel,
+                "update": update}
+        record = self._record_alert(alert_type="RENT_PAYMENT_CLAIM", severity="MEDIUM", message=msg, metadata=meta)
+        record["status"] = self._post_team_webhook(msg, meta)
+        return record
+
     def send_maintenance_emergency_alert(
         self,
         ticket_id: str,

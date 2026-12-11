@@ -48,6 +48,12 @@ RENT_REMINDER_KEYWORDS = [
     "rent is overdue", "rent overdue", "overdue rent", "late rent", "rent is late",
     "rent reminder", "reminder that my rent", "will pay on", "pay my rent on", "pay rent on",
     "kiraya late", "kiraya baqi", "kiraya der", "kiraya agle",
+    # P5-5: balance questions and payment claims
+    "how much do i owe", "how much rent do i owe", "how much is my rent", "how much do i have to pay",
+    "my balance", "rent balance", "outstanding rent", "outstanding balance", "rent due", "is my rent due",
+    "i paid", "i have paid", "i've paid", "i already paid", "i have already paid", "paid the rent", "paid my rent",
+    "rent is paid", "rent has been paid", "payment done", "payment is done", "payment made", "made the payment",
+    "transferred the rent", "sent the rent", "kiraya ada", "kiraya jama", "kiraya bhej", "kitna kiraya",
 ]
 # Repair words for the LLM-down fallback (English + Roman Urdu)
 FALLBACK_MAINTENANCE_KEYWORDS = [
@@ -393,7 +399,11 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
         # ALWAYS route maintenance to the maintenance workflow -- urgency is irrelevant here.
         action_taken = "routed_to_maintenance_workflow"
         response_msg = "I have logged your maintenance request. The maintenance team will be notified."
-    elif intent == "faq" or intent == "billing":
+    elif intent == "billing":
+        # P5-5: balances, payments and receipts come from the rent ledger.
+        action_taken = "routed_to_rent_reminder_workflow"
+        response_msg = "Let me check your rent account."
+    elif intent == "faq":
         action_taken = "routed_to_faq_workflow"
         response_msg = "Let me find that information for you."
     elif intent in ("rent_renewal", "lease_renewal"):

@@ -29,15 +29,13 @@ from langgraph.types import Command
 from app.pipeline_state import PipelineState
 from app.checkpointer import get_checkpointer
 from app.escalations import (
-    make_escalation, EMERGENCY, FAQ_HANDOFF, RENEWAL_HANDOFF, TENANT_REQUESTED_HUMAN, WORKFLOW_ERROR,
+    make_escalation, EMERGENCY, FAQ_HANDOFF, RENEWAL_HANDOFF, RENT_HANDOFF, TENANT_REQUESTED_HUMAN, WORKFLOW_ERROR,
 )
 
 from app.core_workflows.maintenance.graph import build_maintenance_graph
 from app.core_workflows.faq.graph import build_faq_graph
 from app.core_workflows.rent_renewal.graph import build_rent_renewal_graph
-from app.core_workflows.rent_reminder.graph import build_rent_reminder_graph
 from app.core_workflows.rent_renewal.lease_context import load_active_lease
-from database.rent_models import get_tenant_by_contact
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +50,6 @@ logger = logging.getLogger(__name__)
 _maintenance_graph = None
 _faq_graph = None
 _rent_renewal_graph = None
-_rent_reminder_graph = None
 
 
 
@@ -80,12 +77,6 @@ async def _get_rent_renewal_graph():
     return _rent_renewal_graph
 
 
-async def _get_rent_reminder_graph():
-    global _rent_reminder_graph
-    if _rent_reminder_graph is None:
-        checkpointer = await get_checkpointer()
-        _rent_reminder_graph = build_rent_reminder_graph(checkpointer=checkpointer)
-    return _rent_reminder_graph
 
 
 # --- Router ---
@@ -102,12 +93,12 @@ def department_router(state: PipelineState) -> Command[Literal["maintenance", "f
         destination = "ticket_status"
     elif action == "routed_to_maintenance_workflow" or intent == "maintenance":
         destination = "maintenance"
-    elif action == "routed_to_faq_workflow" or intent in ("faq", "billing"):
+    elif action == "routed_to_rent_reminder_workflow" or intent in ("rent_reminder", "rent_overdue", "billing"):
+        destination = "rent_reminder"
+    elif action == "routed_to_faq_workflow" or intent == "faq":
         destination = "faq"
     elif action == "routed_to_rent_renewal_workflow" or intent in ("rent_renewal", "lease_renewal"):
         destination = "rent_renewal"
-    elif action == "routed_to_rent_reminder_workflow" or intent in ("rent_reminder", "rent_overdue"):
-        destination = "rent_reminder"
     else:
         destination = "fallback"
 
@@ -464,73 +455,31 @@ async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict
     }
 
 
-def _rent_reminder_reply(result: Dict[str, Any]) -> str:
-    """The subgraph's own reply, or one generated from its result state."""
-    if result.get("final_response"):
-        return result["final_response"]
-
-    action = result.get("action")
-    amount = result.get("rent_amount")
-    amount_txt = f"PKR {amount:,.2f}" if isinstance(amount, (int, float)) else "your rent"
-    due = result.get("rent_due_date")
-    due_txt = f" (due {due})" if due else ""
-
-    if result.get("payment_status") == "paid":
-        return "Our records show your rent for this cycle is already paid. Thank you!"
-    if result.get("manual_hold"):
-        return "Your rent account is currently on hold with our team, so no reminders will be sent. A manager will follow up if needed."
-    if action == "ESCALATE" or result.get("human_escalated"):
-        return (f"Your rent payment of {amount_txt}{due_txt} is overdue and your account has been referred "
-                "to your property manager, who will contact you directly.")
-    if action in ("SEND_REMINDER", "SEND_FOLLOWUP"):
-        return (f"Thanks for reaching out. Our records show {amount_txt}{due_txt} is outstanding. "
-                "Please arrange payment as soon as possible; reply here if you've already paid.")
-    return "Thanks for your message about rent. We've noted it and our team will follow up if anything is needed."
+UNKNOWN_RENT_SENDER_REPLY = (
+    "I couldn't find a rent account linked to this number. Please share your full name "
+    "and unit number so our team can check your rent status."
+)
 
 
 async def run_rent_reminder(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
+    """P5-5: rent questions, payment claims and payment promises, from the Neon
+    ledger (app/core_workflows/rent_reminder/conversation.py)."""
+    from app.core_workflows.rent_reminder import conversation as rent_conversation
+
     request = state["request"]
-    sub_graph = await _get_rent_reminder_graph()
+    profile = state.get("user_profile") or {}
+    base = {"active_department": None, "department_result": None, "handled_by": "rent_reminder"}
+    if profile.get("status") != "known" or not profile.get("user_id"):
+        return {**base, "final_response": UNKNOWN_RENT_SENDER_REPLY}
 
-    tenant = await asyncio.to_thread(get_tenant_by_contact, request.user_id)
-    if not tenant:
-        return {
-            "active_department": None,
-            "department_result": None,
-            "final_response": (
-                "I couldn't find a rent account linked to this number. Please share your full name "
-                "and unit number so our team can check your rent status."
-            ),
-            "handled_by": "rent_reminder",
-        }
-
-    sub_input = {
-        "tenant_id": tenant["tenant_id"],
-        "tenant_name": tenant["tenant_name"],
-        "tenant_phone": tenant["tenant_phone"],
-        "property_address": tenant["property_address"],
-        "joining_date": tenant.get("joining_date"),
-        "rent_amount": tenant["rent_amount"],
-        "rent_due_date": tenant["rent_due_date"],
-        "reminder_30_sent_at": tenant.get("reminder_30_sent_at"),
-        "reminder_5_sent_at": tenant.get("reminder_5_sent_at"),
-        "response_received": True,  # the tenant is messaging us right now
-        "human_escalated": bool(tenant.get("human_escalated")),
-        "manual_hold": bool(tenant.get("manual_hold")),
-        "payment_status": tenant.get("payment_status") or "overdue",
-        "last_reminder_status": tenant.get("last_reminder_status") or "none",
-        "current_date": date.today().isoformat(),
-        "reply_in_chat": True,
-        "logs": [],
-    }
-    result = await sub_graph.ainvoke(sub_input, config)
-
-    return {
-        "active_department": None,
-        "department_result": result,
-        "final_response": _rent_reminder_reply(result),
-        "handled_by": "rent_reminder",
-    }
+    out = await rent_conversation.answer(profile, request.raw_text, request.channel, request.user_id)
+    result = {**base, "final_response": out["reply"]}
+    if out.get("handoff"):
+        summary = {"no_lease": "Rent message from a tenant with no active lease on file",
+                   "unavailable": "Rent message received but the rent account could not be read"}[out["handoff"]]
+        result["escalation"] = make_escalation(RENT_HANDOFF, f"{summary}: {request.raw_text}",
+                                               department="rent_reminder", details={"handoff": out["handoff"]})
+    return result
 
 
 
