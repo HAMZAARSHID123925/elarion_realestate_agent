@@ -67,6 +67,18 @@ class StructuredJsonFormatter(logging.Formatter):
         return json.dumps(log_obj, default=str)
 
 
+# HTTP client libraries log every request URL at INFO. Some URLs are secrets
+# themselves (a Slack incoming-webhook URL is the credential), so these loggers
+# only report warnings and errors.
+QUIET_HTTP_LOGGERS = ("httpx", "httpcore", "urllib3")
+
+
+def quiet_http_client_logs() -> None:
+    """Stop HTTP client libraries from logging request URLs (P4-0)."""
+    for name in QUIET_HTTP_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 def configure_logging():
     """
     Configures application logging based on environment (JSON in production, text in local dev).
@@ -90,3 +102,4 @@ def configure_logging():
         ))
 
     root_logger.addHandler(handler)
+    quiet_http_client_logs()

@@ -17,6 +17,12 @@ from typing import Dict, Any, List, Optional
 
 logger = logging.getLogger(__name__)
 
+# Every entry point (core API, WhatsApp/VAPI servers, scheduler) imports this
+# module before posting an alert: keep the webhook URL out of the HTTP client's logs.
+from app.logging_config import quiet_http_client_logs  # noqa: E402
+
+quiet_http_client_logs()
+
 
 class AlertService:
     """Dispatches and tracks high-priority operational alerts across all platform domains."""
