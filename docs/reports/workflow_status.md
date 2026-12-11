@@ -449,7 +449,7 @@ Remaining:
 | Notify manager | **Built** | Run 6 S1/S3: intent → request → Slack alert → Approvals card → approve / ask for info / decline → tenant messaged (WhatsApp sent; email BLOCKED by the test allowlist, as designed) |
 
 ### c) Does it work end to end now?
-**Yes on the dev branch, with sends intercepted.** S1–S5 all gave the right reply and the right DB record (latest.md run 6).
+**Yes on the dev branch, with sends intercepted.** S1–S5 all gave the right reply and the right DB record (run6_2026-12-11.md).
 
 Still open:
 - **Live WhatsApp reminders** need the two templates approved in Meta and `WHATSAPP_TEMPLATE_RENEWAL_REMINDER` / `WHATSAPP_TEMPLATE_RENEWAL_UPDATE` set. Until then, out-of-window reminders are recorded as NO_TEMPLATE and nothing is sent.
