@@ -10,6 +10,7 @@ from typing import Dict, Any
 from app.core_workflows.rent_renewal.state import RentRenewalState
 from app.core_workflows.rent_renewal.renewal_intent.classifier import classify_renewal_intent
 from app.core_workflows.rent_renewal.renewal_intent.repository import record_renewal_intent
+from app.core_workflows.rent_renewal.lease_context import RENEWAL_WINDOW_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,12 @@ async def intent_classification_node(state: RentRenewalState) -> Dict[str, Any]:
         new_status = "PENDING_MANAGER_REVIEW"
     else:  # UNCLEAR
         new_status = "CLARIFICATION_REQUIRED"
+
+    # P4-3: a lease that isn't in its renewal window yet is not a manager task.
+    # The interest is recorded; the expiry reminders open the renewal later.
+    days = state.get("days_to_expiry")
+    if intent in ("YES", "NEGOTIATION") and state.get("lease_end_date") and days is not None             and days > RENEWAL_WINDOW_DAYS:
+        new_status = "EARLY_INTEREST"
 
     # Persist intent in DB if valid lease_id exists. intent_id stays None when
     # nothing was written, so the reply never claims it was recorded (P4-2).

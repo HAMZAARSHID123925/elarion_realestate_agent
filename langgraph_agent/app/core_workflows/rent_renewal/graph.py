@@ -6,6 +6,7 @@ from typing import Literal
 from langgraph.graph import StateGraph, START, END
 
 from app.core_workflows.rent_renewal.state import RentRenewalState
+from app.core_workflows.rent_renewal.nodes.early_interest_node import early_interest_node
 from app.core_workflows.rent_renewal.nodes import (
     lease_check_node,
     renewal_reminder_decision_node,
@@ -72,6 +73,8 @@ def route_intent_decision(state: RentRenewalState) -> str:
       - UNCLEAR -> clarification
     """
     intent = state.get("renewal_intent", "UNCLEAR")
+    if state.get("renewal_status") == "EARLY_INTEREST":
+        return "early_interest"
     if intent in ("YES", "NEGOTIATION"):
         return "manager_notification"
     elif intent == "NO":
@@ -119,6 +122,7 @@ def build_rent_renewal_graph(checkpointer=None):
     builder.add_node("renewal_reminder_send", renewal_reminder_send_node)
     builder.add_node("intent_classification", intent_classification_node)
     builder.add_node("manager_notification", manager_notification_node)
+    builder.add_node("early_interest", early_interest_node)
     builder.add_node("decline", decline_node)
     builder.add_node("clarification", clarification_node)
     builder.add_node("document_check", document_check_node)
@@ -162,11 +166,13 @@ def build_rent_renewal_graph(checkpointer=None):
         route_intent_decision,
         {
             "manager_notification": "manager_notification",
+            "early_interest": "early_interest",
             "decline": "decline",
             "clarification": "clarification",
         }
     )
     builder.add_edge("manager_notification", "renewal_tracker")
+    builder.add_edge("early_interest", "renewal_tracker")
     builder.add_edge("human_escalation", "renewal_tracker")
     builder.add_edge("decline", "renewal_tracker")
     builder.add_edge("clarification", "renewal_tracker")

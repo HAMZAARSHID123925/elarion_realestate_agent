@@ -351,7 +351,7 @@ def _renewal_outcome(result: Dict[str, Any]) -> tuple[str, Optional[str]]:
                 "get back to you here with the renewal terms."), None
     if status in ("PENDING_MANAGER_REVIEW", "MANAGER_NOTIFICATION_FAILED"):
         return RENEWAL_HANDOFF_REPLIES["not_recorded"], "not_recorded"
-    if status == "TENANT_DECLINED":
+    if status in ("TENANT_DECLINED", "EARLY_INTEREST"):
         if not result.get("intent_id"):
             return RENEWAL_HANDOFF_REPLIES["not_recorded"], "not_recorded"
         return result.get("final_response") or "", None
