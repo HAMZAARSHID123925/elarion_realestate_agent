@@ -371,7 +371,7 @@ def _renewal_handoff(key: str, request, sub_input: Dict[str, Any], extra: Option
         "not_recorded": "Renewal request could not be recorded automatically",
         "still_unclear": "Tenant's renewal answer still unclear after a clarification question",
     }[key]
-    details = {"handoff": key, "lease_id": sub_input.get("lease_id"),
+    details = {"handoff": key, "lease_id": sub_input.get("lease_id"), "property_id": sub_input.get("property_id"),
                "renewal_intent": (extra or {}).get("renewal_intent"), **(extra or {})}
     return {
         "active_department": None,

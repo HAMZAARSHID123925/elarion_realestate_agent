@@ -60,7 +60,12 @@ async def raise_escalation(
     profile = user_profile or {}
     known = profile.get("status") == "known"
     tenant_id = profile.get("user_id") if known else None
-    property_id = profile.get("property_id") if known else None
+    # P4-10: the lease (and property) the department was working on, when it
+    # names one -- otherwise the repository falls back to the tenant's latest
+    # lease, which for a tenant with several leases is the wrong one.
+    named = escalation.get("details") or {}
+    lease_id = named.get("lease_id") if known else None
+    property_id = (named.get("property_id") or profile.get("property_id")) if known else None
     who = profile.get("name") if known else contact
     description = f"{who}: {escalation.get('summary') or tenant_text}"[:500]
     metadata = {
@@ -78,6 +83,7 @@ async def raise_escalation(
             priority=escalation.get("priority") or PRIORITY_ESCALATION,
             description=description,
             tenant_id=tenant_id,
+            lease_id=lease_id,
             property_id=property_id,
             metadata=metadata,
         )
@@ -96,6 +102,7 @@ async def raise_escalation(
         tenant_id=tenant_id,
         tenant_name=profile.get("name") if known else None,
         property_id=property_id,
+        lease_id=lease_id,
         channel=channel,
         contact=contact,
         department=escalation.get("department"),

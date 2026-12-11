@@ -169,3 +169,44 @@ async def test_repository_reports_created_then_existing_on_dev_branch():
             await c.execute("DELETE FROM escalation_audit_logs WHERE escalation_id = ANY(%s)", (ids,))
             await c.execute("DELETE FROM human_escalations WHERE escalation_id = ANY(%s)", (ids,))
             await c.commit()
+
+
+@pytest.mark.asyncio
+async def test_escalation_uses_the_lease_the_department_named(webhook, monkeypatch):
+    """P4-10 regression: T-100 has several leases; a renewal handoff about L-003
+    must be recorded and alerted against L-003, not the tenant's latest lease."""
+    import database.escalation_repository as er
+    from app.escalations import RENEWAL_HANDOFF, raise_escalation
+    created = []
+
+    async def create(**kw):
+        created.append(kw)
+        return 77
+
+    async def mark(eid, status):
+        pass
+    monkeypatch.setattr(er.escalation_repository, "create_escalation", create)
+    monkeypatch.setattr(er.escalation_repository, "mark_notified", mark)
+    profile = {"status": "known", "user_id": "T-100", "property_id": "P-OTHER", "name": "Hamza Arshid"}
+    await raise_escalation(
+        make_escalation(RENEWAL_HANDOFF, "still unclear", department="rent_renewal",
+                        details={"lease_id": "L-003", "property_id": "P-100"}),
+        user_profile=profile, channel="whatsapp", contact="923001234567", conversation_id="c", tenant_text="hmm")
+    assert created[0]["lease_id"] == "L-003" and created[0]["property_id"] == "P-100"
+    assert "Property: P-100, lease L-003" in webhook[0]["json"]["text"]
+
+    # An unknown sender never gets a lease, whatever the details say.
+    created.clear()
+    await raise_escalation(make_escalation(RENEWAL_HANDOFF, "x", details={"lease_id": "L-003"}),
+                           user_profile={"status": "unknown"}, channel="whatsapp", contact="1", conversation_id=None,
+                           tenant_text="x")
+    assert created[0]["lease_id"] is None and created[0]["tenant_id"] is None
+
+
+def test_renewal_handoff_carries_lease_and_property():
+    from types import SimpleNamespace
+    from app.department_nodes import _renewal_handoff
+    out = _renewal_handoff("still_unclear", SimpleNamespace(raw_text="hmm"),
+                           {"lease_id": "L-003", "property_id": "P-100"})
+    assert out["escalation"]["details"]["lease_id"] == "L-003"
+    assert out["escalation"]["details"]["property_id"] == "P-100"
