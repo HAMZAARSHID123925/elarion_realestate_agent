@@ -1,277 +1,53 @@
-# Test Report: Elarion / UnitRally (2026-12-10, run 4b: Phase 2 polish; run 4 below)
+# Test Report: Elarion / UnitRally (2026-12-10, run 5: Phase 3, first live WhatsApp test)
 
-## Run 4b: Phase 2 polish (before the live test)
+**Previous report:** run 4 and run 4b (2026-12-10) are kept, unchanged, in [run4_2026-12-10.md](run4_2026-12-10.md).
 
-**Scope:** the 4 polish items, then a rerun of WA-1, WA-2, WA-dup and VAPI-2.
-- WA-1 was extended with "any update?" while paused, then a **reject**, so item 4 is shown live.
+## Run 5: Phase 3, live WhatsApp test (2026-12-10, 11:20–12:12 PKT server time)
 
-**Environment:** Neon dev branch (`.env.test`). Every WhatsApp send **and every team alert** was intercepted (no real Slack this time). Main database not touched.
+**Scope:** the first test with **real** WhatsApp sends, scenarios L1–L6, on the **Neon dev branch** (`langgraph_agent/.env.test`). The user sent each message from their phone; the bot's replies, the vendor message and one Slack alert went out for real.
 
-**Commits** (one per fix, each with regression tests; full `langgraph_agent/tests` run before every commit):
+**Result, as recorded by the user:** Phase 3 complete, all live tests passed. L1 and L2 passed on a retest after two live-only bugs were fixed (below). L6's purpose (a message from the second number is recognised as Test Tenant Two) passed. L6 also showed an open finding, and its ticket was never finished: see L6.
 
-| Commit | Item | Fix |
-|---|---|---|
-| `e98ac3ac` | 1 | Emergency number from the property's country: US/CA 911, UK 999, PK 1122, EU 112, AU 000, … Unknown or missing country → "call your local emergency services". New **migration 015** `properties.country` (dev only; P-TEST-01/02 set to PK). `lookup_property` returns city + country; a failed lookup falls back safely. No hard-coded 1122 left in replies |
-| `d079fda4` | 2 | Emergency keywords pick the category deterministically: gas → **plumbing** (gas/plumbing contractor); fire/smoke/carbon monoxide → **safety**; flood/burst pipe → **plumbing**; sparks/shock/short circuit → **electrical**; no heat → **hvac**. Covers English, Roman Urdu and Urdu; every emergency keyword maps. The LLM value is only a fallback |
-| `03c76def` | 3 | New `duplicate_check` node runs as soon as unit + category are known (once per unit + category), before permission/pets. New read-only MCP tool `find_open_ticket` shares one query with `create_ticket`, which still re-checks |
-| `0dfbca93` | 4 | Reject writes **NEEDS_MANUAL_ASSIGNMENT** on the ticket, plus an audit row. New MCP tool `mark_needs_manual_assignment`, also used when committing an approved vendor fails; it never downgrades ASSIGNED. A matched vendor marks the ticket **PENDING_APPROVAL**, so "any update?" says "awaiting approval" |
-| `1259fb3e` | 2 follow-up | An emergency is a duplicate only of another unfinished **emergency** of the same unit + category. Without this, a routine sink-leak ticket (plumbing) would have swallowed a gas leak (now also plumbing) |
+### Setup
 
-**Level 1:** `langgraph_agent/tests` **458 passed**, 2 skipped (was 392). Root `tests/` unchanged (M8).
+| Step | Result |
+|---|---|
+| Credentials in `.env.test` | `WHATSAPP_ACCESS_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID`: **OK** (Graph API call succeeded). `WHATSAPP_APP_SECRET`: **OK** |
+| Number change | T-TEST-02 is now `+923245096264` (replaces `+923119051194`, removed from tenants, vendors and test fixtures). V-TEST-01P, V-TEST-01G, V-TEST-02P and V-TEST-02G all use `+923245096264` |
+| Send block | New `OUTBOUND_ALLOWLIST=+923710151072,+923245096264` (commit `4cb3741d`): WhatsApp or email to any other recipient returns BLOCKED before any network call. The launcher also blocked all email at the HTTP layer and let Slack through |
+| Signatures | `VALIDATE_META_SIGNATURE=true`. Through ngrok, a post with no signature or a wrong one got HTTP 403 |
+| Servers | Core API (8080) and WhatsApp server (8003), both on `.env.test`; connections to the main database refused. ngrok on 8003. Rent reminder scheduler off |
+| Meta | Callback `https://pueblo-stellar-creme.ngrok-free.dev/whatsapp/webhook`, subscribed to `messages`. Meta test number, so `+923245096264` was added to the test recipient list |
+| Warm-up | "hello" from `+923245096264` at 11:22:31 → reply in 10 s, recognised as Test Tenant Two (U-TEST-02). Opened the 24-hour window for the vendor message |
 
 ### Results
 
-| Row | Expected | Result |
+| Row | What was sent | Expected | Actual | Reply time | Result |
+|---|---|---|---|---|---|
+| **L1** (first try) | Leak report from `+923710151072`, "yes", "no pets" | Ticket, vendor proposed, paused | TKT-ad230ea9 plumbing, PENDING_APPROVAL, V-TEST-01P proposed, paused | 16 s / 8 s / 8 s | PASS (superseded by the retest after L2 failed) |
+| **L1** (earlier attempt from `+923245096264`) | Sink leak | New routine ticket | "You already have emergency ticket #TKT-3b66bb44": an old gas **emergency** (gas is now plumbing) swallowed a routine leak | – | **FAIL, live only.** Fixed in `32e12534`: routine and emergency tickets are never duplicates of each other |
+| **L3** (before approval) | "Any update on my request?" | "awaiting approval" | "Here's the latest: ticket #TKT-ad230ea9 is awaiting approval: our coordinator is confirming the technician (plumbing, reported 2026-12-10)." Still paused | 7 s | **PASS** |
+| **L2** (first try) | Approve TKT-ad230ea9 on the dashboard | Vendor ASSIGNED; vendor + tenant messaged | Decision recorded as approve, but `commit_assignment` failed: "MCP Client not connected". The core API never connected its MCP clients at startup (only the WhatsApp server did); earlier tests ran in one process. Ticket stayed PENDING_APPROVAL; no vendor send; tenant got the "coordinator is arranging a technician" text | – | **FAIL, live only.** Fixed in `88e8b7da`: the core API connects both MCP clients at startup. TKT-ad230ea9 set to CANCELLED on dev |
+| – | – | – | Meta delivery statuses reached the webhook but were not logged | – | Added in `74502666`: one `[META STATUS]` line per status (message id, status, recipient, error code) |
+| **L1** (retest) | Leak report from `+923710151072`, "Yes", "No" | Ticket, vendor proposed, paused | **TKT-563972b0**: T-TEST-01 / U-TEST-01 / P-TEST-01, plumbing, medium, OPEN, **PENDING_APPROVAL**, permission yes, pets no, channel whatsapp. Approvals queue: paused on `whatsapp:923710151072`, V-TEST-01P Test Plumbing One (contracted) | 15 s / 7 s / 8 s; Meta: delivered, read | **PASS** |
+| **L2** (retest) | Approve TKT-563972b0 at 11:57:24 | Vendor ASSIGNED; job message to the vendor; "assigned" to the tenant | ASSIGNED to V-TEST-01P. Vendor message to `+923245096264` at 11:57:31 (7 s), tenant message to `+923710151072` at 11:57:34 (10 s); Meta: sent → read, no error code. Audit: CREATE_TICKET_SUCCESS → ASSIGN_VENDOR → MAINTENANCE_APPROVAL_DECISION → VENDOR_NOTIFIED (SENT) → TENANT_NOTIFIED (SENT) | Approve click returned in **14.8 s** | **PASS** |
+| **L3** (after approval) | "Any updates of my request" | Assigned + vendor | "Here's the latest: ticket #TKT-563972b0 has been assigned to Test Plumbing One (contracted P-TEST-01) (plumbing, reported 2026-12-10)." | 7 s | **PASS** |
+| **L4** | "I smell gas in the hallway" | Emergency ticket, 1122, real Slack alert, separate from the routine ticket | **TKT-0cc78990** plumbing / emergency / OPEN, separate from TKT-563972b0. Escalation **#75** EMERGENCY / CRITICAL on T-TEST-01 / P-TEST-01 / L-TEST-01. Reply: "This sounds like an emergency. I've logged it as an emergency ticket, #TKT-0cc78990, and I'm alerting our property team now… call emergency services on 1122." **Slack webhook HTTP 200** | 14 s; alert after 10 s | **PASS** |
+| **L5** | "Can I keep a cat?" | Pet-policy answer, no ticket, no hand-off | "Yes, you may keep a cat… up to two domestic pets per unit… prior written approval… register the cat within 7 days with proof of vaccination (Pet Policy, Sec. 1; Sec. 3)." FAQ workflow, Pinecone `elarion-faq` / `policy-docs-dev`. No ticket, no escalation | 20 s (slowest) | **PASS** |
+| **L6** | From `+923245096264`: "hi the light in my kitchen is not working" | Recognised as Test Tenant Two; new request | Recognised as Test Tenant Two (no name/unit questions). But the message was absorbed into a half-finished **plumbing** request (started when the vendor phone replied "okay i will approve this job", see finding 1): "Resuming active workflow for department: maintenance"; jumped to the pets question, never asked permission to enter. The run stopped (machine low on memory, all three background processes stopped) before the final answer, so no U-TEST-02 ticket was created | 6 s | Identification **PASS**; open finding 3 |
+
+### Found only live
+
+| # | Finding | Status |
 |---|---|---|
-| **WA-1** leak | Ticket plumbing / whatsapp; V-TEST-01P CONTRACTED; ticket **PENDING_APPROVAL**; paused | **PASS**: TKT-c47f5626, `assignment_status` PENDING_APPROVAL, 1 interrupt |
-| **WA-1-update** (paused) | Says "awaiting approval"; approval kept | **PASS**: "Here's the latest: ticket #TKT-c47f5626 is awaiting approval: our coordinator is confirming the technician (plumbing, reported 2026-12-10)." The interrupt is still pending |
-| **WA-1-reject** | Ticket **NEEDS_MANUAL_ASSIGNMENT** in the DB + audit row; tenant told | **PASS**: ticket after reject: `NEEDS_MANUAL_ASSIGNMENT`. Audit "Ticket TKT-c47f5626 needs manual vendor assignment: coordinator rejected the proposed vendor V-TEST-01P". Tenant WhatsApp (intercepted): "…our coordinator is arranging a technician for it…" |
-| **WA-dup** | Duplicate found **before** permission/pets | **PASS**: one turn, no question asked. "You already have a request open for this: ticket #TKT-c47f5626 needs manual assignment: our coordinator is arranging a technician. I haven't created a second ticket…" No new ticket |
-| **WA-2** gas (WhatsApp) | Own emergency ticket, category plumbing, not a duplicate of the sink ticket; 1122 (property PK); text wording | **PASS**: TKT-b618fe72 plumbing / emergency / whatsapp; escalation #70 EMERGENCY / CRITICAL, alert intercepted. "…A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call emergency services on 1122." |
-| **VAPI-2** gas (phone) | Category plumbing; voice wording; 1122 | **PASS**: TKT-3b66bb44 plumbing / emergency / vapi; escalation #71. "…A member of the team will call you back right away. If anyone is in danger, … call emergency services on 1122." |
+| – | Gas emergency swallowed a routine leak as its "duplicate" | Fixed `32e12534` |
+| – | Core API never connected to MCP, so a dashboard approval could not commit the vendor | Fixed `88e8b7da` |
+| – | Meta delivery statuses not logged | Fixed `74502666` |
+| 1 | **Vendor replies are not processed.** The vendor's "okay i will approve this job" was read as Test Tenant Two starting a maintenance request ("What type of issue are you experiencing?"). With a real vendor on their own number, the bot would treat them as an unknown sender | Open (vendor channel not built) |
+| 2 | **Approve click takes 14.8 s**: the commit and both WhatsApp sends run before the response | Open (small: send after responding) |
+| 3 | **A new problem in the middle of an unfinished request is absorbed into it** (electrical light folded into a plumbing request; permission question skipped) | Open |
+| 4 | The Slack alert's metadata had `lease_id: None` (the escalation row itself has L-TEST-01): the alert is built before the lease is filled in | Open (minor) |
+| 5 | **Security: the Slack webhook URL was written in plain text to the server log.** The HTTP client logs every request URL at INFO level, and for a Slack webhook the URL is the secret | Fixed in Phase 4 (`P4-0`, see the next run). The user may want to regenerate the webhook in Slack and update `.env` / `.env.test` |
+| 6 | The final "submitted for review" message has no ticket number | Open (minor) |
 
-In run 4 the LLM labelled the same gas leak "general" (WhatsApp) and "security" (VAPI); both channels now give **plumbing**.
-
-Other countries are covered by the Level 1 tests (911 / 999 / local-services default through `escalation_node` with a mocked property).
-
-**Notes**
-- WA-1's urgency came out "high" this run (LLM; "medium" in run 4). Urgency is still LLM-judged for non-emergencies.
-- Escalation ids jumped (#48 → #70) because Level 1 dev-branch tests also create escalations.
-- **Migration 015** is on dev only. It goes to main with 006 (and the 013/014 re-check) after Phase 2, with a backup branch. On main every property starts with no country, so replies say "local emergency services" until a country is set: existing Lahore/Peshawar properties need `country = 'PK'`.
-
-**Test data added on dev:** TKT-c47f5626 (needs manual assignment), TKT-b618fe72 and TKT-3b66bb44 (open emergencies), escalations #70 and #71. Earlier open test tickets were set to CLOSED in prep.
-
----
-
-# Run 4 (2026-12-10, after Step 2: Maintenance)
-
-**What was tested:**
-- Level 1: the automated tests.
-- Level 2 rerun from the Step 2 plan:
-  - WhatsApp and VAPI scenario 1 (leak) and 2 (gas).
-  - Pipeline API 1-id, A1, A2 (approve → vendor assigned → tenant and vendor notified) and a reject case.
-  - A duplicate leak and an "any update?" case.
-  - The paused-approval check (N3).
-  - The FAQ check ("Can I keep a cat?").
-  - Dashboard check D.
-
-**Environment:** the **Neon dev branch** (`langgraph_agent/.env.test`, host ep-icy-night).
-- Every WhatsApp, email and vendor send was intercepted.
-- **One exception, at the user's request:** the team alert for the WhatsApp gas scenario went to the real Slack webhook.
-
-**Previous report:** run 3 (2026-12-09) is kept, unchanged, in [run3_2026-12-09.md](run3_2026-12-09.md).
-
-**Step 2 commits** on branch `new-frontend`, one per fix, each with a regression test:
-
-| Commit | Fix |
-|---|---|
-| `50dea801` | H10: WhatsApp/Resend keys read at send time; both test folders load `.env.test`, refuse the main DB and block WhatsApp/email/Slack/VAPI sends |
-| `89ecbcaa` | N2: renewal escalations alert only when a new escalation is created |
-| `c0424f14` | H3: vendor candidates ranked (contracted → same category at property/city → general pool); 4 test vendors on dev |
-| `13228e9d` | Emergency path + M3: emergency ticket linked to the tenant; channel-appropriate reply |
-| `0c58cc0e` | H4: duplicate is its own outcome; replies claim only what happened |
-| `7c8729f7` | M1: real channel recorded on tickets |
-| `e9f6db4b` | M2: unclear permission/pets answers re-asked (max 2), then "unconfirmed" |
-| `f0332c18` | H9: tenant messaged on approve, reject, vendor assigned and status change |
-| `7700fc7c` | Step 7: vendor messaged with the ticket details on assignment |
-| `4a44eca0` | Step 8: `get_ticket_status` tool; "any update?" routed to it |
-| `c18b74b1` | Step 9: migration 006 on dev; SLA monitor fixed and runnable; scheduler worker docs |
-| `ba4cc69f` | **N4 (new, found in this run):** WhatsApp reply sent even if the console can't print it |
-| `94b2466c` | **N3 (confirmed in this run, fixed):** a message on a paused thread no longer drops the vendor approval |
-
-## Summary
-
-| Area | Run 3 (2026-12-09) | Run 4 (now) |
-|---|---|---|
-| Level 1: `langgraph_agent/tests` | 254 passed, 1 failed (H10), 2 skipped | **392 passed**, 0 failed, 2 skipped (Gmail opt-in). 138 new tests |
-| Level 1: root `tests/` | 35 passed, 1 failed (M8) | 35 passed, 1 failed (**M8, unchanged**: `test_emergency_flow_is_flagged` hits `PoolClosed` in the full run, passes alone) |
-| Level 2 rows (13 scenarios + D) | Maintenance: intake only; no emergency ticket, no vendor match, A2 not run | **14 of 14 PASS** (N3 passed after its fix; the FAQ row passed on the third run, see notes) |
-| Outbound sends | 16 WhatsApp + 5 alerts, all intercepted | **17 WhatsApp + 2 team alerts intercepted; 1 team alert sent to real Slack** (WA-2). Pinecone and Google embeddings let through for the FAQ check only |
-| Main database | Not touched | **Not touched.** 0 `BLOCKED` events in any harness log. Only dev was read or written |
-
-**Real Slack alert:** sent **2026-12-10 04:32:19 (UTC−08:00, machine time) = 12:32:19 UTC**.
-- Webhook response: 2xx (`raise_for_status` passed → `DISPATCHED`).
-- Message: `EMERGENCY #37: Emergency / From: Test Tenant One (T-TEST-01) via whatsapp / Property: P-TEST-01 / Test Tenant One: Emergency reported: I smell gas in the hallway (ticket TKT-d14a15c7) / Open the Approvals page to act on it.`
-
----
-
-## Test setup and safety
-
-**Configuration checks** (values never printed)
-- `.env` and `.env.test` both parse cleanly (42 keys each, no python-dotenv warnings).
-- The DB hosts differ, and `.env.test` points at ep-icy-night.
-- `PINECONE_NAMESPACE` in `.env.test` still said `policy-docs` (same as main), so I set it to `policy-docs-dev`. That's the only line I changed.
-
-**Database:** the harness loads `.env.test` first and patches psycopg so any connection to the main endpoint raises `BLOCKED`. The MCP subprocesses run the same guard.
-
-**Outbound sends**
-- `intercept.py` records and fakes every HTTP call (requests/httpx), SMTP and Resend. Only `api.groq.com` (LLM) is let through.
-- **WA-2 only:** the `TEAM_ALERT_WEBHOOK_URL` host was allowed, then removed again in a `finally`.
-- **FAQ check only:** `api.pinecone.io`, the `elarion-faq` index host and `generativelanguage.googleapis.com` were allowed.
-
-**Memory:** the first attempt (one process) was killed by Claude Code for low system memory after 25 s. The rerun was split into 5 short foreground parts: wa1, wa2, faq, vapi, api.
-
-**Test data on dev**
-- Tenants: T-TEST-01 (T1-101, +923710151072, WhatsApp) and T-TEST-02 (T2-202, +923119051194, VAPI/API).
-- Properties: P-TEST-01, P-TEST-02 (Lahore).
-- Vendors:
-
-  | Vendor | Category | Service area | Phone |
-  |---|---|---|---|
-  | V-TEST-01P | plumbing | contracted P-TEST-01 | +923000000111 |
-  | V-TEST-01G | general | P-TEST-01 | |
-  | V-TEST-02P | plumbing | Lahore, emergency-capable | +923000000121 |
-  | V-TEST-02G | general | P-TEST-02 | +923000000122 |
-
-  The vendor phone numbers are fake.
-- Prep: earlier open test tickets for U-TEST-01/02 were set to CLOSED, and the V-TEST-* `active_jobs` were reset to 0.
-
-**FAQ ingestion:** `sample_pet_policy.txt` → 2 vectors in index `elarion-faq`, namespace **`policy-docs-dev`**. The main namespace was not touched. Google key OK (`gemini-embedding-001`, 768 dims); Pinecone key OK.
-
----
-
-## Level 2 results
-
-| Row | Channel | Expected | Result |
-|---|---|---|---|
-| **WA-1** leak | WhatsApp | Recognised; unclear answer re-asked (M2); ticket with `source_channel` whatsapp; CONTRACTED vendor; paused | **PASS** |
-| **A1** | Approvals API | Paused WA-1 run listed | **PASS** |
-| **A2** approve | Approvals API | ASSIGNED; vendor + tenant messaged | **PASS** |
-| **WA-dup** | WhatsApp | Existing ticket number + status, no new ticket | **PASS** (minor: asked permission/pets first) |
-| **WA-update** | WhatsApp | Status from `get_ticket_status` | **PASS** |
-| **WA-2** gas | WhatsApp | Emergency ticket + escalation + **real Slack**; no "stay on the line" | **PASS** |
-| **WA-faq** cat | WhatsApp | Answer from the dev namespace | **PASS** on the third run: 1st run hand-off (harness blocked Pinecone), 2nd run found **N4** |
-| **VAPI-1** leak | VAPI | Caller recognised; ticket `source_channel` vapi; LOCATION_BASED vendor; paused | **PASS** |
-| **REJECT** | Approvals API | Tenant told on WhatsApp | **PASS** |
-| **VAPI-2** gas | VAPI | Emergency ticket + escalation + alert (intercepted); voice wording | **PASS** |
-| **API-1-id** light | Pipeline API | Identified; electrical ticket; general-pool vendor; paused | **PASS** |
-| **API-N3** "Thanks!" while paused | Pipeline API | Approval kept | **FAIL → fixed (N3) → PASS** |
-| **API-N3-status** "Any update?" while paused | Pipeline API | Answered; approval kept | **PASS** |
-| **API-approve** + PATCH | Approvals + Maintenance API | ASSIGNED; vendor + tenant messaged; status change messaged | **PASS** |
-| **D** | Dashboard API | New rows listed on every page | **PASS** |
-
-### WA-1: leak on WhatsApp (T-TEST-01)
-| Tenant | Agent |
-|---|---|
-| Water is leaking under my kitchen sink | Do we have your permission to enter the unit to fix this if you're not home? (Yes / No) |
-| Unit T1-101 | Sorry, I need a clear answer to that one. May our technician enter your unit to do the repair if you're not home? Please reply Yes or No. |
-| Yes, you can go in if I'm not home. | Are there any pets in the unit we should know about? (Yes / No) |
-| Yes, one cat. | I have submitted your request for review. I will notify you as soon as it's approved. |
-
-- **Ticket:** TKT-892f20e6: T-TEST-01 / U-TEST-01 / plumbing / medium / OPEN / permission yes / pets yes / `source_channel` **whatsapp**.
-- **Vendor matching:** `assignment_attempts` CONTRACTED → MATCHED V-TEST-01P ("plumbing vendor serving P-TEST-01").
-- **Approval:** the thread paused with 1 interrupt.
-
-### A1 + A2: approve
-- **A1:** `GET /api/v1/approvals` listed thread `whatsapp:923710151072` (ticket TKT-892f20e6, proposed V-TEST-01P, channel whatsapp).
-- **A2:** `POST …/maintenance/decision` approve → HTTP 200.
-  - Response: `tenant_notified: true`, `tenant_notification_status: SENT`, `still_paused: false`.
-  - Ticket after: V-TEST-01P, **ASSIGNED**.
-  - Audit rows: ASSIGN_VENDOR, MAINTENANCE_APPROVAL_DECISION, VENDOR_NOTIFIED (SENT via whatsapp), TENANT_NOTIFIED (SENT via whatsapp).
-- **Vendor message** (intercepted, to +923000000111): "New job assigned to Test Plumbing One (contracted P-TEST-01): maintenance ticket #TKT-892f20e6. Issue: Plumbing: Water is leaking under my kitchen sink. Urgency: MEDIUM. Location: unit U-TEST-01, 1 Test Street, Lahore, Lahore. Tenant: Test Tenant One, +923710151072. Permission to enter… Reply ACCEPT or DECLINE."
-- **Tenant message** (intercepted, to 923710151072): "Hi Test Tenant One, an update on your maintenance request #TKT-892f20e6: Test Plumbing One (contracted P-TEST-01) has been assigned and will contact you to arrange a visit."
-
-### WA-dup: duplicate leak
-| Tenant | Agent |
-|---|---|
-| My kitchen sink is leaking again | (permission question) |
-| Yes, you can go in if I'm not home. | (pets question) |
-| No pets. | You already have a request open for this: ticket #TKT-892f20e6 has been assigned to Test Plumbing One (contracted P-TEST-01). I haven't created a second ticket. If anything has changed or got worse, tell me and I'll add it for the team. |
-
-No new ticket; audit row CREATE_TICKET_DUPLICATE. Minor: the duplicate is only detected after the permission/pets questions.
-
-### WA-update: "Any update on my request?"
-Reply: "Here's the latest: ticket #TKT-892f20e6 has been assigned to Test Plumbing One (contracted P-TEST-01) (plumbing, reported 2026-12-10)." Handled by `ticket_status`; no maintenance intake was started.
-
-### WA-2: gas on WhatsApp (real Slack alert)
-- **Reply:** "This sounds like an emergency. I've logged it as an emergency ticket, #TKT-d14a15c7, and I'm alerting our property team now. A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call emergency services on 1122."
-- **Ticket:** TKT-d14a15c7: T-TEST-01 / urgency **emergency** / permission and pets "unconfirmed" / `source_channel` whatsapp. Category "general" (LLM).
-- **Escalation:** #37 EMERGENCY / CRITICAL / OPEN / notified, with the correct tenant, lease and property.
-- **Slack:** sent for real at 12:32:19 UTC (see Summary).
-
-### WA-faq: "Can I keep a cat?"
-1. **First run (wa2):** the harness had not allowed Pinecone, so the FAQ handed off gracefully. That created escalation #38 FAQ_HANDOFF, whose alert was intercepted; it is a test artefact.
-2. **Second run:** the FAQ answered, but **the reply was never sent**. `whatsapp_server.py` printed it first, and the Windows console (cp1252) couldn't encode the U+202F character in the LLM's text, so `print()` raised. This is **N4**: fixed in `ba4cc69f`, regression test added.
-3. **Third run:** "Yes, you may keep a cat as one of the approved domestic pets, provided you obtain prior written approval from property management, pay the required pet deposit, and register the cat within the specified timeframe. (Pet Policy, Sec. 1; Sec. 2; Sec. 3)". Sent (intercepted); no escalation.
-
-### VAPI-1 + REJECT: leak by phone (T-TEST-02)
-- **VAPI-1:** the same 3 questions, then "submitted for review".
-  - Ticket TKT-09723b9c: plumbing / medium / `source_channel` **vapi**.
-  - Vendor matching: CONTRACTED → NO_CANDIDATE ("No plumbing vendor for P-TEST-02 / Lahore"), then LOCATION_BASED → MATCHED **V-TEST-02P** ("plumbing vendor serving Lahore"). Paused.
-- **REJECT:** HTTP 200, `tenant_notification_status: SENT`.
-  - Reply: "…logged as ticket #TKT-09723b9c. It's on our maintenance board for a coordinator to assign a technician…"
-  - Tenant WhatsApp to 923119051194 (intercepted): "Hi Test Tenant Two, an update on your maintenance request #TKT-09723b9c: our coordinator is arranging a technician for it. We'll message you as soon as one is assigned."
-  - Ticket stays unassigned (`assignment_status` UNASSIGNED), and the SLA monitor picks it up.
-
-### VAPI-2: gas by phone
-- **Reply:** "…I've logged it as an emergency ticket, #TKT-dc9494a5, and I'm alerting our property team now. A member of the team will **call you back right away**. If anyone is in danger, leave the area now and call emergency services on 1122."
-- **Ticket and escalation:** TKT-dc9494a5 (emergency, `source_channel` vapi, category "security" from the LLM); escalation #48 EMERGENCY / CRITICAL.
-- **Alert:** intercepted.
-
-### API-1-id, N3 check, approve, PATCH (T-TEST-02 on the pipeline API)
-- **API-1-id:** "The ceiling light in my bedroom is not working" → permission → pets → submitted.
-  - Ticket TKT-cc8f01f2: electrical / `source_channel` **api**.
-  - Vendor matching: CONTRACTED and LOCATION_BASED → NO_CANDIDATE, then FALLBACK_POOL → MATCHED **V-TEST-02G** (general vendor serving P-TEST-02). `awaiting_approval: true`.
-- **API-N3, first run (before the fix): FAIL.** "Thanks!" started a new graph run on the paused thread:
-  - The interrupt was dropped, and the approval vanished from `GET /approvals`.
-  - The tenant was asked "Are there any pets in the unit?" again.
-  - Ticket TKT-126259b7 was left unassigned. It was closed as test data.
-- **N3 fix** (`94b2466c`): `invoke_pipeline` checks for a pending vendor approval before the turn.
-  - Emergencies and "any update?" run on a one-off side thread.
-  - Anything else gets a holding reply.
-- **API-N3, second run: PASS.**
-  - "Thanks!" → "Thanks. Your request #TKT-cc8f01f2 is with our maintenance coordinator, who is approving the technician now. I'll message you as soon as that's done. If anything becomes dangerous (gas, fire, flooding, sparks), tell me straight away and I'll alert the team." The interrupt is still pending.
-  - "Any update on my request?" → "ticket #TKT-cc8f01f2 is open and waiting for a technician to be assigned (electrical, reported 2026-12-10)". It ran on a side thread; the interrupt is still pending.
-- **API-approve:** the run was still in the queue. Approve → HTTP 200, ASSIGNED to V-TEST-02G.
-  - Vendor job sheet to +923000000122 (intercepted).
-  - Tenant message to 923119051194 (intercepted).
-- **PATCH** `/api/v1/maintenance/tickets/TKT-cc8f01f2` `{status: IN_PROGRESS}` → HTTP 200.
-  - `ticket_status_log` OPEN → IN_PROGRESS; audit rows TICKET_UPDATE and TENANT_NOTIFIED.
-  - Transcript system message added.
-  - Tenant WhatsApp (intercepted): "Hi Test Tenant Two, an update on your maintenance request #TKT-cc8f01f2: it is now in progress."
-
-### D: dashboard check
-| Endpoint | HTTP | Check |
-|---|---|---|
-| `/api/v1/maintenance/tickets` | 200 | All 5 new tickets listed, with vendor and assignment status |
-| `/api/v1/dashboard/conversations` | 200 | 22 conversations. T-TEST-02's API conversation shows tenant, property, unit `T2-202`, channel api, workflow `ticket_status` |
-| `/api/v1/dashboard/overview` | 200 | stats (22 conversations, 14 escalations); needs_attention lists escalations #48 and #38; recent activity shows the N3 holding reply |
-| `/api/v1/escalations` | 200 | 14 open, newest #48 EMERGENCY with correct tenant, lease and property, notified |
-| `/api/v1/approvals` | 200 | Maintenance queue empty after the decisions; 14 escalations; no errors |
-
-Note: T-TEST-01's WhatsApp conversation stays "CRITICAL / Escalated" because it contains the gas emergency. That is expected until a person reviews it.
-
-### SLA monitor (Step 9)
-`python -m app.jobs.scheduler --run-once maintenance_monitor` on dev with sends intercepted → SUCCESS (scanned 2, healthy 2). Worker setup is in `docs/operations/scheduler.md`.
-
----
-
-## Bugs
-
-**Fixed in Step 2:** H3, H4, H9, H10, M1, M2, M3, N2, N3, N4.
-
-**New in this run**
-- **N3 (high, fixed):** a message on a thread paused for vendor approval dropped the approval.
-- **N4 (high on Windows hosts, fixed):** a reply containing a character the console can't encode was never sent.
-
-**Still open**
-- **M8:** root `test_full_text_flow::test_emergency_flow_is_flagged` fails with PoolClosed in the full run; it passes alone.
-- **Vendor replies:** ACCEPT/DECLINE from the vendor is not processed.
-- **Minor:**
-  - Duplicate detected only after the permission/pets questions.
-  - The LLM gives gas leaks an inconsistent category (general/security).
-  - Reject leaves `assignment_status` UNASSIGNED instead of a manual-assignment flag.
-  - While an approval is pending, the "any update?" text says "waiting for a technician" instead of "awaiting approval".
-  - The vendor address repeats the city ("Lahore, Lahore", test property data).
-- Outside Maintenance, unchanged: H2 (rent reads SQLite), H8 (email identity), N1 (leasing loses context).
-
-## Migrations
-- **006** (maintenance SLA columns): applied to the **dev branch only**.
-- **Main:** 006 will be applied with 013/014's backup procedure after Phase 2, by the user's decision. (013 and 014 are already on main since 2026-12-09.)
-
-## Test data left on dev
-- Vendors V-TEST-01P/01G/02P/02G.
-- Tickets TKT-892f20e6, TKT-cc8f01f2 (assigned / in progress), TKT-d14a15c7 (open emergency), plus closed test tickets.
-- Escalations #37, #38 and #48 plus earlier open test escalations (14 open in total).
-- Audit rows and checkpoint threads from the runs.
-- 2 vectors in Pinecone namespace `policy-docs-dev`.
+**Test data on dev after run 5:** TKT-563972b0 (ASSIGNED, V-TEST-01P), TKT-0cc78990 (open emergency), escalation #75; TKT-ad230ea9 and the run 4b tickets CANCELLED. Test Tenant Two's maintenance conversation is left mid-request (at the pets question).
