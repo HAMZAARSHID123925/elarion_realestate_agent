@@ -36,6 +36,7 @@ from app.core_workflows.maintenance.graph import build_maintenance_graph
 from app.core_workflows.faq.graph import build_faq_graph
 from app.core_workflows.rent_renewal.graph import build_rent_renewal_graph
 from app.core_workflows.rent_reminder.graph import build_rent_reminder_graph
+from app.core_workflows.rent_renewal.lease_context import load_active_lease
 from database.rent_models import get_tenant_by_contact
 
 logger = logging.getLogger(__name__)
@@ -296,6 +297,13 @@ _RENEWAL_CARRY_KEYS = [
     "required_documents", "received_documents", "missing_documents", "document_status",
 ]
 
+# Per-turn subgraph inputs that must never come from the checkpoint.
+_RENEWAL_TURN_KEYS = [
+    "action", "manager_action", "manager_notes", "escalation_required",
+    "notification_status", "manager_notification_status", "intent_confidence", "intent_reasoning",
+    "clarification_question", "document_request_message", "tenant_decision", "workflow_error",
+]
+
 _RENEWAL_STATUS_REPLIES = {
     "PENDING_MANAGER_REVIEW": (
         "Thank you for confirming. I've passed your renewal request to your property manager, "
@@ -337,15 +345,29 @@ async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict
         "is_complete": False,
         "logs": [],
     }
-    for key in _RENEWAL_CARRY_KEYS:
-        if prev.get(key) is not None:
-            sub_input[key] = prev[key]
+    # The subgraph is checkpointed on this conversation's thread: every slot is
+    # set explicitly (carried value or None), so nothing from an earlier, finished
+    # renewal conversation (an old notification id, a stale status) leaks in.
+    for key in _RENEWAL_CARRY_KEYS + _RENEWAL_TURN_KEYS:
+        sub_input[key] = prev.get(key) if key in _RENEWAL_CARRY_KEYS else None
 
     user_profile = state.get("user_profile") or {}
     if user_profile.get("status") == "known":
         for key, profile_key in (("tenant_id", "user_id"), ("tenant_name", "name"), ("unit_id", "unit_id")):
-            if key not in sub_input and user_profile.get(profile_key):
+            if not sub_input.get(key) and user_profile.get(profile_key):
                 sub_input[key] = user_profile[profile_key]
+
+    # P4-1 (H4): the tenant's lease from Neon, so the intent and the manager's
+    # review task can actually be written.
+    lease_error = None
+    if sub_input.get("tenant_id") and not sub_input.get("lease_id"):
+        try:
+            lease = await load_active_lease(sub_input["tenant_id"])
+        except Exception as e:
+            logger.error("Could not load the lease for tenant %s: %s", sub_input["tenant_id"], e)
+            lease, lease_error = None, str(e)
+        if lease:
+            sub_input.update({k: v for k, v in lease.items() if v is not None})
 
     result = await sub_graph.ainvoke(sub_input, config)
 

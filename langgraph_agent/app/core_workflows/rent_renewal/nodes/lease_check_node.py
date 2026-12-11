@@ -36,7 +36,8 @@ def lease_check_node(state: RentRenewalState) -> Dict[str, Any]:
         expiry_date = _parse_date(lease_end_date_raw)
         days_to_expiry = (expiry_date - today).days
     else:
-        days_to_expiry = state.get("days_to_expiry", 90)
+        days = state.get("days_to_expiry")
+        days_to_expiry = days if days is not None else 90
 
     # Determine expiry stage
     if days_to_expiry <= 0:
