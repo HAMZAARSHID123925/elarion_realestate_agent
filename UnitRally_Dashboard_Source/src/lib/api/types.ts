@@ -167,11 +167,61 @@ export type Escalation = {
 };
 
 /** GET /api/v1/approvals */
+/** A tenant's renewal request waiting for the manager (GET /api/v1/approvals, P4-6). */
+export type RenewalApproval = {
+  notification_id: number;
+  notification_type: string;
+  intent: 'YES' | 'NEGOTIATION';
+  status: 'PENDING' | 'INFO_REQUESTED' | 'APPROVED' | 'DECLINED' | string;
+  title: string | null;
+  lease_id: string;
+  tenant_id: string;
+  tenant_name: string | null;
+  property_id: string | null;
+  property_address: string | null;
+  unit_id: string | null;
+  lease_end_date: string | null;
+  monthly_rent: number | null;
+  tenant_message: string | null;
+  messages: { intent?: string; text?: string; channel?: string | null; at?: string; proposed_rent?: number | null }[];
+  proposed_rent: number | null;
+  requested_term_months: number | null;
+  channel: string | null;
+  contact: string | null;
+  alert_status: string | null;
+  decision: string | null;
+  manager_note: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  tenant_notice_status: string | null;
+  tenant_notice_mode: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type RenewalDecision = 'approve' | 'request_info' | 'decline';
+
+/** POST /api/v1/approvals/renewals/{id}/decision */
+export type RenewalDecisionResult = {
+  status: string;
+  notification_id: number;
+  decision: RenewalDecision;
+  new_status: string;
+  tenant_notified: boolean;
+  /** SENT | MOCKED | FAILED | NO_TEMPLATE | BLOCKED | SKIPPED */
+  tenant_notification_status: string | null;
+  /** text | template | email | none */
+  tenant_notification_mode: string | null;
+  tenant_notification_error: string | null;
+  tenant_message: string | null;
+};
+
 export type ApprovalsQueue = {
   maintenance: MaintenanceApproval[];
+  renewals: RenewalApproval[];
   escalations: Escalation[];
   total: number;
-  /** "maintenance" | "escalations" -> message, when one source failed */
+  /** "maintenance" | "renewals" | "escalations" -> message, when one source failed */
   errors: Record<string, string>;
 };
 
@@ -184,6 +234,7 @@ export type MaintenanceDecisionResult = {
   final_response: string | null;
   still_paused: boolean;
   tenant_notified: boolean;
+  tenant_notification_status?: string | null;
 };
 
 /** GET /api/v1/approvals/audit */
