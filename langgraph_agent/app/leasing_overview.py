@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List
 
 import psycopg
@@ -19,7 +19,11 @@ RENEWAL_TYPES = ["RENEWAL_INTENT_YES", "RENEWAL_NEGOTIATION"]
 
 
 def _iso(v: Any) -> Any:
-    return v.isoformat() if isinstance(v, (date, datetime)) else v
+    # The renewal tables use "timestamp without time zone" written on a GMT
+    # server: send them as UTC, or a browser reads them as its local time (P4-11).
+    if isinstance(v, datetime):
+        return (v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v).isoformat()
+    return v.isoformat() if isinstance(v, date) else v
 
 
 def _row(r: Dict[str, Any]) -> Dict[str, Any]:

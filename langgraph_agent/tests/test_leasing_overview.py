@@ -39,3 +39,13 @@ def test_endpoint(monkeypatch):
     app.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="t", role="admin")
     r = TestClient(app).get("/api/v1/leasing/overview")
     assert r.status_code == 200 and r.json()["counts"]["expiring"] == 0
+
+
+def test_naive_timestamps_are_sent_as_utc():
+    """P4-11 regression: naive DB timestamps (GMT server) go out with +00:00."""
+    from datetime import date, datetime
+    row = leasing_overview._row({"sent_at": datetime(2026, 12, 11, 10, 4, 1), "lease_end_date": date(2027, 1, 31),
+                                 "monthly_rent": 55000, "metadata": '{"mode": "text"}'})
+    assert row["sent_at"] == "2026-12-11T10:04:01+00:00"
+    assert row["lease_end_date"] == "2027-01-31"
+    assert row["monthly_rent"] == 55000.0 and row["metadata"] == {"mode": "text"}

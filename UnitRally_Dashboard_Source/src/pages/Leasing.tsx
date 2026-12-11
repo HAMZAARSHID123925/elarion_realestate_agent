@@ -55,7 +55,7 @@ const reminderText = (status: string | null, mode: string | null) => {
   if (v === 'SENT' || v === 'DELIVERED') return mode === 'template' ? 'Sent (template)' : 'Sent';
   return v ? v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ') : '—';
 };
-const windowName = (t: string | null) => (t ? t.replace('LEASE_EXPIRY_', '').replace('_DAYS', '-day').replace('EXPIRED', 'expired').toLowerCase() : '');
+const windowName = (t: string | null) => (!t ? '' : t === 'LEASE_EXPIRED' ? 'lease ended' : t.replace('LEASE_EXPIRY_', '').replace('_DAYS', '-day').toLowerCase());
 const daysTone = (d: number): Tone => (d <= 7 ? 'bad' : d <= 30 ? 'warn' : 'info');
 
 export default function Leasing() {
