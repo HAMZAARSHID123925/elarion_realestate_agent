@@ -1,144 +1,325 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { BellRing, CalendarCheck, HandCoins, Info, Minus, Plus, Send, UserX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+/**
+ * Rent: live from FastAPI (P5-9).
+ *   GET  /api/v1/rent/overview                       who owes what, claims, reminders, escalations, rules
+ *   POST /api/v1/rent/payments/{id}/decision         confirm | reject a tenant's "I paid"
+ *   POST /api/v1/rent/charges/{id}/mark-paid         record a payment
+ *   POST /api/v1/rent/charges/{id}/hold              pause / resume reminders
+ *   PUT  /api/v1/rent/settings/{company_id}          reminder rules (admin)
+ * Reminders are sent by the daily rent scan, never from this page.
+ */
+import { AlertTriangle, BellRing, CheckCircle2, HandCoins, Pause, Play, Receipt, Save, Users, XCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { manager, properties, reminderSummary, reminders as seed, type ReplyStatus } from '@/data/mock';
-import { cn, money } from '@/lib/utils';
-import { Badge, ChannelIcon, CountUp, Page, PageHeader, Reveal, channelName, type Tone } from '@/components/ui';
+import { apiGet, apiPost, apiPut } from '@/lib/api/client';
+import { useApi } from '@/lib/api/useApi';
+import { money } from '@/lib/money';
+import { day } from '@/lib/renewals';
+import { cn } from '@/lib/utils';
+import { ago, SectionError, Skeleton } from '@/components/live/states';
+import { Badge, Page, PageHeader, Reveal, type Tone } from '@/components/ui';
 
-const replyTone: Record<ReplyStatus, Tone> = { Paid: 'ok', 'Promised a date': 'lime', 'Payment plan': 'warn', Disputed: 'bad', 'No reply': 'neutral' };
-const filters: ('All' | ReplyStatus)[] = ['All', 'No reply', 'Promised a date', 'Payment plan', 'Disputed', 'Paid'];
+type Owing = {
+  charge_id: number; lease_id: string; tenant_id: string; tenant_name: string | null; property_address: string | null; unit_id: string | null;
+  due_date: string; days_overdue: number; amount: number; amount_paid: number; balance: number; currency: string; status: string;
+  on_hold: boolean; hold_reason: string | null; tenant_hold: boolean; claim_pending: boolean;
+  pre_due_reminder_at: string | null; due_reminder_at: string | null; last_followup_at: string | null; followup_count: number;
+  escalation_id: number | null; escalation_status: string | null; next_step: { action: string; text: string };
+};
+type Claim = {
+  payment_id: number; charge_id: number | null; lease_id: string; tenant_name: string | null; amount: number | null; currency: string | null;
+  method: string | null; reference: string | null; paid_on: string | null; claim_text: string | null; channel: string | null;
+  created_at: string; messages: number; due_date: string | null; charge_balance: number | null; property_address: string | null;
+};
+type Reminder = {
+  reminder_id: number; lease_id: string; tenant_name: string | null; kind: string; channel: string | null; status: string; mode: string | null;
+  error_message: string | null; sent_at: string; due_date: string | null; currency: string | null; amount: number | null;
+};
+type Escalation = { escalation_id: number; lease_id: string | null; tenant_name: string | null; description: string | null; status: string; created_at: string };
+type Decision = {
+  payment_id: number; lease_id: string; tenant_name: string | null; amount: number | null; currency: string | null; status: string;
+  source: string; decided_by: string | null; decided_at: string | null; decision_note: string | null;
+};
+type Rules = {
+  reminder_days_before: number; remind_on_due_date: boolean; grace_period_days: number; followup_every_days: number;
+  max_followups: number; escalate_after_days: number; due_day: number | null; ledger_start_date: string | null;
+};
+type Company = { company_id: string; name: string; currency: string; timezone: string; rules: Rules; payment_methods: { method: string; details?: string | null }[] };
+type Overview = {
+  owing: Owing[]; claims: Claim[]; reminders: Reminder[]; escalations: Escalation[]; decisions: Decision[]; companies: Company[];
+  counts: { tenants_owing: number; overdue: number; outstanding_by_currency: Record<string, number>; reminders_sent_30d: number;
+    reminders_not_sent_30d: number; claims_pending: number; escalations_open: number; on_hold: number };
+};
 
-function Stepper({ label, value, onChange, suffix }: { label: string; value: number; onChange: (v: number) => void; suffix: string }) {
+const KIND: Record<string, string> = { PRE_DUE: 'Before due date', DUE: 'Due date', FOLLOWUP: 'Overdue follow-up' };
+const reminderTone = (s: string): Tone => (s === 'SENT' ? 'ok' : s === 'MOCKED' ? 'info' : 'bad');
+const reminderText = (s: string, mode: string | null) =>
+  s === 'SENT' ? (mode === 'template' ? 'Sent (template)' : 'Sent') : s === 'NO_TEMPLATE' ? 'Not sent (no WhatsApp template)'
+    : s === 'NO_CONTACT' ? 'Not sent (no contact)' : s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ');
+const overdueTone = (d: number): Tone => (d > 5 ? 'bad' : d > 0 ? 'warn' : 'info');
+const overdueText = (d: number) => (d > 0 ? `${d} day${d === 1 ? '' : 's'} overdue` : d === 0 ? 'due today' : `due in ${-d} day${d === -1 ? '' : 's'}`);
+const noticeText = (s?: string) => (s === 'SENT' ? 'Tenant told.' : s === 'NO_TEMPLATE' ? 'Tenant not told: no WhatsApp template yet.' : s ? `Tenant not told (${s.toLowerCase()}).` : '');
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function ClaimCard({ c, onDone }: { c: Claim; onDone: () => void }) {
+  const [amount, setAmount] = useState(c.amount ?? c.charge_balance ?? 0);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState<'confirm' | 'reject' | null>(null);
+  async function decide(decision: 'confirm' | 'reject') {
+    if (decision === 'reject' && !note.trim()) { toast.error('Write a short reason for the tenant.'); return; }
+    setBusy(decision);
+    try {
+      const r = await apiPost<{ tenant_notice: { status: string } }>(`/api/v1/rent/payments/${c.payment_id}/decision`,
+        { decision, note: note.trim() || undefined, amount: decision === 'confirm' ? amount : undefined });
+      toast.success(`${decision === 'confirm' ? 'Payment confirmed' : 'Claim rejected'}. ${noticeText(r.tenant_notice?.status)}`);
+      onDone();
+    } catch (e) { toast.error(`Couldn’t save. ${errText(e)}`); } finally { setBusy(null); }
+  }
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-card px-3 py-2">
-      <span className="text-body-sm">{label}</span>
-      <div className="flex items-center gap-1">
-        <button type="button" aria-label={`Decrease ${label}`} className="btn-quiet h-8 min-h-0 w-8 px-0" onClick={() => onChange(Math.max(1, value - 1))}><Minus className="h-3.5 w-3.5" /></button>
-        <span className="w-16 text-center text-label-md num">{suffix} {value}</span>
-        <button type="button" aria-label={`Increase ${label}`} className="btn-quiet h-8 min-h-0 w-8 px-0" onClick={() => onChange(Math.min(15, value + 1))}><Plus className="h-3.5 w-3.5" /></button>
+    <li className="flex flex-col gap-2 rounded-md border border-line bg-card p-4" data-testid="claim">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-label-md">{c.tenant_name ?? c.lease_id}</span>
+        <Badge tone="warn" dot>Says paid {c.amount !== null ? money(c.amount, c.currency) : '(no amount given)'}</Badge>
       </div>
-    </div>
+      <p className="text-label-sm text-muted">{[c.property_address, c.method && `by ${c.method}`, c.reference && `ref ${c.reference}`, c.paid_on && `paid ${day(c.paid_on)}`].filter(Boolean).join(' · ')}</p>
+      {c.claim_text && <p className="text-body-sm">“{c.claim_text}”{c.messages > 1 && <span className="text-muted"> (+{c.messages - 1} more)</span>}</p>}
+      <p className="text-label-sm text-muted">{c.due_date ? `For rent due ${day(c.due_date)} · balance ${money(c.charge_balance, c.currency)}` : 'No open rent charge'} · {c.channel} · {ago(c.created_at)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-label-sm text-muted" htmlFor={`amt-${c.payment_id}`}>Received ({c.currency})</label>
+        <input id={`amt-${c.payment_id}`} type="number" min={0} step="any" className="input w-32" value={amount} onChange={(e) => setAmount(Number(e.target.value))} disabled={!!busy} />
+        <input aria-label="Note for the tenant" className="input min-w-[180px] flex-1" placeholder="Note for the tenant (required to reject)" value={note} onChange={(e) => setNote(e.target.value)} disabled={!!busy} />
+      </div>
+      <div className="flex gap-2">
+        <button type="button" className="btn-primary flex-1" disabled={!!busy || !(amount > 0)} onClick={() => void decide('confirm')}><CheckCircle2 className="h-4 w-4" />{busy === 'confirm' ? 'Saving…' : 'Confirm payment'}</button>
+        <button type="button" className="btn-ghost flex-1" disabled={!!busy} onClick={() => void decide('reject')}><XCircle className="h-4 w-4" />{busy === 'reject' ? 'Saving…' : 'Reject'}</button>
+      </div>
+    </li>
+  );
+}
+
+function OwingRow({ o, onDone }: { o: Owing; onDone: () => void }) {
+  const [open, setOpen] = useState<null | 'paid' | 'hold'>(null);
+  const [amount, setAmount] = useState(o.balance);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function markPaid() {
+    setBusy(true);
+    try {
+      const r = await apiPost<{ tenant_notice: { status: string } }>(`/api/v1/rent/charges/${o.charge_id}/mark-paid`, { amount, note: text.trim() || undefined });
+      toast.success(`Payment of ${money(amount, o.currency)} recorded. ${noticeText(r.tenant_notice?.status)}`);
+      onDone();
+    } catch (e) { toast.error(`Couldn’t save. ${errText(e)}`); } finally { setBusy(false); }
+  }
+  async function hold(on: boolean) {
+    if (on && !text.trim()) { toast.error('Write why reminders are paused.'); return; }
+    setBusy(true);
+    try {
+      await apiPost(`/api/v1/rent/charges/${o.charge_id}/hold`, { on_hold: on, reason: on ? text.trim() : undefined });
+      toast.success(on ? 'Reminders paused for this rent.' : 'Reminders resumed.');
+      onDone();
+    } catch (e) { toast.error(`Couldn’t save. ${errText(e)}`); } finally { setBusy(false); }
+  }
+  const steps = [o.pre_due_reminder_at && 'before', o.due_reminder_at && 'due date', o.followup_count > 0 && `${o.followup_count} follow-up${o.followup_count > 1 ? 's' : ''}`].filter(Boolean);
+  return (
+    <>
+      <tr data-testid="owing-row">
+        <td className="px-4 py-3"><p className="text-label-md">{o.tenant_name ?? o.tenant_id}</p><p className="text-label-sm text-muted">{[o.property_address, o.unit_id, o.lease_id].filter(Boolean).join(' · ')}</p></td>
+        <td className="px-4 py-3 num">{day(o.due_date)} <Badge tone={overdueTone(o.days_overdue)}>{overdueText(o.days_overdue)}</Badge></td>
+        <td className="px-4 py-3 num"><p className="text-label-md">{money(o.balance, o.currency)}</p>{o.amount_paid > 0 && <p className="text-label-sm text-muted">of {money(o.amount, o.currency)}</p>}</td>
+        <td className="px-4 py-3 text-label-sm">{steps.length ? steps.join(' · ') : <span className="text-muted">None yet</span>}</td>
+        <td className="px-4 py-3">
+          <div className="flex flex-wrap gap-1">
+            {o.claim_pending && <Badge tone="warn" dot>Says paid</Badge>}
+            {(o.on_hold || o.tenant_hold) && <Badge tone="info" dot>{o.tenant_hold && !o.on_hold ? 'Tenant on hold' : 'On hold'}</Badge>}
+            {o.escalation_id && <Link to="/approvals"><Badge tone="bad" dot>Escalated #{o.escalation_id}</Badge></Link>}
+          </div>
+          <p className="mt-1 text-label-sm text-muted">{o.on_hold && o.hold_reason ? `Hold: ${o.hold_reason}` : o.next_step.text}</p>
+        </td>
+        <td className="px-4 py-3 text-right whitespace-nowrap">
+          <button type="button" className="btn-ghost min-h-[32px] px-3" onClick={() => { setOpen(open === 'paid' ? null : 'paid'); setText(''); }}><Receipt className="h-3.5 w-3.5" />Mark paid</button>
+          {o.on_hold
+            ? <button type="button" className="btn-quiet min-h-[32px] px-3" disabled={busy} onClick={() => void hold(false)}><Play className="h-3.5 w-3.5" />Resume</button>
+            : <button type="button" className="btn-quiet min-h-[32px] px-3" onClick={() => { setOpen(open === 'hold' ? null : 'hold'); setText(''); }}><Pause className="h-3.5 w-3.5" />Hold</button>}
+        </td>
+      </tr>
+      {open && (
+        <tr className="bg-sunken"><td colSpan={6} className="px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {open === 'paid' && <>
+              <label className="text-label-sm text-muted" htmlFor={`pay-${o.charge_id}`}>Amount received ({o.currency})</label>
+              <input id={`pay-${o.charge_id}`} type="number" min={0} step="any" className="input w-32" value={amount} onChange={(e) => setAmount(Number(e.target.value))} />
+            </>}
+            <input aria-label={open === 'paid' ? 'Note' : 'Reason for the hold'} className="input min-w-[220px] flex-1" value={text} onChange={(e) => setText(e.target.value)}
+              placeholder={open === 'paid' ? 'Note (optional, e.g. cash received at the office)' : 'Why are reminders paused? (e.g. payment plan agreed)'} />
+            <button type="button" className="btn-primary" disabled={busy || (open === 'paid' && !(amount > 0))} onClick={() => void (open === 'paid' ? markPaid() : hold(true))}>
+              {busy ? 'Saving…' : open === 'paid' ? 'Record payment and tell tenant' : 'Pause reminders'}
+            </button>
+          </div>
+        </td></tr>
+      )}
+    </>
+  );
+}
+
+const RULE_FIELDS: { key: keyof Rules; label: string; unit: string; min: number; max: number }[] = [
+  { key: 'reminder_days_before', label: 'Reminder before the due date', unit: 'days before', min: 0, max: 30 },
+  { key: 'grace_period_days', label: 'Grace period', unit: 'days', min: 0, max: 30 },
+  { key: 'followup_every_days', label: 'Follow up while overdue, every', unit: 'days', min: 1, max: 30 },
+  { key: 'max_followups', label: 'Most follow-ups', unit: 'messages', min: 0, max: 20 },
+  { key: 'escalate_after_days', label: 'Escalate to staff after', unit: 'days overdue', min: 1, max: 90 },
+];
+
+function RulesCard({ co, onSaved }: { co: Company; onSaved: () => void }) {
+  const [r, setR] = useState<Rules>(co.rules);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setR(co.rules), [co.rules]);
+  const changed = JSON.stringify(r) !== JSON.stringify(co.rules);
+  async function save() {
+    setBusy(true);
+    try {
+      const { ledger_start_date: _l, due_day: _d, ...edits } = r;
+      await apiPut(`/api/v1/rent/settings/${co.company_id}`, { rules: edits });
+      toast.success('Reminder rules saved.');
+      onSaved();
+    } catch (e) { toast.error(`Couldn’t save the rules. ${errText(e)}`); } finally { setBusy(false); }
+  }
+  return (
+    <Reveal className="card p-5"><div className="flex flex-col gap-2" data-testid="rules">
+      <h2 className="text-headline-md">Reminder rules</h2>
+      <p className="text-body-sm text-muted">{co.name} · {co.currency} · {co.timezone}. The daily scan follows these.</p>
+      {RULE_FIELDS.map((f) => (
+        <label key={f.key} className="flex items-center justify-between gap-3 rounded-md border border-line bg-card px-3 py-2 text-body-sm">
+          <span>{f.label}</span>
+          <span className="flex items-center gap-1.5">
+            <input type="number" className="input h-8 w-16 text-center" min={f.min} max={f.max} value={r[f.key] as number}
+              onChange={(e) => setR({ ...r, [f.key]: Math.max(f.min, Math.min(f.max, Math.round(Number(e.target.value)))) })} />
+            <span className="w-20 text-label-sm text-muted">{f.unit}</span>
+          </span>
+        </label>
+      ))}
+      <label className="flex items-center justify-between gap-3 rounded-md border border-line bg-card px-3 py-2 text-body-sm">
+        <span>Reminder on the due date</span>
+        <input type="checkbox" checked={r.remind_on_due_date} onChange={(e) => setR({ ...r, remind_on_due_date: e.target.checked })} />
+      </label>
+      <p className="text-label-sm text-muted">Payment methods told to tenants: {co.payment_methods.length ? co.payment_methods.map((m) => m.details ? `${m.method} (${m.details})` : m.method).join(', ') : 'none on file. The AI says the team will share them.'}</p>
+      <button type="button" className="btn-primary self-start" disabled={!changed || busy} onClick={() => void save()}><Save className="h-4 w-4" />{busy ? 'Saving…' : 'Save rules'}</button>
+    </div></Reveal>
   );
 }
 
 export default function RentReminders() {
-  const [rows, setRows] = useState(seed);
-  const [filter, setFilter] = useState<(typeof filters)[number]>('All');
-  const [sel, setSel] = useState(seed[3].id);
-  const [sending, setSending] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [wa, setWa] = useState(3);
-  const [voice, setVoice] = useState(5);
-  const shown = useMemo(() => rows.filter((r) => filter === 'All' || r.reply === filter), [rows, filter]);
-  const r = rows.find((x) => x.id === sel) ?? rows[0];
-  const pName = properties.find((p) => p.id === r.property)!.name;
-  const noReply = rows.filter((x) => x.reply === 'No reply');
-
-  const batch = () => {
-    setSending(true); setProgress(0);
-    let p = 0;
-    const id = setInterval(() => {
-      p += 10; setProgress(p);
-      if (p >= 100) {
-        clearInterval(id); setSending(false);
-        setRows((rs) => rs.map((x) => (x.reply === 'No reply' ? { ...x, last: 'Just now', detail: 'Follow-up sent' } : x)));
-        toast.success(`Follow-ups sent to ${noReply.length} residents on WhatsApp`);
-      }
-    }, 140);
-  };
-  const nudge = (id: string) => {
-    setRows((rs) => rs.map((x) => (x.id === id ? { ...x, last: 'Just now', detail: 'Nudge sent' } : x)));
-    toast.success('Reminder sent on WhatsApp');
-  };
-
-  const stats = [
-    { icon: BellRing, label: 'Reminded this month', value: reminderSummary.reminded, note: 'Voice and WhatsApp', tone: 'neutral' as Tone },
-    { icon: CalendarCheck, label: 'Promised a date', value: reminderSummary.promised, note: '55% of outreach', tone: 'lime' as Tone },
-    { icon: HandCoins, label: 'Payment plan requests', value: reminderSummary.plans, note: 'Sent to Approvals', tone: 'warn' as Tone },
-    { icon: UserX, label: 'No reply or disputed', value: reminderSummary.noReply, note: 'Follow-up queued', tone: 'bad' as Tone },
-  ];
+  const data = useApi(() => apiGet<Overview>('/api/v1/rent/overview'));
+  const d = data.data;
+  const c = d?.counts;
+  const outstanding = c ? Object.entries(c.outstanding_by_currency) : [];
 
   return (
     <Page>
       <Reveal>
-        <PageHeader title="Rent reminders" subtitle={<span className="flex items-center gap-1.5"><Info className="h-3.5 w-3.5" />December run on voice and WhatsApp. Payments stay in your property management software.</span>}
-          actions={<button type="button" className="btn-primary" onClick={batch} disabled={sending || noReply.length === 0}><Send className="h-4 w-4" />{sending ? 'Sending…' : `Send follow-ups (${noReply.length})`}</button>} />
-      </Reveal>
-      <AnimatePresence>
-        {sending && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-            <div className="h-2 overflow-hidden rounded-full bg-sunken"><motion.div className="h-full rounded-full bg-lime" animate={{ width: `${progress}%` }} /></div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="card flex flex-col gap-2 p-4">
-            <span className="flex items-center gap-2 text-body-sm text-muted"><s.icon className="h-4 w-4" />{s.label}</span>
-            <span className="font-display text-[30px] font-bold leading-none"><CountUp value={s.value} /></span>
-            <Badge tone={s.tone} className="self-start">{s.note}</Badge>
-          </div>
-        ))}
+        <PageHeader title="Rent reminders" subtitle="Who owes rent, the reminders the AI sent, payments tenants say they made, and escalations. Reminders go out with the daily rent scan." />
       </Reveal>
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
-        <Reveal className="card overflow-hidden xl:col-span-8">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
-            <h2 className="mr-auto text-headline-md">December run</h2>
-            {filters.map((f) => (
-              <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
-                className={cn('rounded-full border px-3 py-1 text-label-md transition', filter === f ? 'border-forest bg-forest text-cream dark:border-lime dark:bg-lime dark:text-forest' : 'border-line text-muted hover:text-ink')}>
-                {f}
-              </button>
-            ))}
-          </div>
-          <div className="scroll-x">
-            <table className="w-full min-w-[680px] text-left">
-              <thead className="bg-sunken text-label-md text-muted">
-                <tr><th className="px-4 py-3">Resident</th><th className="px-4 py-3">Channel</th><th className="px-4 py-3">Reply</th><th className="px-4 py-3">Last contact</th><th className="px-4 py-3"><span className="sr-only">Action</span></th></tr>
-              </thead>
-              <tbody className="divide-y divide-line text-body-sm">
-                <AnimatePresence initial={false}>
-                  {shown.map((x) => (
-                    <motion.tr key={x.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSel(x.id)}
-                      className={cn('cursor-pointer transition-colors', sel === x.id ? 'bg-lime/15' : 'hover:bg-sunken')}>
-                      <td className="px-4 py-3"><p className="text-label-md">{x.name}</p><p className="text-muted">{properties.find((p) => p.id === x.property)!.short} · {x.unit} · {money(x.amount)}</p></td>
-                      <td className="px-4 py-3"><span className="flex items-center gap-1.5"><ChannelIcon channel={x.channel} className="h-3.5 w-3.5 text-muted" />{channelName(x.channel)}</span></td>
-                      <td className="px-4 py-3"><Badge tone={replyTone[x.reply]}>{x.reply}</Badge><p className="mt-0.5 text-label-sm text-muted">{x.detail}</p></td>
-                      <td className="px-4 py-3 text-muted num">{x.last}</td>
-                      <td className="px-4 py-3 text-right">
-                        {x.reply !== 'Paid' && <button type="button" className="btn-ghost min-h-[32px] px-3" onClick={(e) => { e.stopPropagation(); nudge(x.id); }}>Nudge</button>}
-                      </td>
-                    </motion.tr>
+      {data.status === 'error' && <SectionError what="rent" error={data.error} onRetry={data.reload} />}
+      {data.status === 'loading' && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}</div>}
+
+      {data.status === 'ok' && d && c && (
+        <>
+          <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              { icon: Users, label: 'Tenants owing', value: String(c.tenants_owing), note: outstanding.length ? outstanding.map(([cur, v]) => money(v, cur)).join(' · ') : 'Nothing outstanding' },
+              { icon: HandCoins, label: 'Payments to confirm', value: String(c.claims_pending), note: 'Tenants who said “I paid”' },
+              { icon: BellRing, label: 'Reminders sent (30 days)', value: String(c.reminders_sent_30d), note: c.reminders_not_sent_30d ? `${c.reminders_not_sent_30d} could not be sent` : 'All delivered to the channel' },
+              { icon: AlertTriangle, label: 'Open rent escalations', value: String(c.escalations_open), note: `${c.overdue} overdue · ${c.on_hold} on hold`, to: '/approvals' },
+            ].map((s) => {
+              const tile = (
+                <div className="card flex items-center gap-3 p-4">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-lime text-forest"><s.icon className="h-5 w-5" /></span>
+                  <div className="min-w-0"><p className="text-label-sm text-muted">{s.label}</p><p className="font-display text-[24px] font-bold leading-tight num">{s.value}</p><p className="truncate text-label-sm text-muted">{s.note}</p></div>
+                </div>
+              );
+              return s.to ? <Link key={s.label} to={s.to} aria-label={`${s.label}: open Approvals`}>{tile}</Link> : <div key={s.label}>{tile}</div>;
+            })}
+          </Reveal>
+
+          {d.claims.length > 0 && (
+            <Reveal className="card p-5">
+              <h2 className="text-headline-md">Payments to confirm</h2>
+              <p className="text-body-sm text-muted">Tenants said they paid. The AI told them staff will confirm; reminders are paused until you decide.</p>
+              <ul className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2" data-testid="claims">
+                {d.claims.map((cl) => <ClaimCard key={cl.payment_id} c={cl} onDone={data.reload} />)}
+              </ul>
+            </Reveal>
+          )}
+
+          <Reveal className="card overflow-hidden">
+              <div className="border-b border-line p-4">
+                <h2 className="text-headline-md">Who owes what</h2>
+                <p className="text-body-sm text-muted">Unpaid rent, oldest first, in each property’s currency.</p>
+              </div>
+              {d.owing.length === 0 ? <p className="p-4 text-body-sm text-muted">No unpaid rent.</p> : (
+                <div className="scroll-x">
+                  <table className="w-full min-w-[900px] text-left" data-testid="owing">
+                    <thead className="bg-sunken text-label-md text-muted">
+                      <tr><th className="px-4 py-3">Tenant</th><th className="px-4 py-3">Due</th><th className="px-4 py-3">Balance</th><th className="px-4 py-3">Reminders sent</th><th className="px-4 py-3">Status</th><th className="px-4 py-3"><span className="sr-only">Actions</span></th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-line text-body-sm">
+                      {d.owing.map((o) => <OwingRow key={o.charge_id} o={o} onDone={data.reload} />)}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+          </Reveal>
+
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+            {d.companies.map((co) => <RulesCard key={co.company_id} co={co} onSaved={data.reload} />)}
+            <Reveal className="card p-5">
+              <h2 className="text-headline-md">Reminders sent</h2>
+              {d.reminders.length === 0 ? <p className="mt-3 text-body-sm text-muted">No rent reminders in the last 30 days.</p> : (
+                <ul className="mt-3 flex flex-col gap-2.5" data-testid="reminders">
+                  {d.reminders.slice(0, 15).map((r) => (
+                    <li key={r.reminder_id} className="rounded-md border border-line bg-sunken p-3">
+                      <div className="flex items-center justify-between gap-2"><span className="text-label-md">{r.tenant_name ?? r.lease_id}</span><Badge tone={reminderTone(r.status)} dot>{reminderText(r.status, r.mode)}</Badge></div>
+                      <p className="mt-1 text-label-sm text-muted">{KIND[r.kind] ?? r.kind} · {money(r.amount, r.currency)} due {day(r.due_date)} · {r.channel ?? '—'} · {ago(r.sent_at)}</p>
+                      {r.error_message && <p className="mt-1 text-label-sm text-bad">{r.error_message}</p>}
+                    </li>
                   ))}
-                </AnimatePresence>
-              </tbody>
-            </table>
+                </ul>
+              )}
+            </Reveal>
+            <Reveal className="card p-5">
+              <h2 className="text-headline-md">Rent escalations</h2>
+              {d.escalations.length === 0 ? <p className="mt-3 text-body-sm text-muted">No open rent escalations.</p> : (
+                <ul className="mt-3 flex flex-col gap-2.5" data-testid="escalations">
+                  {d.escalations.map((e) => (
+                    <li key={e.escalation_id} className="rounded-md border border-bad/40 bg-sunken p-3">
+                      <div className="flex items-center justify-between gap-2"><span className="text-label-md">{e.tenant_name ?? e.lease_id}</span><Link to="/approvals"><Badge tone="bad" dot>#{e.escalation_id} · {e.status.toLowerCase()}</Badge></Link></div>
+                      {e.description && <p className="mt-1 text-body-sm">{e.description}</p>}
+                      <p className="mt-1 text-label-sm text-muted">{ago(e.created_at)}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Reveal>
+            <Reveal className="card p-5">
+              <h2 className="text-headline-md">Payment decisions</h2>
+              {d.decisions.length === 0 ? <p className="mt-3 text-body-sm text-muted">No payments confirmed or rejected yet.</p> : (
+                <ul className="mt-3 flex flex-col gap-2.5" data-testid="decisions">
+                  {d.decisions.map((p) => (
+                    <li key={p.payment_id} className="rounded-md border border-line bg-sunken p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cn('flex items-center gap-1.5 text-label-md')}>{p.status === 'CONFIRMED' ? <CheckCircle2 className="h-4 w-4 text-ok" /> : <XCircle className="h-4 w-4 text-bad" />}{p.tenant_name ?? p.lease_id}</span>
+                        <Badge tone={p.status === 'CONFIRMED' ? 'ok' : 'bad'} dot>{p.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'} {money(p.amount, p.currency)}</Badge>
+                      </div>
+                      <p className="mt-1 text-label-sm text-muted">{p.source === 'staff' ? 'Recorded by staff' : 'Tenant claim'} · {ago(p.decided_at)}</p>
+                      {p.decision_note && <p className="mt-1 text-body-sm">Note: {p.decision_note}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Reveal>
           </div>
-        </Reveal>
-
-        <div className="flex flex-col gap-4 xl:col-span-4">
-          <Reveal className="on-dark rounded-lg bg-forest p-5 text-cream dark:bg-forest-900">
-            <p className="text-label-sm text-lime">WhatsApp preview · {r.name}</p>
-            <AnimatePresence mode="wait">
-              <motion.div key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-                className="mt-3 rounded-lg rounded-tl-sm bg-white/[0.08] p-3.5 text-body-sm leading-6">
-                Hi {r.name.split(' ')[0]}, a friendly reminder from {manager.company} that December rent of <b>{money(r.amount)}</b> for {pName} {r.unit} is due.
-                Reply here if you’d like a callback or a payment plan.
-              </motion.div>
-            </AnimatePresence>
-            <p className="mt-2 text-label-sm text-cream/50">Click any row to preview its message.</p>
-          </Reveal>
-          <Reveal className="card flex flex-col gap-2 p-5">
-            <h2 className="text-headline-md">Reminder timing</h2>
-            <p className="text-body-sm text-muted">Days after the due date. Voice calls only between 10 AM and 6 PM.</p>
-            <Stepper label="WhatsApp reminder" value={wa} onChange={setWa} suffix="Day" />
-            <Stepper label="Voice follow-up" value={voice} onChange={setVoice} suffix="Day" />
-          </Reveal>
-        </div>
-      </div>
+        </>
+      )}
     </Page>
   );
 }

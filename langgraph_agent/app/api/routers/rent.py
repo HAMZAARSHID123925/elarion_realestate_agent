@@ -92,6 +92,16 @@ async def hold(charge_id: int, body: Hold, request: Request,
         _err(e)
 
 
+@router.get("/overview", summary="Rent at a glance: who owes what, claims, reminders, escalations")
+async def get_overview(limit: int = 100, user: AuthenticatedUser = Security(require_auth)) -> Dict[str, Any]:
+    from app import rent_overview
+    try:
+        return await rent_overview.overview(limit=max(1, min(limit, 500)))
+    except Exception as e:
+        logger.error(f"[rent] overview failed: {e}", exc_info=True)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to read rent: {e}")
+
+
 # ── Settings per company ────────────────────────────────────────────────────
 
 RULE_LIMITS = {"reminder_days_before": (0, 30), "grace_period_days": (0, 30), "followup_every_days": (1, 30),
