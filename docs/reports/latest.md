@@ -136,13 +136,31 @@ Until both are approved, a reminder or decision for a tenant who hasn't written 
   - All are still OPEN on the Approvals page: resolve or dismiss them, or tell me to.
 - Extra checkpoint threads: `whatsapp:923245096264:p4-fresh` and `whatsapp:923001234567:p4-recheck`.
 
+## Open items: decisions and follow-up (2026-12-11, after run 6)
+
+Your decisions on the run 6 open items, done on the dev branch:
+
+| ID | Commit | What changed |
+|---|---|---|
+| P4-12 | `e8f67529` | **Stale-workflow capture, option (c).** While a maintenance request or renewal conversation is open, every message is classified first, in that context:<ul><li>an emergency always wins;</li><li>asking for a person, "any update?", an FAQ question, a renewal or rent message, or (via a context-aware LLM check) any clearly different topic leaves the open workflow, and the new topic starts clean;</li><li>short answers ("no", "Unit 4B") and continuations resume it; so does an LLM failure.</li></ul>Unfinished **maintenance drafts expire after 24 h**: a message that would continue one gets "Reply CONTINUE to carry on with it, or NEW to start a new request", and CONTINUE repeats the last question. Renewal conversations do not expire, so a reminder can still be answered days later. When a maintenance draft is set aside for a non-emergency topic, the reply says so. 27 regression tests, including S5 and a mid-maintenance "I smell gas" on the real pipeline graph |
+| P4-13 | `589681da` | **Timestamps app-wide.** A psycopg loader, installed on `import app` in every process, loads all `timestamp without time zone` columns as UTC-aware datetimes, so every endpoint sends `+00:00` / `Z`. Generated timestamps (API errors, alerts, job runs, audit, dead letters) use aware UTC too. Verified on dev through the real Approvals API |
+| — | (data) | Test escalations **#110, #111, #112, #113 and #122 dismissed** (CLOSED) on dev through the Approvals API, each with an audit row and the note "Phase 4 test escalation (dev scenario run), dismissed at the user's request" |
+
+Full suite after these: **580 passed, 2 skipped**.
+
+### S5 rerun on T-TEST-02's real WhatsApp thread: **PASS**
+- **Before:** the thread still held the unfinished Phase 3 maintenance draft (plumbing, last question *"Are there any pets in the unit? Please reply Yes or No."*, last touched 9 h earlier, so not expired).
+- **T-TEST-02:** *"I want to renew my lease"*
+  - Log: `topic check: leaving maintenance for rent_renewal (renewal keywords)`.
+  - Reply: *"Thanks, Test. Your current lease for 2 Test Street, Lahore runs until 30 June 2027, so it isn't due for renewal yet. Renewals open 90 days before the end date, on 1 April 2027, and we'll message you then. I've noted that you'd like to renew.*<br>*(Your earlier maintenance request wasn't finished, so I've closed it. If you still need it, just tell me about it again.)"*
+  - DB: `renewal_intents` #10 YES / EARLY_INTEREST on L-TEST-02. No manager request, no escalation, no sends. The thread no longer holds the draft (`active_department` cleared).
+
+### Meta templates
+You submitted `lease_renewal_reminder` and `lease_renewal_update`; both are **in review**. Once approved, set the env vars listed above.
+
 ## Open items
-1. **Meta templates:** create the two above; then the short live WhatsApp test. *(you)*
-2. **Stale-workflow capture** (Phase 3 item, seen again in S5): a new message on another topic is absorbed by an unfinished maintenance request. Options:
-   - (a) classify each message first and leave the workflow when the topic clearly changes;
-   - (b) expire unfinished drafts after N hours;
-   - (c) both.
-   *Your decision.*
-3. **Scheduler in production:** the jobs work with `--run-once`. Production needs the worker process, or a daily cron calling it.
-4. **Timestamps without a timezone** on Approvals / escalations (and probably other pages): "x ago" is wrong west of GMT. The Leasing page is fixed (P4-11); the shared serializer is not.
+1. **Meta templates:** in review; then set the env vars and run the short live WhatsApp test.
+2. ~~Stale-workflow capture~~: fixed in P4-12.
+3. **Scheduler in production:** Phase 10 (your decision).
+4. ~~Timestamps without a timezone~~: fixed app-wide in P4-13.
 5. **Document upload:** Phase 8.

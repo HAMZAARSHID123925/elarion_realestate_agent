@@ -421,7 +421,7 @@ Remaining:
 
 Still open:
 - **Live WhatsApp reminders** need the two templates approved in Meta and `WHATSAPP_TEMPLATE_RENEWAL_REMINDER` / `WHATSAPP_TEMPLATE_RENEWAL_UPDATE` set. Until then, out-of-window reminders are recorded as NO_TEMPLATE and nothing is sent.
-- **Stale workflow capture (Phase 3 open item):** a tenant with an unfinished maintenance request who writes "I want to renew my lease" gets the maintenance question again (run 6 S5, T-TEST-02).
+- ~~Stale workflow capture~~: fixed in P4-12. A new topic leaves the unfinished workflow, and maintenance drafts expire after 24 h (S5 rerun passed on T-TEST-02's real thread).
 - **Documents** can't be received until Phase 8.
 
 ### d) Channels
@@ -431,14 +431,14 @@ Still open:
 
 ### e) Percentages
 - **Code built: 85%** (document intake is the remaining gap).
-- **Works end to end: 65%** on dev. To go higher: Meta templates approved, the scheduler worker running in production, and document upload (Phase 8).
+- **Works end to end: 70%** on dev (after P4-12). To go higher: Meta templates approved, the scheduler worker running in production, and document upload (Phase 8).
 
 ### f) To finish it
-1. Create and approve the two Meta templates (text in latest.md run 6), set the env vars, and run the live WhatsApp test. **(S, user)**
-2. Run the scheduler worker in production (`app/jobs/scheduler.py`), or an external daily cron calling `--run-once lease_expiry_scan` and `--run-once renewal_reminder_scan`. **(S)**
-3. A new message on a different topic should leave an unfinished workflow (Phase 3 open item; renewal is affected too). **(M, needs a decision)**
+1. The two Meta templates are submitted and in review; once approved, set the env vars and run the live WhatsApp test. **(S, user)**
+2. Run the scheduler worker in production (`app/jobs/scheduler.py`), or an external daily cron calling `--run-once lease_expiry_scan` and `--run-once renewal_reminder_scan`. **(S, Phase 10)**
+3. ~~A new message on a different topic should leave an unfinished workflow~~: done (P4-12).
 4. Document upload, Phase 8: an endpoint plus WhatsApp media and email attachments calling `submit_renewal_document`; a person marks documents VERIFIED. **(L)**
-5. Timestamps on Approvals / escalations are sent without a timezone, so "x ago" is wrong west of GMT (the Leasing page is fixed: P4-11). **(S)**
+5. ~~Timestamps without a timezone~~: fixed app-wide (P4-13).
 
 ---
 
@@ -491,7 +491,7 @@ Still open:
 | 1. Maintenance | 78% (was 60%) | 65% (was 30%) | Vendor replies not processed; SLA worker not deployed, 006 not on main; photo/invoice deferred. *Fixed in Step 2: H3, H4, H9, H10, M1, M2, M3, N2, N3, N4* |
 | 2. Rent reminder and arrears | 55% | 0% | H2, C2, H5, C3 (alerts), C5, H10 |
 | 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
-| 4. Lease / renewal and documents | 85% | 65% | Meta templates not yet approved; scheduler worker not running in production; stale-workflow capture (Phase 3 item); document upload (Phase 8) |
+| 4. Lease / renewal and documents | 85% | 70% | Meta templates in review; scheduler worker in production (Phase 10); document upload (Phase 8) |
 | 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
 | Channels (Layer 1) | 4 of 7 channels coded (WhatsApp, Email, VAPI partial; web form, tenant portal, owner and vendor messages missing) | WhatsApp/VAPI route but don't identify; Email untested | C2, C5, C6, H5, H8 |
 | Outputs (Layer 5) | Dashboard partial, audit partial, summaries missing | 4 of 12 new-UI pages live | M7, L2; check D passed (2026-12-10) |
