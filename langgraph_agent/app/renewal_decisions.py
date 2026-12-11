@@ -58,7 +58,9 @@ _SELECT = """
            n.title, n.status, n.details, n.created_at, n.updated_at,
            t.name AS tenant_name, t.phone_or_email AS tenant_contact,
            l.lease_end_date, l.monthly_rent, l.unit_id,
-           COALESCE(p.address, p.title) AS property_address
+           COALESCE(p.address, p.title) AS property_address,
+           COALESCE(p.currency, (SELECT co.currency FROM companies co
+                     WHERE co.company_id = COALESCE(p.company_id, 'C-DEFAULT'))) AS currency
     FROM   manager_notifications n
     LEFT JOIN tenants    t ON t.tenant_id   = n.tenant_id
     LEFT JOIN leases     l ON l.lease_id    = n.lease_id
@@ -86,6 +88,7 @@ def _item(row: Dict[str, Any]) -> Dict[str, Any]:
         "unit_id": row.get("unit_id"),
         "lease_end_date": end.isoformat() if hasattr(end, "isoformat") else (end or d.get("lease_end_date")),
         "monthly_rent": float(rent) if rent is not None else d.get("current_monthly_rent"),
+        "currency": row.get("currency") or d.get("currency"),
         "tenant_message": d.get("tenant_verbatim_response"),
         "messages": d.get("messages") or [],
         "proposed_rent": d.get("proposed_rent"),

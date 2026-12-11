@@ -40,12 +40,13 @@ class TestRenewalReminderTemplates:
             expiry_date_str="2026-11-10",
             monthly_rent=75000.0,
             days_remaining=90,
+            currency="PKR",
         )
         assert "90 Days" in subject
         assert "Hamza Arshid" in body
         assert "Apt 4B, Gulberg Heights" in body
         assert "2026-11-10" in body
-        assert "75,000.00" in body
+        assert "Your current rent is PKR 75,000." in body
         assert "90 days" in body
 
     def test_60_day_template(self):
@@ -56,10 +57,11 @@ class TestRenewalReminderTemplates:
             expiry_date_str="2026-10-10",
             monthly_rent=120000.0,
             days_remaining=60,
+            currency="USD",
         )
         assert "60 Days" in subject
         assert "Zainab Bibi" in body
-        assert "120,000.00" in body
+        assert "$120,000" in body and "PKR" not in body  # P5-8: the lease's own currency
         assert "60 days" in body
 
     def test_30_day_template(self):

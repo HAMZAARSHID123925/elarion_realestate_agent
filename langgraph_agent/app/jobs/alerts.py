@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 # Every entry point (core API, WhatsApp/VAPI servers, scheduler) imports this
 # module before posting an alert: keep the webhook URL out of the HTTP client's logs.
 from app.logging_config import quiet_http_client_logs  # noqa: E402
+from app.money import format_money  # noqa: E402
 
 quiet_http_client_logs()
 
@@ -46,41 +47,6 @@ class AlertService:
             f"[ALERT DISPATCHED] [{severity}] {alert_type}: {message} | Metadata: {metadata}"
         )
         return alert_record
-
-    def send_rent_escalation_alert(
-        self,
-        tenant_id: str,
-        tenant_name: str,
-        property_address: str,
-        rent_amount: float,
-        days_overdue: int,
-        reason: str,
-        payload: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
-        """
-        Dispatches escalation dossier when a tenant reaches chronic overdue status (Day 35+).
-        The alert is recorded/logged and posted to TEAM_ALERT_WEBHOOK_URL when configured.
-        `payload` (optional) is the full escalation dossier from the workflow node.
-        """
-        dossier = {
-            "tenant_id": tenant_id,
-            "tenant_name": tenant_name,
-            "property_address": property_address,
-            "rent_amount": rent_amount,
-            "days_overdue": days_overdue,
-            "escalation_reason": reason
-        }
-        if payload:
-            dossier = {**payload, **{k: v for k, v in dossier.items() if v is not None}}
-        msg = f"Tenant {tenant_name} ({tenant_id}) is {days_overdue} days overdue (PKR {rent_amount:,.2f}). Human manager intervention required."
-        record = self._record_alert(
-            alert_type="RENT_ARREARS_ESCALATION",
-            severity="HIGH",
-            message=msg,
-            metadata=dossier
-        )
-        record["status"] = self._post_team_webhook(msg, dossier)
-        return record
 
     @staticmethod
     def _post_team_webhook(message: str, metadata: Dict[str, Any]) -> str:
@@ -158,6 +124,7 @@ class AlertService:
         proposed_rent: Optional[float] = None,
         requested_term: Optional[int] = None,
         update: bool = False,
+        currency: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Tells the team a tenant answered about renewing (P4-4): YES or
         NEGOTIATION. record["status"] is DISPATCHED | LOGGED_ONLY | FAILED."""
@@ -167,11 +134,11 @@ class AlertService:
         lines = [
             f"{head} {ref}: {tenant_name} ({tenant_id}) {what}",
             f"Lease {lease_id}, {property_address}, ends {lease_end_date}"
-            + (f", rent PKR {current_rent:,.0f}/month" if current_rent else ""),
+            + (f", rent {format_money(current_rent, currency)}/month" if current_rent else ""),
         ]
         asks = []
         if proposed_rent:
-            asks.append(f"proposed rent PKR {proposed_rent:,.0f}")
+            asks.append(f"proposed rent {format_money(proposed_rent, currency)}")
         if requested_term:
             asks.append(f"{requested_term}-month term")
         if asks:

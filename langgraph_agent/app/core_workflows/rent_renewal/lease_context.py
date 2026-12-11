@@ -16,6 +16,8 @@ from datetime import date
 from typing import Any, Dict, Optional
 
 import psycopg
+
+from app.money import CURRENCY_SQL
 from psycopg.rows import dict_row
 
 logger = logging.getLogger(__name__)
@@ -38,7 +40,7 @@ async def load_active_lease(tenant_id: str) -> Optional[Dict[str, Any]]:
                 SELECT l.lease_id, l.tenant_id, l.property_id, l.unit_id,
                        l.lease_start_date, l.lease_end_date, l.monthly_rent,
                        p.address AS property_address, p.title AS property_title, p.city AS property_city,
-                       t.phone_or_email AS tenant_contact
+                       t.phone_or_email AS tenant_contact, {currency} AS currency
                 FROM   leases l
                 LEFT JOIN properties p ON p.property_id = l.property_id
                 LEFT JOIN tenants    t ON t.tenant_id   = l.tenant_id
@@ -47,7 +49,7 @@ async def load_active_lease(tenant_id: str) -> Optional[Dict[str, Any]]:
                          CASE WHEN l.lease_end_date >= CURRENT_DATE THEN l.lease_end_date END ASC,
                          l.lease_end_date DESC
                 LIMIT 1
-                """,
+                """.replace("{currency}", CURRENCY_SQL),
                 (tenant_id,),
             )
             row = await cur.fetchone()
@@ -70,6 +72,7 @@ def lease_state(row: Dict[str, Any]) -> Dict[str, Any]:
         "monthly_rent": float(rent) if rent is not None else None,
         "property_address": address,
         "tenant_contact": row.get("tenant_contact"),
+        "currency": row.get("currency"),
     }
 
 

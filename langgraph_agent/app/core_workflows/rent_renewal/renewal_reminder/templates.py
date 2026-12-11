@@ -4,7 +4,9 @@ Renewal Reminder Template Engine — Phase 2, Workflow #4.
 Provides standardized, professional message templates tailored for each
 lease expiry window (90, 60, 30, 7 days, and expired).
 """
-from typing import Dict, Any, Tuple
+from typing import Dict, Any, Optional, Tuple
+
+from app.money import format_money
 
 
 def get_template_subject_and_body(
@@ -14,6 +16,7 @@ def get_template_subject_and_body(
     expiry_date_str: str,
     monthly_rent: float = 0.0,
     days_remaining: int = 0,
+    currency: Optional[str] = None,
 ) -> Tuple[str, str]:
     """
     Renders the subject and body text for a renewal reminder based on the window.
@@ -21,7 +24,7 @@ def get_template_subject_and_body(
     Returns:
         Tuple of (subject, body_text)
     """
-    rent_formatted = f"PKR {monthly_rent:,.2f}" if monthly_rent > 0 else "current rate"
+    rent_formatted = format_money(monthly_rent, currency) if monthly_rent > 0 else "current rate"
 
     if window_days >= 90:
         subject = f"Upcoming Lease Expiration Notice (90 Days) — {property_address}"
@@ -92,6 +95,7 @@ def render_renewal_reminder_message(
     expiry_date_str: str,
     monthly_rent: float = 0.0,
     days_remaining: int = 0,
+    currency: Optional[str] = None,
 ) -> Dict[str, str]:
     """Convenience wrapper returning a dictionary with subject and body."""
     subject, body = get_template_subject_and_body(
@@ -101,6 +105,7 @@ def render_renewal_reminder_message(
         expiry_date_str=expiry_date_str,
         monthly_rent=monthly_rent,
         days_remaining=days_remaining,
+        currency=currency,
     )
     return {
         "subject": subject,

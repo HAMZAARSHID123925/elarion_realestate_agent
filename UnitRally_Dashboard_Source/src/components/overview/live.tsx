@@ -13,9 +13,7 @@ import { cn } from '@/lib/utils';
 import { Badge, CountUp, Empty, TiltCard, type Tone } from '@/components/ui';
 import { AIOrb } from '@/components/overview/parts';
 
-// Same formatting unit-rally uses: Indian digit grouping, no currency symbol
-// (the backend stores rent_amount without a currency).
-const amount = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+import { money } from '@/lib/money';
 
 const duration = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
@@ -35,7 +33,10 @@ export function LiveKpiRow({ metrics, overview }: { metrics: Section<DashboardMe
   ] : [];
   const fromMetrics: Kpi[] = m ? [
     { label: 'Open maintenance tickets', value: m.open_maintenance_tickets, note: `${m.total_properties} properties · ${m.total_tenants} tenants` },
-    { label: 'Outstanding rent', value: m.outstanding_rent, format: (n) => amount.format(n), note: `${m.active_leases} active leases` },
+    { label: 'Outstanding rent', value: m.outstanding_rent, format: (n) => money(n, m.outstanding_rent_currency),
+      note: Object.keys(m.outstanding_rent_by_currency ?? {}).length > 1
+        ? Object.entries(m.outstanding_rent_by_currency ?? {}).map(([c, v]) => money(v, c)).join(' · ')
+        : `${m.active_leases} active leases` },
   ] : [];
 
   return (

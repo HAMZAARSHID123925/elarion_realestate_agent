@@ -46,3 +46,27 @@ def resolve_currency(property_currency: Optional[str], company_currency: Optiona
         if c and str(c).strip():
             return str(c).strip().upper()
     return None
+
+
+# SQL for "the currency of property p" (alias p = properties): its own, else its
+# company's, else the default company's. Use as `{CURRENCY_SQL} AS currency`.
+CURRENCY_SQL = ("COALESCE(p.currency, (SELECT co.currency FROM companies co "
+                "WHERE co.company_id = COALESCE(p.company_id, 'C-DEFAULT')))")
+
+
+async def currency_for_property(property_id: Optional[str]) -> Optional[str]:
+    """The currency for a property (or the default company's). None if unreadable."""
+    import os
+    import psycopg
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        return None
+    try:
+        async with await psycopg.AsyncConnection.connect(url) as conn:
+            cur = await conn.execute(
+                f"SELECT {CURRENCY_SQL} FROM (SELECT 1) x LEFT JOIN properties p ON p.property_id = %s",
+                (property_id,))
+            row = await cur.fetchone()
+        return row[0] if row else None
+    except Exception:
+        return None

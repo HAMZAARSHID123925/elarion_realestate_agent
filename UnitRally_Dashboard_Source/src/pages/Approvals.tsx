@@ -19,7 +19,7 @@ import type {
   ApprovalAuditEntry, ApprovalsQueue, Escalation, MaintenanceApproval, MaintenanceDecisionResult,
   RenewalApproval, RenewalDecision, RenewalDecisionResult,
 } from '@/lib/api/types';
-import { day, daysLeft, noticeText, pkr } from '@/lib/renewals';
+import { day, daysLeft, money, noticeText } from '@/lib/renewals';
 import { useApi } from '@/lib/api/useApi';
 import { cn } from '@/lib/utils';
 import { ago, SectionError, Skeleton } from '@/components/live/states';
@@ -165,10 +165,10 @@ function RenewalCard({ r, onChanged }: { r: RenewalApproval; onChanged: () => vo
       </div>
       <dl className="grid grid-cols-2 gap-2 text-body-sm">
         <div className="rounded-md border border-line p-2.5"><dt className="text-label-sm text-muted">Lease ends</dt><dd className="num">{day(r.lease_end_date)}{left !== null ? ` · ${left} days` : ''}</dd></div>
-        <div className="rounded-md border border-line p-2.5"><dt className="text-label-sm text-muted">Current rent</dt><dd className="num">{pkr(r.monthly_rent)}/mo</dd></div>
+        <div className="rounded-md border border-line p-2.5"><dt className="text-label-sm text-muted">Current rent</dt><dd className="num">{money(r.monthly_rent, r.currency)}/mo</dd></div>
         {(r.proposed_rent || r.requested_term_months) && (
           <div className="col-span-2 rounded-md border border-line p-2.5"><dt className="text-label-sm text-muted">Tenant asked for</dt>
-            <dd>{[r.proposed_rent ? `${pkr(r.proposed_rent)}/mo` : null, r.requested_term_months ? `${r.requested_term_months}-month term` : null].filter(Boolean).join(' · ')}</dd></div>
+            <dd>{[r.proposed_rent ? `${money(r.proposed_rent, r.currency)}/mo` : null, r.requested_term_months ? `${r.requested_term_months}-month term` : null].filter(Boolean).join(' · ')}</dd></div>
         )}
         <div className="col-span-2 rounded-md border border-line p-2.5"><dt className="text-label-sm text-muted">Reply goes to</dt><dd>{cap(r.channel) || 'Stored contact'}{r.contact ? ` · ${r.contact}` : ''}</dd></div>
       </dl>

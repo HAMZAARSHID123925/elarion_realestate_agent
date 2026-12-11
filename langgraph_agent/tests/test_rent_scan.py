@@ -148,3 +148,22 @@ async def test_send_to_tenant_routes_by_contact(monkeypatch):
     assert calls[0] == ("wa", "+923001234567", "rent_due") and r1["status"] == "BLOCKED"
     assert calls[1] == ("email", "tenant@example.com", "Rent due") and r2["status"] == "SENT" and r2["mode"] == "email"
     assert r3["status"] == "NO_CONTACT"
+
+
+def test_no_hard_coded_pkr_in_backend_texts():
+    """P5-8: amounts are shown in the company's/property's currency, never a fixed PKR."""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1] / "app"
+    hits = [f"{p.relative_to(root)}:{i}" for p in root.rglob("*.py") if p.name != "money.py"
+            for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
+            if "PKR" in line and "lakhs" not in line]
+    assert hits == []
+
+
+def test_renewal_alert_uses_the_lease_currency(monkeypatch):
+    from app.jobs.alerts import alert_service
+    monkeypatch.setattr(alert_service, "_post_team_webhook", lambda m, meta: "DISPATCHED")
+    monkeypatch.setattr(alert_service, "_record_alert", lambda **kw: {"message": kw["message"]})
+    rec = alert_service.send_renewal_intent_alert(7, "NEGOTIATION", "Ali", "T-1", "Flat 2", "L-1", "2027-01-31",
+                                                  current_rent=1200.0, proposed_rent=1100.0, currency="GBP")
+    assert "rent £1,200/month" in rec["message"] and "proposed rent £1,100" in rec["message"]

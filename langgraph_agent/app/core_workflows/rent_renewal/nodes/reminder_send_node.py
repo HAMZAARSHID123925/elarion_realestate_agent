@@ -43,6 +43,7 @@ async def renewal_reminder_send_node(state: RentRenewalState) -> Dict[str, Any]:
         expiry_date_str=expiry_date_str,
         monthly_rent=monthly_rent,
         days_remaining=days_remaining,
+        currency=state.get("currency"),
     )
 
     channel = "email" if "@" in tenant_contact else "whatsapp"

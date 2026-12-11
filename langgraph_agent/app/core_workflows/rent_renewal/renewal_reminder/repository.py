@@ -53,6 +53,8 @@ async def get_pending_expiry_events() -> List[Dict[str, Any]]:
                     t.phone_or_email AS tenant_contact,
                     p.address AS property_address,
                     l.monthly_rent,
+                    COALESCE(p.currency, (SELECT co.currency FROM companies co
+                              WHERE co.company_id = COALESCE(p.company_id, 'C-DEFAULT'))) AS currency,
                     l.unit_id,
                     l.status AS lease_status
                 FROM lease_expiry_events e
@@ -86,7 +88,9 @@ async def get_lease_reminder_context(lease_id: str) -> Optional[Dict[str, Any]]:
                     l.status AS lease_status,
                     t.name AS tenant_name,
                     t.phone_or_email AS tenant_contact,
-                    p.address AS property_address
+                    p.address AS property_address,
+                    COALESCE(p.currency, (SELECT co.currency FROM companies co
+                              WHERE co.company_id = COALESCE(p.company_id, 'C-DEFAULT'))) AS currency
                 FROM leases l
                 JOIN tenants t ON l.tenant_id = t.tenant_id
                 JOIN properties p ON l.property_id = p.property_id

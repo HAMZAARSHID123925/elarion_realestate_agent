@@ -281,7 +281,9 @@ class DashboardMetricsResponse(BaseModel):
     active_leases: int = 0
     open_maintenance_tickets: int = 0
     open_escalations: int = 0
-    outstanding_rent: float = 0.0
+    outstanding_rent: float = 0.0          # unpaid rent (rent ledger) when one currency, else 0
+    outstanding_rent_currency: Optional[str] = None
+    outstanding_rent_by_currency: Dict[str, float] = {}
 
 
 # ── Create/Update Envelopes (Phase 7 CRUD) ────────────────────────────────────

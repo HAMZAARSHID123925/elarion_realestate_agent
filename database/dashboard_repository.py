@@ -54,9 +54,14 @@ class DashboardRepository:
                 row = await cur.fetchone()
                 metrics["open_escalations"] = row["count"] if row else 0
                 
-                await cur.execute("SELECT COALESCE(SUM(rent_amount), 0) as total FROM tenants WHERE payment_status != 'paid';")
-                row = await cur.fetchone()
-                metrics["outstanding_rent"] = float(row["total"]) if row else 0.0
+                # Phase 5: unpaid rent from the rent ledger, per currency.
+                await cur.execute(
+                    "SELECT currency, COALESCE(SUM(amount - amount_paid), 0) AS total FROM rent_charges "
+                    "WHERE status IN ('DUE','PARTIALLY_PAID') GROUP BY currency ORDER BY 2 DESC;")
+                by_currency = {r["currency"]: float(r["total"]) for r in await cur.fetchall()}
+                metrics["outstanding_rent_by_currency"] = by_currency
+                metrics["outstanding_rent_currency"] = next(iter(by_currency)) if len(by_currency) == 1 else None
+                metrics["outstanding_rent"] = sum(by_currency.values()) if len(by_currency) <= 1 else 0.0
 
                 return metrics
 

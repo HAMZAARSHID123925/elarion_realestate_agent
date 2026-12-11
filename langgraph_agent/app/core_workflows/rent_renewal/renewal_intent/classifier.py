@@ -43,7 +43,7 @@ class RenewalIntentResult(BaseModel):
     )
     proposed_rent: Optional[float] = Field(
         default=None,
-        description="Proposed or counter-offered monthly rent in PKR, if mentioned"
+        description="Proposed or counter-offered monthly rent as a plain number in the lease's own currency, if mentioned"
     )
     comments: Optional[str] = Field(
         default=None,

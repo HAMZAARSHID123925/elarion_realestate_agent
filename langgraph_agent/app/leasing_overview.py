@@ -49,6 +49,8 @@ async def overview(limit: int = 50) -> Dict[str, Any]:
                 SELECT l.lease_id, l.tenant_id, t.name AS tenant_name, t.phone_or_email AS tenant_contact,
                        l.property_id, COALESCE(p.address, p.title) AS property_address, l.unit_id,
                        l.lease_end_date, (l.lease_end_date - CURRENT_DATE) AS days_left, l.monthly_rent,
+                       COALESCE(p.currency, (SELECT co.currency FROM companies co
+                                 WHERE co.company_id = COALESCE(p.company_id, 'C-DEFAULT'))) AS currency,
                        rr.sent_at AS last_reminder_at, rr.status AS last_reminder_status,
                        rr.reminder_type AS last_reminder_type, rr.metadata->>'mode' AS last_reminder_mode,
                        ri.intent AS latest_intent, ri.renewal_status AS latest_intent_status,

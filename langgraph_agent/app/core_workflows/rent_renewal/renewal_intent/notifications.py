@@ -60,7 +60,10 @@ async def notify_manager_of_renewal_intent(
         "channel": channel,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    from app.money import currency_for_property
+    currency = await currency_for_property(property_id)
     details = {
+        "currency": currency,
         "tenant_name": tenant_name,
         "property_address": property_address,
         "current_monthly_rent": current_rent,
@@ -103,7 +106,7 @@ async def notify_manager_of_renewal_intent(
 
     alert_status = await _alert_team(notification_id, intent, tenant_name, tenant_id, property_address,
                                      lease_id, lease_end_date, current_rent, tenant_response, channel,
-                                     proposed_rent, requested_term, updated)
+                                     proposed_rent, requested_term, updated, currency)
     try:
         await repository.merge_manager_notification(
             notification_id, {"alert_status": alert_status,
@@ -124,14 +127,14 @@ async def notify_manager_of_renewal_intent(
 
 async def _alert_team(notification_id, intent, tenant_name, tenant_id, property_address, lease_id,
                       lease_end_date, current_rent, tenant_text, channel, proposed_rent, requested_term,
-                      updated) -> str:
+                      updated, currency=None) -> str:
     import asyncio
     from app.jobs.alerts import alert_service
     try:
         record = await asyncio.to_thread(
             alert_service.send_renewal_intent_alert, notification_id, intent, tenant_name, tenant_id,
             property_address, lease_id, lease_end_date, current_rent, tenant_text, channel,
-            proposed_rent, requested_term, updated)
+            proposed_rent, requested_term, updated, currency)
         return record.get("status", "FAILED")
     except Exception as e:
         logger.error("Renewal alert for request #%s failed: %s", notification_id, e)

@@ -9,6 +9,8 @@ export type DashboardMetrics = {
   open_maintenance_tickets: number;
   open_escalations: number;
   outstanding_rent: number;
+  outstanding_rent_currency?: string | null;
+  outstanding_rent_by_currency?: Record<string, number>;
 };
 
 /** One open human_escalations row, as shown in "needs attention". */
@@ -183,6 +185,7 @@ export type RenewalApproval = {
   unit_id: string | null;
   lease_end_date: string | null;
   monthly_rent: number | null;
+  currency: string | null;
   tenant_message: string | null;
   messages: { intent?: string; text?: string; channel?: string | null; at?: string; proposed_rent?: number | null }[];
   proposed_rent: number | null;

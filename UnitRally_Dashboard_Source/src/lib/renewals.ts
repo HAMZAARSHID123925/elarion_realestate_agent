@@ -1,7 +1,5 @@
 /** Shared formatting for lease renewals (Approvals and Leasing pages). */
-import { num } from '@/lib/utils';
-
-export const pkr = (n: number | null | undefined) => (n || n === 0 ? `PKR ${num(n)}` : '—');
+export { money } from '@/lib/money';
 
 const atMidnight = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00`);
 

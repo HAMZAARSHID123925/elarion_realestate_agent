@@ -143,6 +143,7 @@ async def run_renewal_reminder_dispatch() -> Dict[str, Any]:
                 expiry_date_str=nice_date(expiry_date_str),
                 monthly_rent=monthly_rent,
                 days_remaining=days_remaining,
+                currency=event.get("currency"),
             )
 
             # 2. Determine channel and normalize the recipient

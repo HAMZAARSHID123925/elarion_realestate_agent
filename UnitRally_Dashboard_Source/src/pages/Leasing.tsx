@@ -8,13 +8,13 @@ import { BellRing, CalendarClock, CheckCircle2, FileSignature, Inbox, XCircle } 
 import { Link } from 'react-router-dom';
 import { apiGet } from '@/lib/api/client';
 import { useApi } from '@/lib/api/useApi';
-import { day, noticeText, pkr } from '@/lib/renewals';
+import { day, money, noticeText } from '@/lib/renewals';
 import { ago, SectionError, Skeleton } from '@/components/live/states';
 import { Badge, Page, PageHeader, Reveal, type Tone } from '@/components/ui';
 
 type Expiring = {
   lease_id: string; tenant_id: string; tenant_name: string | null; property_address: string | null; unit_id: string | null;
-  lease_end_date: string; days_left: number; monthly_rent: number | null;
+  lease_end_date: string; days_left: number; monthly_rent: number | null; currency: string | null;
   last_reminder_at: string | null; last_reminder_status: string | null; last_reminder_type: string | null; last_reminder_mode: string | null;
   latest_intent: string | null; latest_intent_status: string | null; latest_intent_at: string | null; latest_intent_text: string | null;
   request_id: number | null; request_status: string | null; decided_at: string | null;
@@ -112,7 +112,7 @@ export default function Leasing() {
                         <tr key={e.lease_id}>
                           <td className="px-4 py-3"><p className="text-label-md">{e.tenant_name ?? e.tenant_id}</p><p className="text-label-sm text-muted">{[e.property_address, e.unit_id, e.lease_id].filter(Boolean).join(' · ')}</p></td>
                           <td className="px-4 py-3 num">{day(e.lease_end_date)} <Badge tone={daysTone(e.days_left)}>{e.days_left < 0 ? `ended ${-e.days_left} days ago` : e.days_left === 0 ? 'today' : `${e.days_left} days`}</Badge></td>
-                          <td className="px-4 py-3 num">{pkr(e.monthly_rent)}</td>
+                          <td className="px-4 py-3 num">{money(e.monthly_rent, e.currency)}</td>
                           <td className="px-4 py-3">{e.last_reminder_at ? <><Badge tone={reminderTone(e.last_reminder_status)} dot>{reminderText(e.last_reminder_status, e.last_reminder_mode)}</Badge><p className="mt-1 text-label-sm text-muted">{windowName(e.last_reminder_type)} · {ago(e.last_reminder_at)}</p></> : <span className="text-muted">None yet</span>}</td>
                           <td className="px-4 py-3">{ans ? <><Badge tone={ans[1]} dot>{early ? 'Interested (early)' : ans[0]}</Badge>{e.latest_intent_text && <p className="mt-1 max-w-[220px] truncate text-label-sm text-muted" title={e.latest_intent_text}>“{e.latest_intent_text}”</p>}</> : <span className="text-muted">No answer yet</span>}</td>
                           <td className="px-4 py-3">{req ? (e.request_status === 'PENDING' || e.request_status === 'INFO_REQUESTED'
