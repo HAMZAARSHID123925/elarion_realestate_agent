@@ -11,6 +11,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, FileSignature, HardHat, MessageCircleQuestion, PartyPopper, Search, ShieldCheck, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ApiError, apiGet, apiPost } from '@/lib/api/client';
 import { setApprovalCount } from '@/lib/api/approvalsCount';
@@ -190,6 +191,13 @@ function RenewalCard({ r, onChanged }: { r: RenewalApproval; onChanged: () => vo
   );
 }
 
+/** Readable escalation reasons (backend app/escalations.py). */
+const REASON_LABEL: Record<string, string> = {
+  EMERGENCY: 'Emergency', TENANT_REQUESTED_HUMAN: 'Asked for a person', FAQ_HANDOFF: 'Question the AI couldn’t answer',
+  WORKFLOW_ERROR: 'AI error', RENEWAL_HANDOFF: 'Lease renewal', RENT_OVERDUE: 'Rent overdue',
+};
+const reasonLabel = (r: string) => REASON_LABEL[r] ?? r.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+
 function EscalationCard({ e, onChanged }: { e: Escalation; onChanged: () => void }) {
   const [note, setNote] = useState('');
   const { busy, setBusy, done, setDone } = useDecision();
@@ -213,12 +221,14 @@ function EscalationCard({ e, onChanged }: { e: Escalation; onChanged: () => void
     <div data-testid="escalation" className={cn('flex flex-col gap-3 rounded-lg border bg-card p-5',
       tone === 'bad' ? 'border-bad/60 shadow-[0_0_0_3px_rgb(220_38_38/.08)]' : 'border-line')}>
       <div className="flex items-center justify-between gap-2">
-        <Badge tone={tone === 'neutral' ? 'warn' : tone} dot>{tone === 'bad' && <AlertTriangle className="-ml-0.5 h-3 w-3" />}{cap(e.escalation_priority.toLowerCase())} · {e.escalation_reason}</Badge>
+        <Badge tone={tone === 'neutral' ? 'warn' : tone} dot>{tone === 'bad' && <AlertTriangle className="-ml-0.5 h-3 w-3" />}{cap(e.escalation_priority.toLowerCase())} · {reasonLabel(e.escalation_reason)}</Badge>
         <span className="text-label-sm text-muted">{ago(e.created_at)}</span>
       </div>
       <div>
         <h3 className="font-display text-headline-md">{e.description || e.escalation_reason}</h3>
-        <p className="mt-0.5 text-body-sm text-muted">Escalation #{e.escalation_id} · {e.status}{e.assigned_to ? ` · ${e.assigned_to}` : ''}</p>
+        <p className="mt-0.5 text-body-sm text-muted">Escalation #{e.escalation_id} · {e.status}{e.assigned_to ? ` · ${e.assigned_to}` : ''}
+          {[e.tenant_id, e.lease_id && `lease ${e.lease_id}`].filter(Boolean).length > 0 && <> · {[e.tenant_id, e.lease_id && `lease ${e.lease_id}`].filter(Boolean).join(', ')}</>}</p>
+        {e.escalation_reason === 'RENT_OVERDUE' && <Link to="/rent" className="mt-1 inline-block text-label-md underline-offset-2 hover:underline" data-testid="rent-link">Open Rent to record a payment or put it on hold</Link>}
       </div>
       <label htmlFor={`esc-note-${e.escalation_id}`} className="sr-only">Optional note</label>
       <input id={`esc-note-${e.escalation_id}`} className="input" placeholder="What did you do? (saved to the audit log)" value={note} onChange={(ev) => setNote(ev.target.value)} disabled={!!busy} />

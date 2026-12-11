@@ -152,8 +152,9 @@ export type MaintenanceApproval = {
 
 export type Escalation = {
   escalation_id: number;
-  lease_id: string;
-  tenant_id: string;
+  /** null for an unknown sender (migration 014) */
+  lease_id: string | null;
+  tenant_id: string | null;
   property_id: string | null;
   escalation_reason: string;
   /** CRITICAL | ESCALATION | HIGH ... */
