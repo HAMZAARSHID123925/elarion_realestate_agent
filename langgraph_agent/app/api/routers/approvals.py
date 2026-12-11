@@ -7,6 +7,9 @@ GET  /api/v1/approvals
     failure is reported in `errors`.
 POST /api/v1/approvals/maintenance/decision
     Resumes a paused run with Command(resume={interrupt_id: "approve" | "reject"}).
+POST /api/v1/approvals/renewals/{notification_id}/decision
+    Approve a tenant's renewal request, ask for more information, or decline;
+    the tenant is messaged on their channel (P4-6).
 POST /api/v1/approvals/escalations/{escalation_id}/decision
     Resolves (RESOLVED) or dismisses (CLOSED) an escalation.
 GET  /api/v1/approvals/audit
@@ -28,7 +31,11 @@ from app.api.schemas import (
     MaintenanceApprovalItem,
     MaintenanceDecisionRequest,
     MaintenanceDecisionResponse,
+    RenewalApprovalItem,
+    RenewalDecisionRequest,
+    RenewalDecisionResponse,
 )
+from app import renewal_decisions
 from app.approvals import (
     ApprovalInProgress,
     ApprovalNotPending,
@@ -47,7 +54,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/approvals", tags=["Approvals"])
 
 CLOSED_ESCALATION_STATUSES = {"RESOLVED", "CLOSED", "REJECTED"}
-AUDIT_ACTIONS = {"MAINTENANCE_APPROVAL_DECISION", "ESCALATION_DECISION"}
+AUDIT_ACTIONS = {"MAINTENANCE_APPROVAL_DECISION", "ESCALATION_DECISION", "RENEWAL_DECISION"}
 
 
 def _actor(user: AuthenticatedUser) -> str:
@@ -58,14 +65,22 @@ def _actor(user: AuthenticatedUser) -> str:
 async def list_approvals(user: AuthenticatedUser = Security(require_auth)) -> ApprovalsResponse:
     errors = {}
     maintenance: List[MaintenanceApprovalItem] = []
+    renewals: List[RenewalApprovalItem] = []
     escalations: List[EscalationResponse] = []
 
-    # Both sources open their own Neon connection; read them in parallel.
-    paused, rows = await asyncio.gather(
+    # Each source opens its own Neon connection; read them in parallel.
+    paused, rows, renewal_rows = await asyncio.gather(
         maintenance_approval_service.list_pending(),
         escalation_repository.list_escalations(limit=100),
+        renewal_decisions.list_requests(open_only=True),
         return_exceptions=True,
     )
+
+    if isinstance(renewal_rows, BaseException):
+        logger.error(f"[approvals] listing renewal requests failed: {renewal_rows}")
+        errors["renewals"] = f"Could not read renewal requests: {renewal_rows}"
+    else:
+        renewals = [RenewalApprovalItem(**r) for r in renewal_rows]
 
     if isinstance(paused, BaseException):
         logger.error(f"[approvals] listing paused maintenance runs failed: {paused}")
@@ -84,8 +99,9 @@ async def list_approvals(user: AuthenticatedUser = Security(require_auth)) -> Ap
 
     return ApprovalsResponse(
         maintenance=maintenance,
+        renewals=renewals,
         escalations=escalations,
-        total=len(maintenance) + len(escalations),
+        total=len(maintenance) + len(renewals) + len(escalations),
         errors=errors,
     )
 
@@ -172,6 +188,30 @@ async def _notify_tenant_of_decision(decision: str, result: dict, actor: str) ->
         event = VENDOR_REJECTED
     return await notify_tenant(event, ticket_id, channel=result.get("channel"),
                                contact=result.get("requester"), actor=actor, ctx=ctx)
+
+
+@router.post("/renewals/{notification_id}/decision", response_model=RenewalDecisionResponse,
+             summary="Approve, ask for more information on, or decline a renewal request")
+async def decide_renewal(
+    notification_id: int,
+    payload: RenewalDecisionRequest,
+    request: Request,
+    user: AuthenticatedUser = Security(require_auth),
+) -> RenewalDecisionResponse:
+    try:
+        result = await renewal_decisions.decide(
+            notification_id, payload.decision, payload.note, _actor(user),
+            request_id=getattr(request.state, "request_id", None))
+    except renewal_decisions.NoteRequired as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+    except renewal_decisions.RenewalNotPending:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="This renewal request is no longer open. It may already have been decided.")
+    except Exception as e:
+        logger.error(f"[approvals] renewal decision on #{notification_id} failed: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            detail=f"Failed to record the renewal decision: {e}")
+    return RenewalDecisionResponse(**result)
 
 
 @router.post("/escalations/{escalation_id}/decision", response_model=EscalationDecisionResponse,

@@ -591,8 +591,58 @@ class MaintenanceApprovalItem(BaseModel):
     paused_at: Optional[str] = None
 
 
+class RenewalApprovalItem(BaseModel):
+    """A tenant's renewal request (manager_notifications) waiting for the manager (P4-6)."""
+    notification_id: int
+    notification_type: str
+    intent: str                      # YES | NEGOTIATION
+    status: str                      # PENDING | INFO_REQUESTED | APPROVED | DECLINED
+    title: Optional[str] = None
+    lease_id: str
+    tenant_id: str
+    tenant_name: Optional[str] = None
+    property_id: Optional[str] = None
+    property_address: Optional[str] = None
+    unit_id: Optional[str] = None
+    lease_end_date: Optional[str] = None
+    monthly_rent: Optional[float] = None
+    tenant_message: Optional[str] = None
+    messages: List[Dict[str, Any]] = []
+    proposed_rent: Optional[float] = None
+    requested_term_months: Optional[int] = None
+    channel: Optional[str] = None
+    contact: Optional[str] = None
+    alert_status: Optional[str] = None
+    decision: Optional[str] = None
+    manager_note: Optional[str] = None
+    decided_by: Optional[str] = None
+    decided_at: Optional[str] = None
+    tenant_notice_status: Optional[str] = None
+    tenant_notice_mode: Optional[str] = None
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None
+
+
+class RenewalDecisionRequest(BaseModel):
+    decision: Literal["approve", "request_info", "decline"]
+    note: Optional[str] = None   # required for request_info: the question sent to the tenant
+
+
+class RenewalDecisionResponse(BaseModel):
+    status: str = "success"
+    notification_id: int
+    decision: str
+    new_status: str
+    tenant_notified: bool = False
+    tenant_notification_status: Optional[str] = None   # SENT | MOCKED | FAILED | NO_TEMPLATE | BLOCKED | SKIPPED
+    tenant_notification_mode: Optional[str] = None     # text | template | email | none
+    tenant_notification_error: Optional[str] = None
+    tenant_message: Optional[str] = None
+
+
 class ApprovalsResponse(BaseModel):
     maintenance: List[MaintenanceApprovalItem] = []
+    renewals: List[RenewalApprovalItem] = []
     escalations: List[EscalationResponse] = []
     total: int = 0
     # source ("maintenance" | "escalations") -> error message, when one source failed

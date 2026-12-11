@@ -320,6 +320,11 @@ def api(monkeypatch):
     monkeypatch.setattr(approvals_router, "escalation_repository", fakes["escalations"])
     monkeypatch.setattr(approvals_router, "audit_repository", fakes["audit"])
     monkeypatch.setattr(approvals_router, "conversation_repository", fakes["conversations"])
+
+    async def no_renewals(open_only=True, limit=100):
+        return []
+
+    monkeypatch.setattr(approvals_router.renewal_decisions, "list_requests", no_renewals)
     app = FastAPI()
     app.include_router(approvals_router.router)
     app.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="tester", role="admin")
