@@ -64,10 +64,7 @@ class TenantRepository:
                     """
                     SELECT tenant_id, property_id, unit_id, tenant_name, name,
                            tenant_phone, phone_or_email, property_address,
-                           rent_due_date, last_payment_date, rent_amount,
-                           payment_status, reminder_30_sent_at, reminder_5_sent_at,
-                           response_received, human_escalated, escalation_reason,
-                           manual_hold, last_reminder_status, created_at, updated_at
+                           manual_hold, created_at, updated_at
                     FROM tenants
                     WHERE tenant_id = %s;
                     """,
@@ -76,33 +73,15 @@ class TenantRepository:
                 row = await cur.fetchone()
                 return dict(row) if row else None
 
-    async def get_unpaid_overdue_tenants(self, ref_date_str: Optional[str] = None) -> List[Dict[str, Any]]:
-        """
-        Queries all tenant records where payment_status != 'paid' and rent_due_date < ref_date.
-        """
-        if not ref_date_str:
-            ref_date_str = date.today().isoformat()
-
-        db_url = self._url()
-        async with await psycopg.AsyncConnection.connect(db_url) as conn:
+    async def get_tenants_by_ids(self, tenant_ids: List[str]) -> List[Dict[str, Any]]:
+        """Tenant rows for the given ids, in the given order."""
+        async with await psycopg.AsyncConnection.connect(self._url()) as conn:
             async with conn.cursor(row_factory=dict_row) as cur:
                 await cur.execute(
-                    """
-                    SELECT tenant_id, property_id, unit_id, tenant_name, name,
-                           tenant_phone, phone_or_email, property_address,
-                           rent_due_date, last_payment_date, rent_amount,
-                           payment_status, reminder_30_sent_at, reminder_5_sent_at,
-                           response_received, human_escalated, escalation_reason,
-                           manual_hold, last_reminder_status, created_at, updated_at
-                    FROM tenants
-                    WHERE payment_status != 'paid'
-                      AND rent_due_date < %s
-                    ORDER BY rent_due_date ASC;
-                    """,
-                    (ref_date_str,)
-                )
-                rows = await cur.fetchall()
-                return [dict(r) for r in rows]
+                    "SELECT tenant_id, property_id, unit_id, tenant_name, name, tenant_phone, phone_or_email, "
+                    "property_address, manual_hold, created_at FROM tenants WHERE tenant_id = ANY(%s)", (tenant_ids,))
+                rows = {r["tenant_id"]: dict(r) for r in await cur.fetchall()}
+        return [rows[t] for t in tenant_ids if t in rows]
 
     async def list_tenants(self, limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
         """
@@ -115,8 +94,7 @@ class TenantRepository:
                     """
                     SELECT tenant_id, property_id, unit_id, tenant_name, name,
                            tenant_phone, phone_or_email, property_address,
-                           rent_due_date, last_payment_date, rent_amount,
-                           payment_status, manual_hold, last_reminder_status, created_at
+                           manual_hold, created_at
                     FROM tenants
                     ORDER BY created_at DESC
                     LIMIT %s OFFSET %s;
@@ -125,78 +103,6 @@ class TenantRepository:
                 )
                 rows = await cur.fetchall()
                 return [dict(r) for r in rows]
-
-    async def update_reminder_status(
-        self,
-        tenant_id: str,
-        last_reminder_status: str,
-        reminder_30_sent_at: Optional[str] = None,
-        reminder_5_sent_at: Optional[str] = None,
-        human_escalated: Optional[bool] = None,
-        escalation_reason: Optional[str] = None,
-        payment_status: Optional[str] = None,
-        response_received: Optional[bool] = None,
-    ) -> bool:
-        """
-        Idempotently updates reminder timestamps, status flags, and escalation fields.
-        """
-        db_url = self._url()
-        updates = ["last_reminder_status = %s", "updated_at = CURRENT_TIMESTAMP"]
-        params: List[Any] = [last_reminder_status]
-
-        if reminder_30_sent_at is not None:
-            updates.append("reminder_30_sent_at = %s")
-            params.append(reminder_30_sent_at)
-        if reminder_5_sent_at is not None:
-            updates.append("reminder_5_sent_at = %s")
-            params.append(reminder_5_sent_at)
-        if human_escalated is not None:
-            updates.append("human_escalated = %s")
-            params.append(bool(human_escalated))
-        if escalation_reason is not None:
-            updates.append("escalation_reason = %s")
-            params.append(escalation_reason)
-        if payment_status is not None:
-            updates.append("payment_status = %s")
-            params.append(payment_status)
-        if response_received is not None:
-            updates.append("response_received = %s")
-            params.append(bool(response_received))
-
-        params.append(tenant_id)
-        sql = f"UPDATE tenants SET {', '.join(updates)} WHERE tenant_id = %s;"
-
-        async with await psycopg.AsyncConnection.connect(db_url) as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(sql, params)
-                await conn.commit()
-                return cur.rowcount > 0
-
-    async def update_payment_status(
-        self,
-        tenant_id: str,
-        payment_status: str,
-        last_payment_date: Optional[str] = None
-    ) -> bool:
-        """
-        Updates the payment status and optional payment date for a tenant.
-        """
-        db_url = self._url()
-        updates = ["payment_status = %s", "updated_at = CURRENT_TIMESTAMP"]
-        params: List[Any] = [payment_status]
-
-        if last_payment_date is not None:
-            updates.append("last_payment_date = %s")
-            params.append(last_payment_date)
-
-        params.append(tenant_id)
-        sql = f"UPDATE tenants SET {', '.join(updates)} WHERE tenant_id = %s;"
-
-        async with await psycopg.AsyncConnection.connect(db_url) as conn:
-            async with conn.cursor() as cur:
-                await cur.execute(sql, params)
-                await conn.commit()
-                return cur.rowcount > 0
 
     async def set_manual_hold(self, tenant_id: str, manual_hold: bool) -> bool:
         """
@@ -245,7 +151,6 @@ class TenantRepository:
         fields = [
             "tenant_id", "property_id", "unit_id", "tenant_name", "name",
             "tenant_phone", "phone_or_email", "property_address",
-            "rent_amount", "rent_due_date", "payment_status"
         ]
         
         values_list = []
@@ -281,7 +186,7 @@ class TenantRepository:
         
         allowed_fields = [
             "tenant_name", "name", "tenant_phone", "phone_or_email",
-            "property_address", "rent_amount", "rent_due_date", "payment_status"
+            "property_address",
         ]
         
         for k, v in data.items():

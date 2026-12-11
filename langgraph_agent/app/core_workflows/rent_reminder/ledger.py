@@ -1,6 +1,6 @@
 """
 Rent ledger on Neon (P5-2, H2): rent_charges, rent_payments, rent_reminders,
-companies. Replaces database/rent_models.py (SQLite elarion.db).
+companies. Replaces the old local-file rent store.
 
 A charge is one month's rent for one lease (UNIQUE lease_id + due_date). Its
 balance is amount - amount_paid; amount_paid only grows when staff record or
@@ -300,3 +300,56 @@ async def tenant_account(tenant_id: str) -> Optional[Dict[str, Any]]:
 
 def now_utc() -> datetime:
     return datetime.now(timezone.utc)
+
+
+SUMMARY_SQL = """
+SELECT t.tenant_id, t.name AS tenant_name, COALESCE(t.manual_hold, FALSE) AS manual_hold,
+       COALESCE(SUM(c.amount - c.amount_paid) FILTER (WHERE c.status IN ('DUE','PARTIALLY_PAID')), 0) AS balance,
+       MIN(c.due_date) FILTER (WHERE c.status IN ('DUE','PARTIALLY_PAID')) AS oldest_due,
+       BOOL_OR(c.status = 'PARTIALLY_PAID') AS partly_paid,
+       MAX(c.currency) AS currency,
+       BOOL_OR(c.on_hold AND c.status IN ('DUE','PARTIALLY_PAID')) AS charge_hold,
+       BOOL_OR(c.escalated_at IS NOT NULL AND c.status IN ('DUE','PARTIALLY_PAID')) AS escalated,
+       (SELECT lower(r.kind) || ' ' || lower(r.status) FROM rent_reminders r WHERE r.tenant_id = t.tenant_id
+         ORDER BY r.sent_at DESC NULLS LAST, r.reminder_id DESC LIMIT 1) AS last_reminder,
+       (SELECT MAX(r.sent_at) FROM rent_reminders r WHERE r.tenant_id = t.tenant_id AND r.status = 'SENT') AS last_reminder_at,
+       (SELECT MAX(COALESCE(p.paid_on::timestamptz, p.decided_at)) FROM rent_payments p
+         WHERE p.tenant_id = t.tenant_id AND p.status = 'CONFIRMED') AS last_payment_at,
+       EXISTS (SELECT 1 FROM rent_payments p WHERE p.tenant_id = t.tenant_id AND p.status = 'CLAIMED') AS claim_pending
+FROM tenants t
+LEFT JOIN rent_charges c ON c.tenant_id = t.tenant_id
+"""
+
+
+async def rent_summaries(tenant_ids: Optional[List[str]] = None, overdue_before: Optional[date] = None
+                         ) -> Dict[str, Dict[str, Any]]:
+    """Per tenant, from the ledger: balance, currency, oldest unpaid due date,
+    status (paid | due | overdue | partially_paid | no_charges), hold, last
+    reminder and last confirmed payment. overdue_before keeps only tenants with
+    an open charge due before that date."""
+    where, params = [], []
+    if tenant_ids is not None:
+        where.append("t.tenant_id = ANY(%s)")
+        params.append(list(tenant_ids))
+    sql = SUMMARY_SQL + (" WHERE " + " AND ".join(where) if where else "") + " GROUP BY t.tenant_id, t.name, t.manual_hold"
+    if overdue_before is not None:
+        sql += " HAVING MIN(c.due_date) FILTER (WHERE c.status IN ('DUE','PARTIALLY_PAID')) < %s"
+        params.append(overdue_before)
+    async with await psycopg.AsyncConnection.connect(_url()) as conn:
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(sql + " ORDER BY 5 NULLS LAST", params)
+            rows = await cur.fetchall()
+    today = date.today()
+    out = {}
+    for r in rows:
+        r["balance"] = float(r["balance"] or 0)
+        oldest = r["oldest_due"]
+        if oldest is None:
+            r["payment_status"] = "paid" if r["last_payment_at"] else "no_charges"
+        elif r["partly_paid"]:
+            r["payment_status"] = "partially_paid"
+        else:
+            r["payment_status"] = "overdue" if oldest < today else "due"
+        r["hold"] = bool(r["manual_hold"] or r["charge_hold"])
+        out[r["tenant_id"]] = r
+    return out

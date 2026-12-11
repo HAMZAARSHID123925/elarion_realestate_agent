@@ -1,16 +1,11 @@
 """
-Rent Reminder & Human Escalation Core Workflow Package.
-Workflows 4 & 5 of the Elarion AI Property Management system.
+Rent reminders and arrears (Phase 5), on the Neon rent ledger:
+
+  ledger.py        charges, payments, reminders, per-company rules and currency
+  rules.py         what the daily scan does for one charge
+  messages.py      reminder texts and WhatsApp template parameters
+  service.py       the daily scan (job rent_reminder_scan) and rent escalations
+  conversation.py  tenants asking about rent / saying they paid
+  decisions.py     staff confirm / reject / mark paid / hold
+  daily.py         optional in-process daily run (RENT_SCHEDULER_ENABLED)
 """
-import sys
-import os
-
-# Ensure workspace root is in sys.path so 'database' module is accessible package-wide
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "..")))
-
-
-from app.core_workflows.rent_reminder.state import RentReminderState
-from app.core_workflows.rent_reminder.graph import build_rent_reminder_graph, rent_reminder_graph
-
-__all__ = ["RentReminderState", "build_rent_reminder_graph", "rent_reminder_graph"]
-

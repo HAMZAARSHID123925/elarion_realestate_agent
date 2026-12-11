@@ -33,14 +33,20 @@ class ReadinessResponse(BaseModel):
 # ── Tenants ───────────────────────────────────────────────────────────────────
 
 class TenantSummaryResponse(BaseModel):
+    """Rent fields come from the rent ledger (Phase 5): rent_due_date is the oldest
+    unpaid due date, rent_amount the outstanding balance in `currency`."""
     tenant_id: str
     tenant_name: Optional[str] = None
     property_address: Optional[str] = None
     rent_due_date: Optional[str] = None
     rent_amount: float = 0.0
-    payment_status: Optional[str] = "overdue"
+    currency: Optional[str] = None
+    payment_status: Optional[str] = None
     manual_hold: bool = False
+    rent_on_hold: bool = False
+    payment_claim_pending: bool = False
     last_reminder_status: Optional[str] = "none"
+    last_reminder_at: Optional[str] = None
 
 
 class TenantDetailResponse(TenantSummaryResponse):
@@ -49,11 +55,7 @@ class TenantDetailResponse(TenantSummaryResponse):
     tenant_phone: Optional[str] = None
     phone_or_email: Optional[str] = None
     last_payment_date: Optional[str] = None
-    reminder_30_sent_at: Optional[str] = None
-    reminder_5_sent_at: Optional[str] = None
-    response_received: bool = False
-    human_escalated: bool = False
-    escalation_reason: Optional[str] = None
+    rent_escalated: bool = False
     created_at: Optional[Any] = None
     updated_at: Optional[Any] = None
 
@@ -312,9 +314,7 @@ class TenantCreateRequest(BaseModel):
     tenant_phone: Optional[str] = None
     phone_or_email: Optional[str] = None
     property_address: Optional[str] = None
-    rent_amount: float
-    rent_due_date: date
-    payment_status: str = "paid"
+    # Rent lives on the lease and the rent ledger (Phase 5), not on the tenant.
 
 
 class TenantUpdateRequest(BaseModel):
@@ -323,9 +323,6 @@ class TenantUpdateRequest(BaseModel):
     tenant_phone: Optional[str] = None
     phone_or_email: Optional[str] = None
     property_address: Optional[str] = None
-    rent_amount: Optional[float] = None
-    rent_due_date: Optional[date] = None
-    payment_status: Optional[str] = None
 
 
 class TicketUpdateRequest(BaseModel):

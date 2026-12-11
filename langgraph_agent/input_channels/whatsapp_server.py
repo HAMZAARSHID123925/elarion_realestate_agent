@@ -20,7 +20,7 @@ from app.pipeline import handle_request
 from app.checkpointer import close_checkpointer
 from app.core_workflows.maintenance.mcp_client import mcp_client as maintenance_mcp
 from app.core_workflows.faq.mcp_client import property_mcp_client as faq_mcp
-from app.core_workflows.rent_reminder.scheduler import rent_scheduler
+from app.core_workflows.rent_reminder.daily import rent_scheduler
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -81,10 +81,9 @@ async def lifespan(app: FastAPI):
     # at startup rather than on the first failed reply send.
     _validate_whatsapp_token_sync()
 
-    logger.info("Starting automated morning rent reminder scheduler...")
     try:
-        rent_scheduler.start()
-        logger.info("Automated morning rent scheduler running.")
+        if rent_scheduler.start():
+            logger.info("Daily rent scan scheduler running.")
     except Exception as e:
         logger.error(f"Failed to start rent scheduler: {e}")
 

@@ -2,7 +2,8 @@
 Tenants Resource Router — Phase 4 API Layer & Phase 6 RBAC/Audit.
 """
 import logging
-from typing import List, Optional
+from datetime import date
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query, status, Security, Request
 
 from app.api.schemas import (
@@ -14,6 +15,7 @@ from app.api.schemas import (
     TenantUpdateRequest,
 )
 from app.api.auth import require_auth, require_service_or_admin, AuthenticatedUser
+from app.core_workflows.rent_reminder import ledger
 from database.tenant_repository import tenant_repository
 from database.audit_repository import audit_repository
 
@@ -26,7 +28,7 @@ router = APIRouter(prefix="/api/v1/tenants", tags=["Tenants"])
     "",
     response_model=List[TenantSummaryResponse],
     summary="List Tenants",
-    description="Retrieves a list of tenants, optionally filtered by overdue status (Requires Auth)."
+    description="Tenants with their rent from the rent ledger; overdue_only keeps those with unpaid rent due before ref_date (Requires Auth)."
 )
 async def list_tenants(
     ref_date: Optional[str] = Query(None, description="Reference date YYYY-MM-DD for overdue calculation"),
@@ -37,23 +39,13 @@ async def list_tenants(
 ) -> List[TenantSummaryResponse]:
     try:
         if overdue_only:
-            tenants = await tenant_repository.get_unpaid_overdue_tenants(ref_date_str=ref_date)
+            cutoff = date.fromisoformat(ref_date) if ref_date else date.today()
+            rent = await ledger.rent_summaries(overdue_before=cutoff)
+            tenants = (await tenant_repository.get_tenants_by_ids(list(rent)))[offset:offset + limit] if rent else []
         else:
             tenants = await tenant_repository.list_tenants(limit=limit, offset=offset)
-            
-        return [
-            TenantSummaryResponse(
-                tenant_id=t.get("tenant_id"),
-                tenant_name=t.get("tenant_name") or t.get("name"),
-                property_address=t.get("property_address"),
-                rent_due_date=str(t.get("rent_due_date")) if t.get("rent_due_date") else None,
-                rent_amount=float(t.get("rent_amount") or 0.0),
-                payment_status=t.get("payment_status"),
-                manual_hold=bool(t.get("manual_hold", False)),
-                last_reminder_status=t.get("last_reminder_status", "none")
-            )
-            for t in tenants
-        ]
+            rent = await ledger.rent_summaries([t["tenant_id"] for t in tenants]) if tenants else {}
+        return [TenantSummaryResponse(**_summary(t, rent.get(t["tenant_id"]))) for t in tenants]
     except Exception as e:
         logger.error(f"Error querying tenants: {e}")
         raise HTTPException(
@@ -62,11 +54,44 @@ async def list_tenants(
         )
 
 
+def _iso(v) -> Optional[str]:
+    return v.isoformat() if hasattr(v, "isoformat") else (str(v) if v else None)
+
+
+async def _detail(t: Dict[str, Any]) -> TenantDetailResponse:
+    r = (await ledger.rent_summaries([t["tenant_id"]])).get(t["tenant_id"])
+    return TenantDetailResponse(
+        **_summary(t, r),
+        property_id=t.get("property_id"), unit_id=t.get("unit_id"), tenant_phone=t.get("tenant_phone"),
+        phone_or_email=t.get("phone_or_email"), last_payment_date=_iso((r or {}).get("last_payment_at")),
+        rent_escalated=bool((r or {}).get("escalated", False)),
+        created_at=t.get("created_at"), updated_at=t.get("updated_at"))
+
+
+def _summary(t: Dict[str, Any], r: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """A tenant row plus its rent from the ledger (Phase 5; no legacy rent columns)."""
+    r = r or {}
+    return {
+        "tenant_id": t.get("tenant_id"),
+        "tenant_name": t.get("tenant_name") or t.get("name"),
+        "property_address": t.get("property_address"),
+        "rent_due_date": _iso(r.get("oldest_due")),
+        "rent_amount": float(r.get("balance") or 0.0),
+        "currency": r.get("currency"),
+        "payment_status": r.get("payment_status") or "no_charges",
+        "manual_hold": bool(t.get("manual_hold", False)),
+        "rent_on_hold": bool(r.get("hold", False)),
+        "payment_claim_pending": bool(r.get("claim_pending", False)),
+        "last_reminder_status": r.get("last_reminder") or "none",
+        "last_reminder_at": _iso(r.get("last_reminder_at")),
+    }
+
+
 @router.get(
     "/{tenant_id}",
     response_model=TenantDetailResponse,
     summary="Get Tenant by ID",
-    description="Retrieves detailed profile, rent status, and reminder timestamps for a tenant (Requires Auth)."
+    description="A tenant's profile and rent status from the rent ledger (Requires Auth)."
 )
 async def get_tenant(
     tenant_id: str,
@@ -79,28 +104,7 @@ async def get_tenant(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Tenant with ID '{tenant_id}' not found."
             )
-        return TenantDetailResponse(
-            tenant_id=tenant.get("tenant_id"),
-            property_id=tenant.get("property_id"),
-            unit_id=tenant.get("unit_id"),
-            tenant_name=tenant.get("tenant_name") or tenant.get("name"),
-            tenant_phone=tenant.get("tenant_phone"),
-            phone_or_email=tenant.get("phone_or_email"),
-            property_address=tenant.get("property_address"),
-            rent_due_date=str(tenant.get("rent_due_date")) if tenant.get("rent_due_date") else None,
-            last_payment_date=str(tenant.get("last_payment_date")) if tenant.get("last_payment_date") else None,
-            rent_amount=float(tenant.get("rent_amount") or 0.0),
-            payment_status=tenant.get("payment_status"),
-            reminder_30_sent_at=str(tenant.get("reminder_30_sent_at")) if tenant.get("reminder_30_sent_at") else None,
-            reminder_5_sent_at=str(tenant.get("reminder_5_sent_at")) if tenant.get("reminder_5_sent_at") else None,
-            response_received=bool(tenant.get("response_received", False)),
-            human_escalated=bool(tenant.get("human_escalated", False)),
-            escalation_reason=tenant.get("escalation_reason"),
-            manual_hold=bool(tenant.get("manual_hold", False)),
-            last_reminder_status=tenant.get("last_reminder_status", "none"),
-            created_at=tenant.get("created_at"),
-            updated_at=tenant.get("updated_at")
-        )
+        return await _detail(tenant)
     except HTTPException:
         raise
     except Exception as e:
@@ -125,7 +129,7 @@ async def create_tenant(
     try:
         tenant_id = await tenant_repository.create_tenant(payload.model_dump(exclude_unset=True))
         tenant = await tenant_repository.get_tenant_by_id(tenant_id)
-        return TenantDetailResponse(**tenant)
+        return await _detail(tenant)
     except Exception as e:
         logger.error(f"Error creating tenant: {e}")
         raise HTTPException(
@@ -152,7 +156,7 @@ async def update_tenant(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
             
         tenant = await tenant_repository.get_tenant_by_id(tenant_id)
-        return TenantDetailResponse(**tenant)
+        return await _detail(tenant)
     except HTTPException:
         raise
     except Exception as e:

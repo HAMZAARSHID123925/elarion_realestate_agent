@@ -18,7 +18,7 @@ Commands:
       -> Pehle se likhi hui conversations khud chala kar PASS/FAIL report deta hai
          (maintenance, emergency, FAQ, pet policy, renewal, rent, Roman Urdu).
 
-  python elarion_cli.py rent-reminder [--case all|paid|hold|day30|followup|escalate]
+  python elarion_cli.py rent-reminder [--case all|paid|hold|claim|predue|due|followup|escalate|...]
       -> Rent reminder graph ka decision logic DIRECT test (database writes mocked,
          koi message nahi jata). Bilkul safe.
 
@@ -341,11 +341,12 @@ async def scenarios_mode(args):
 # ---------------------------------------------------- rent reminder mode ---
 
 def install_outbound_mocks(sent_log=None):
-    """Replaces every outbound channel used by jobs / rent reminder with a mock:
-    tenant notices (WhatsApp/Email) and manager webhook alerts. Nothing leaves
+    """Replaces every outbound channel used by jobs (rent and renewal reminders,
+    rent outcome messages) and the manager webhook with a mock. Nothing leaves
     the machine. Returns the list that records each mocked send."""
     sent_log = [] if sent_log is None else sent_log
-    import app.core_workflows.rent_reminder.notifications as rr_notif
+    import app.whatsapp_send as whatsapp_send
+    import app.core_workflows.rent_renewal.renewal_reminder.channels as channels
     import app.core_workflows.rent_renewal.renewal_reminder.service as renewal_service
     from app.core_workflows.rent_renewal.renewal_reminder.channels import _dispatch_mock
     from app.jobs.alerts import AlertService
@@ -356,77 +357,52 @@ def install_outbound_mocks(sent_log=None):
         res["status"] = "MOCKED"
         return res
 
+    async def fake_whatsapp(to, text, template_key=None, params=None):
+        sent_log.append({"channel": "whatsapp", "recipient": to, "template": template_key})
+        return {"success": True, "status": "MOCKED", "mode": "mock", "text": text}
+
     def fake_webhook(message, metadata):
         sent_log.append({"channel": "manager_webhook", "message": message})
         return "DISPATCHED"
 
-    rr_notif.dispatch_reminder = fake_dispatch
+    channels.dispatch_reminder = fake_dispatch
     renewal_service.dispatch_reminder = fake_dispatch
+    whatsapp_send.send_whatsapp = fake_whatsapp
+    if hasattr(renewal_service, "send_whatsapp"):
+        renewal_service.send_whatsapp = fake_whatsapp
     AlertService._post_team_webhook = staticmethod(fake_webhook)
     return sent_log
 
 
 def rent_reminder_mode(args):
-    """Pure decision-logic test of the rent_reminder graph. DB writes are
-    replaced with a no-op so nothing is changed and nothing is sent."""
-    import app.core_workflows.rent_reminder.nodes as rr_nodes
-    from app.core_workflows.rent_reminder.graph import build_rent_reminder_graph
+    """Pure decision-logic check of the rent rules (app/core_workflows/rent_reminder/rules.py)
+    with the default company rules. No database, nothing sent."""
+    from app.core_workflows.rent_reminder import ledger, rules
 
-    db_calls = []
-    rr_nodes.update_tenant_reminder_status = lambda **kw: db_calls.append(kw)
-    sent = install_outbound_mocks()
-    graph = build_rent_reminder_graph()
-
-    today = date(2026, 8, 5)
-    d = lambda n: (today - timedelta(days=n)).isoformat()
-    base = {
-        "tenant_id": "T-TEST",
-        "tenant_name": "Test Tenant",
-        "tenant_phone": "+920000000000",
-        "property_address": "Unit 204, Test Tower",
-        "rent_amount": 45000.0,
-        "current_date": today.isoformat(),
-        "reminder_30_sent_at": None,
-        "reminder_5_sent_at": None,
-        "response_received": False,
-        "human_escalated": False,
-        "manual_hold": False,
-        "payment_status": "overdue",
-        "last_reminder_status": "none",
-    }
+    due = date(2026, 12, 1)
+    at = lambda n: due + timedelta(days=n)
+    base = {"charge_id": 0, "status": "DUE", "balance": 45000.0, "due_date": due, "rules": ledger.rules_for({}),
+            "on_hold": False, "tenant_hold": False, "claim_pending": False, "pre_due_reminder_at": None,
+            "due_reminder_at": None, "last_followup_at": None, "followup_count": 0, "escalated_at": None}
     cases = {
-        "paid":     ({"rent_due_date": d(2), "payment_status": "paid"}, "SKIP"),
-        "hold":     ({"rent_due_date": d(2), "manual_hold": True}, "SKIP"),
-        "day30":    ({"rent_due_date": d(0)}, "SEND_REMINDER"),
-        "followup": ({"rent_due_date": d(3), "reminder_30_sent_at": d(3)}, "SEND_FOLLOWUP"),
-        "escalate": ({"rent_due_date": d(7), "reminder_30_sent_at": d(7)}, "ESCALATE"),
-        # 8 days overdue, Reminder #1 never sent -> notice now + immediate manager flag
-        "overdue_no_reminder": ({"rent_due_date": d(8)}, "SEND_REMINDER_AND_ESCALATE"),
-        "already_escalated": ({"rent_due_date": d(10), "reminder_30_sent_at": d(10),
-                               "reminder_5_sent_at": d(6), "human_escalated": True}, "SKIP"),
+        "paid":     ({"status": "PAID", "balance": 0}, at(2), rules.NONE),
+        "hold":     ({"on_hold": True}, at(2), rules.NONE),
+        "claim":    ({"claim_pending": True}, at(2), rules.NONE),
+        "predue":   ({}, at(-3), rules.PRE_DUE),
+        "due":      ({"pre_due_reminder_at": at(-3)}, at(0), rules.DUE),
+        "followup": ({"due_reminder_at": at(0)}, at(2), rules.FOLLOWUP),
+        "escalate": ({"due_reminder_at": at(0), "followup_count": 2, "last_followup_at": at(4)}, at(5), rules.ESCALATE),
+        "overdue_no_reminder": ({}, at(8), rules.DUE_AND_ESCALATE),
+        "already_escalated": ({"due_reminder_at": at(0), "escalated_at": at(5)}, at(10), rules.NONE),
     }
     names = list(cases) if args.case == "all" else [args.case]
-
     passed = 0
     for name in names:
-        overrides, expected = cases[name]
-        db_calls.clear()
-        sent.clear()
-        state = {**base, **overrides, "logs": []}
-        out = graph.invoke(state)
-        ok = out.get("action") == expected
-        if expected == "SEND_REMINDER_AND_ESCALATE":
-            ok = ok and out.get("human_escalated") is True and \
-                any(m.get("channel") == "whatsapp" for m in sent) and \
-                any(m.get("channel") == "manager_webhook" for m in sent)
+        overrides, today, expected = cases[name]
+        d = rules.decide({**base, **overrides}, today)
+        ok = d.action == expected
         passed += ok
-        print(f"{green('PASS') if ok else red('FAIL')}  {name:<18} action={out.get('action')}  expected={expected}")
-        for line in out.get("logs", []):
-            print(dim(f"      {line}"))
-        if sent:
-            print(dim(f"      notification_status={out.get('notification_status')}  (mocked sends) {sent}"))
-        if db_calls:
-            print(dim(f"      (mocked DB write) {db_calls[-1]}"))
+        print(f"{green('PASS') if ok else red('FAIL')}  {name:<20} action={d.action}  expected={expected}  ({d.reason})")
     print(f"\n{passed}/{len(names)} passed")
     return 0 if passed == len(names) else 1
 
@@ -448,7 +424,7 @@ async def job_mode(args):
             return 1
         kwargs = {}
         if name == "rent_reminder_scan" and args.date:
-            kwargs["current_date_str"] = args.date
+            kwargs["today"] = date.fromisoformat(args.date)
         print(cyan(f"\n=== job: {name} ==="))
         try:
             telemetry = await run_registered_job(name, **kwargs)
@@ -515,7 +491,7 @@ def main():
 
     p_rr = sub.add_parser("rent-reminder")
     p_rr.add_argument("--case", default="all",
-                      choices=["all", "paid", "hold", "day30", "followup", "escalate",
+                      choices=["all", "paid", "hold", "claim", "predue", "due", "followup", "escalate",
                                "overdue_no_reminder", "already_escalated"])
 
     p_job = sub.add_parser("job")
