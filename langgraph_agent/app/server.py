@@ -64,6 +64,7 @@ from app.api.routers.documents import router as documents_router
 from app.api.routers.auth import router as auth_router
 from app.api.routers.approvals import router as approvals_router
 from app.api.routers.leasing import router as leasing_router
+from app.api.routers.rent import router as rent_router
 
 # Configure structured logging
 configure_logging()
@@ -264,6 +265,7 @@ app.include_router(renewals_router)
 app.include_router(escalations_router)
 app.include_router(approvals_router)
 app.include_router(leasing_router)
+app.include_router(rent_router)
 app.include_router(documents_router)
 app.include_router(auth_router)
 
