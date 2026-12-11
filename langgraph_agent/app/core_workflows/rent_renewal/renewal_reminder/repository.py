@@ -53,6 +53,7 @@ async def get_pending_expiry_events() -> List[Dict[str, Any]]:
                     t.phone_or_email AS tenant_contact,
                     p.address AS property_address,
                     l.monthly_rent,
+                    l.unit_id,
                     l.status AS lease_status
                 FROM lease_expiry_events e
                 JOIN leases l ON e.lease_id = l.lease_id
@@ -172,3 +173,27 @@ async def get_reminder_history(lease_id: str) -> List[Dict[str, Any]]:
             """, (lease_id,))
             rows = await cur.fetchall()
     return rows
+
+
+ANSWERED_INTENT_STATUSES = ("PENDING_MANAGER_REVIEW", "TENANT_DECLINED")
+
+
+async def tenant_already_answered(lease_id: str) -> Optional[Dict[str, Any]]:
+    """The tenant's recorded YES / NEGOTIATION / NO for this lease, or a renewal
+    request the manager has open or decided. A reminder asking them to confirm
+    would then be wrong (P4-7)."""
+    db_url = _get_db_url()
+    async with await psycopg.AsyncConnection.connect(db_url) as conn:
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute("""
+                SELECT 'intent' AS source, intent AS what, created_at
+                FROM renewal_intents
+                WHERE lease_id = %s AND renewal_status = ANY(%s)
+                UNION ALL
+                SELECT 'manager_request' AS source, status AS what, created_at
+                FROM manager_notifications
+                WHERE lease_id = %s AND notification_type IN ('RENEWAL_INTENT_YES', 'RENEWAL_NEGOTIATION')
+                ORDER BY created_at DESC
+                LIMIT 1;
+            """, (lease_id, list(ANSWERED_INTENT_STATUSES), lease_id))
+            return await cur.fetchone()

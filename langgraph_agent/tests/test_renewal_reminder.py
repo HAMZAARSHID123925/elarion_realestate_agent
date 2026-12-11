@@ -162,10 +162,21 @@ class TestRenewalReminderService:
         ) as mock_repo, patch(
             "app.core_workflows.rent_renewal.renewal_reminder.service.dispatch_reminder",
             new_callable=AsyncMock,
-        ) as mock_dispatch:
+        ) as mock_dispatch, patch(
+            "app.whatsapp_send.send_whatsapp", new_callable=AsyncMock,
+        ) as mock_wa, patch(
+            "app.core_workflows.rent_renewal.renewal_reminder.conversation.prime_renewal_conversation",
+            new_callable=AsyncMock, return_value="PRIMED",
+        ) as mock_prime:
+            # WhatsApp goes through send_whatsapp (P4-5/P4-7); route it to the same mock
+            async def wa(to, text, template_key=None, params=None):
+                return {**await mock_dispatch(recipient=to, subject="", body=text, channel="whatsapp"), "mode": "text"}
+            mock_wa.side_effect = wa
             mock_repo.get_pending_expiry_events = AsyncMock(return_value=[])
             mock_repo.record_renewal_reminder = AsyncMock(return_value=101)
             mock_repo.mark_expiry_event_status = AsyncMock()
+            mock_repo.tenant_already_answered = AsyncMock(return_value=None)
+            self.mock_prime = mock_prime
             mock_dispatch.return_value = {
                 "success": True,
                 "status": "SENT",
