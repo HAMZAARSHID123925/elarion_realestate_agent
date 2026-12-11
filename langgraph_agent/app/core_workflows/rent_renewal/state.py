@@ -15,7 +15,7 @@ class RentRenewalState(TypedDict, total=False):
     # Lease Context
     tenant_name: Optional[str]
     tenant_contact: Optional[str]
-    request_channel: Optional[str]   # channel of the current tenant message (P4-4/P4-5)
+    request_channel: Optional[str]   # channel of the current tenant message (P4-4/P4-6)
     request_contact: Optional[str]   # sender address on that channel
     property_address: Optional[str]
     lease_start_date: Optional[str]

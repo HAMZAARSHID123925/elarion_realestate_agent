@@ -37,7 +37,7 @@ async def notify_manager_of_renewal_intent(
     adding a duplicate card, and alerts again with the update.
 
     channel / contact: where the tenant wrote from, so the manager's decision
-    is sent back on the same channel (P4-5).
+    is sent back on the same channel (P4-6).
 
     Returns notification_id, notification_type, title, status, details,
     updated (bool) and alert_status (DISPATCHED | LOGGED_ONLY | FAILED).

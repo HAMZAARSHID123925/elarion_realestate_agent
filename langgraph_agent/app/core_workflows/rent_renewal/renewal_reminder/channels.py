@@ -7,7 +7,7 @@ Handles authentication, API payload assembly, and graceful fallbacks.
 import os
 import logging
 import httpx
-from typing import Dict, Any, Optional
+from typing import Any, Dict, List, Optional
 
 from app.core_workflows.rent_renewal.renewal_reminder.config import get_from_email_address
 
@@ -125,15 +125,40 @@ async def _dispatch_email(recipient: str, subject: str, body: str) -> Dict[str, 
 
 
 async def _dispatch_whatsapp(recipient: str, body: str) -> Dict[str, Any]:
-    """Dispatches via Meta WhatsApp Cloud API or logs locally if unconfigured."""
+    """Free-text WhatsApp message (only delivered inside the 24-hour window)."""
+    return await _post_whatsapp(recipient, {"type": "text", "text": {"body": body}}, kind="text")
+
+
+async def dispatch_whatsapp_template(
+    recipient: str,
+    template_name: str,
+    language: str = "en",
+    body_params: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Approved Meta template message (P4-5): the only kind Meta delivers outside
+    the 24-hour window. body_params fill {{1}}, {{2}}, ... in order.
+    Same result shape as dispatch_reminder; the allowlist applies."""
+    from app.utils.send_allowlist import blocked_result, send_allowed
+    if not send_allowed(recipient):
+        return blocked_result("whatsapp", recipient)
+    template: Dict[str, Any] = {"name": template_name, "language": {"code": language}}
+    if body_params:
+        template["components"] = [{
+            "type": "body",
+            "parameters": [{"type": "text", "text": str(p)} for p in body_params],
+        }]
+    return await _post_whatsapp(recipient, {"type": "template", "template": template},
+                                kind=f"template {template_name}")
+
+
+async def _post_whatsapp(recipient: str, message: Dict[str, Any], kind: str) -> Dict[str, Any]:
+    """Posts one message to the Meta WhatsApp Cloud API, or logs it (MOCKED)
+    when the credentials are not configured."""
     WHATSAPP_ACCESS_TOKEN = _env("WHATSAPP_ACCESS_TOKEN")
     WHATSAPP_PHONE_NUMBER_ID = _env("WHATSAPP_PHONE_NUMBER_ID")
     WHATSAPP_API_VERSION = _env("WHATSAPP_API_VERSION", "v25.0")
     if not WHATSAPP_ACCESS_TOKEN or not WHATSAPP_PHONE_NUMBER_ID:
-        logger.info(
-            "[Mock WhatsApp Outbound] WhatsApp credentials not set. Sent renewal reminder to %s.",
-            recipient,
-        )
+        logger.info("[Mock WhatsApp Outbound] credentials not set. %s to %s.", kind, recipient)
         return {
             "success": True,
             "status": "MOCKED",
@@ -148,17 +173,10 @@ async def _dispatch_whatsapp(recipient: str, body: str) -> Dict[str, Any]:
             "Authorization": f"Bearer {WHATSAPP_ACCESS_TOKEN}",
             "Content-Type": "application/json",
         }
-        # Format phone number: remove non-digits/spaces/dashes
-        clean_number = "".join(ch for ch in recipient if ch.isdigit() or ch == "+")
-        if clean_number.startswith("+"):
-            clean_number = clean_number[1:]
+        # Format phone number: digits only, no leading +
+        clean_number = "".join(ch for ch in recipient if ch.isdigit())
 
-        payload = {
-            "messaging_product": "whatsapp",
-            "to": clean_number,
-            "type": "text",
-            "text": {"body": body},
-        }
+        payload = {"messaging_product": "whatsapp", "to": clean_number, **message}
 
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.post(url, json=payload, headers=headers)
@@ -166,7 +184,7 @@ async def _dispatch_whatsapp(recipient: str, body: str) -> Dict[str, Any]:
                 data = response.json()
                 messages = data.get("messages", [])
                 msg_id = messages[0].get("id") if messages else "wa-sent"
-                logger.info("WhatsApp reminder sent successfully to %s: id=%s", recipient, msg_id)
+                logger.info("WhatsApp %s sent to %s: id=%s", kind, recipient, msg_id)
                 return {
                     "success": True,
                     "status": "SENT",
@@ -174,18 +192,17 @@ async def _dispatch_whatsapp(recipient: str, body: str) -> Dict[str, Any]:
                     "recipient": recipient,
                     "message_id": msg_id,
                 }
-            else:
-                err_msg = f"Meta WhatsApp API error HTTP {response.status_code}: {response.text}"
-                logger.error(err_msg)
-                return {
-                    "success": False,
-                    "status": "FAILED",
-                    "channel": "whatsapp",
-                    "recipient": recipient,
-                    "error": err_msg,
-                }
+            err_msg = f"Meta WhatsApp API error HTTP {response.status_code}: {response.text}"
+            logger.error(err_msg)
+            return {
+                "success": False,
+                "status": "FAILED",
+                "channel": "whatsapp",
+                "recipient": recipient,
+                "error": err_msg,
+            }
     except Exception as e:
-        logger.error("Exception sending WhatsApp message: %s", e, exc_info=True)
+        logger.error("Exception sending WhatsApp %s: %s", kind, e, exc_info=True)
         return {
             "success": False,
             "status": "FAILED",
