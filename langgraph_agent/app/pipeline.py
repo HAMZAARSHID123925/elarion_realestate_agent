@@ -40,6 +40,8 @@ from app.orchestrator.schemas import UnifiedRequest
 from app.checkpointer import get_checkpointer
 from app.utils.conversation import conversation_id_for
 from app.documents_guard import document_guard_result
+from app.topic_switch import (CONTINUE_REPLY, EXPIRED_DRAFT_PROMPT, NEW_REPLY, RESUMABLE, SET_ASIDE_NOTE,
+                              TOPIC_NAMES, classify_against_workflow, draft_choice, draft_expired)
 from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
 from app.department_nodes import (
     run_ticket_status,
@@ -224,10 +226,67 @@ async def invoke_pipeline(
             return result, side
         return held_for_approval_result(pending), config
 
+    # P4-12: an open workflow is left when the tenant clearly changes topic, and
+    # an expired maintenance draft is not resumed without asking.
+    turn_input, note, early = await open_workflow_check(graph, config, raw_text, turn_input)
+    if early is not None:
+        return early, config
+
     # escalation is per turn: reset it so a checkpointed value from an earlier
     # turn is never raised again.
     result = await graph.ainvoke(turn_input, config)
+    if note and result.get("final_response") and "__interrupt__" not in result:
+        result["final_response"] = result["final_response"] + note
     return result, config
+
+
+def _early(values: Dict[str, Any], reply: str, active: Optional[str], handled_by: str) -> Dict[str, Any]:
+    return {"final_response": reply, "user_profile": values.get("user_profile"), "intent": values.get("intent"),
+            "active_department": active, "handled_by": handled_by, "escalation": None}
+
+
+async def open_workflow_check(graph, config: RunnableConfig, raw_text: str, turn_input: Dict[str, Any]):
+    """Returns (turn_input, note to append, early result or None). See app/topic_switch.py."""
+    try:
+        snapshot = await graph.aget_state(config)
+    except Exception as e:
+        logger.warning("Could not read thread state for the topic check: %s", e)
+        return turn_input, None, None
+    values = snapshot.values or {}
+    active = values.get("active_department")
+    if active not in RESUMABLE:
+        return turn_input, None, None
+    leave = {"active_department": None, "department_result": None, "draft_prompt_pending": False}
+
+    if values.get("draft_prompt_pending"):
+        choice = None if is_emergency_text(raw_text) else draft_choice(raw_text)
+        if choice == "continue":
+            await graph.aupdate_state(config, {"draft_prompt_pending": False}, as_node="compose_response")
+            question = values.get("final_response") or ""
+            return turn_input, None, _early(values, CONTINUE_REPLY.format(question=question).strip(), active, active)
+        if choice == "new":
+            await graph.aupdate_state(config, leave, as_node="compose_response")
+            return turn_input, None, _early(values, NEW_REPLY, None, "topic_switch")
+        logger.info("topic check: expired %s draft dropped; handling the message as new", active)
+        return {**turn_input, **leave}, None, None
+
+    decision = await classify_against_workflow(active, values.get("final_response"), raw_text)
+    if decision.switch:
+        logger.info("topic check: leaving %s for %s (%s)", active, decision.topic, decision.why)
+        note = SET_ASIDE_NOTE if active == "maintenance" and decision.topic not in ("emergency", "handoff") else None
+        return {**turn_input, **leave}, note, None
+
+    if draft_expired(active, getattr(snapshot, "created_at", None)):
+        await graph.aupdate_state(config, {"draft_prompt_pending": True}, as_node="compose_response")
+        when = str(getattr(snapshot, "created_at", "") or "")[:10] or "an earlier day"
+        try:
+            from app.core_workflows.rent_renewal.lease_context import nice_date
+            when = nice_date(when)
+        except Exception:
+            pass
+        reply = EXPIRED_DRAFT_PROMPT.format(what=TOPIC_NAMES.get(active, "a request"), when=when)
+        return turn_input, None, _early(values, reply, active, "topic_switch")
+    return turn_input, None, None
 
 
 HELD_FOR_APPROVAL_REPLY = (

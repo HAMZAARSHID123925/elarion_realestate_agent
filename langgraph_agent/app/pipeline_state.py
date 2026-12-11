@@ -38,3 +38,4 @@ class PipelineState(TypedDict):
     final_response: Optional[str]                 # what actually gets spoken/sent back to the channel
     escalation: Optional[Dict[str, Any]]          # set by a department for THIS turn only (app/escalations.py)
     handled_by: Optional[str]                     # department that handled THIS turn (M5)
+    draft_prompt_pending: Optional[bool]          # P4-12: asked "continue the expired request or start new?"
