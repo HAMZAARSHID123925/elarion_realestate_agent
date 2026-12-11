@@ -1,166 +1,199 @@
-# Test Report: Elarion / UnitRally (2026-12-11, run 6: Phase 4, lease renewal & documents)
+# Test Report: Elarion / UnitRally (2026-12-11, run 8: Phase 5, rent reminders & arrears)
 
-**Previous reports:** run 5 (Phase 3 live WhatsApp test) is in [run5_2026-12-10.md](run5_2026-12-10.md); runs 4 and 4b are in [run4_2026-12-10.md](run4_2026-12-10.md).
+**Previous reports:** run 6 (Phase 4, lease renewal & documents) and run 7 (its open items and the S5 rerun) are in [run6_2026-12-11.md](run6_2026-12-11.md). Run 5 is in [run5_2026-12-10.md](run5_2026-12-10.md).
 
 ## Summary
 
-- **Fixes:** Phase 4 is built: 12 fix/feature commits (P4-0 … P4-11) on `new-frontend`, each with regression tests.
-- **Tests:** the full backend suite gives **548 passed, 2 skipped**. The dashboard type-checks and builds.
-- **Dev scenarios:** S1–S5 all gave the right reply and the right database record. Run on the **Neon dev branch** (`.env.test`), with **every outbound send intercepted**: WhatsApp Graph API, Slack webhook and email were recorded, not sent. Only the LLM (Groq) was real.
-- **Scenario run bugs:** two were found and fixed: P4-10 (escalation pointed at the wrong lease) and P4-11 (Leasing page times).
-- **Open items** are listed at the end. The main one for you: **create the two WhatsApp templates in Meta** (exact text below) before the live test.
+- **Built:** Phase 5 is complete on `new-frontend`: 9 feature commits (P5-1 … P5-9) and 3 fixes found in the scenario run (P5-10 … P5-12). Each has regression tests.
+- **H2 fixed:**
+  - Rent lives in Neon: migration 016 adds `companies`, `rent_charges`, `rent_payments` and `rent_reminders`.
+  - Every rent read and write uses it.
+  - `database/rent_models.py` (SQLite `elarion.db`) and the old rent subgraph are deleted.
+  - A guard test fails if SQLite comes back into the rent path.
+- **Tests:**
+  - Backend suite: **654 passed, 2 skipped**.
+  - Dashboard: type-checks and builds.
+  - Rent page check: 18 of 18 passed against a mocked API (no backend, no Neon writes).
+- **Dev scenarios:** all 8 requested scenarios **PASS**.
+  - **Where:** the **Neon dev branch** (`.env.test`).
+  - **Sends:** every outbound send was **intercepted**: WhatsApp Graph API, Slack webhook and email were recorded, not sent. Only the LLM (Groq) was real.
+- **Needs you:**
+  1. Submit the **3 rent WhatsApp templates** (exact text below).
+  2. Decide on **migration 016 for main**: preview below. Not applied to main.
+  3. Give the **real payment methods** that tenants should be told.
 
 ## Commits
 
 | ID | Commit | What changed |
 |---|---|---|
-| P4-0 | `6fd1a0e3` | The Slack webhook URL is no longer written to the logs (HTTP client loggers at WARNING) |
-| P4-1 | `03d50881` | **H4:** `run_rent_renewal` loads the tenant's active lease (lease_id, property, end date, rent) from Neon before the subgraph; per-turn state reset |
-| P4-2 | `c1256d06` | "Your property manager has been notified" only when the request row was saved; otherwise an escalation and an honest reply (unknown sender, no lease, lease unreadable, not recorded, still unclear) |
-| P4-3 | `b733a9af` | YES / negotiation more than 90 days before the end date → EARLY_INTEREST, tenant told when renewals open |
-| P4-4 | `f2c67151` | Slack alert on every renewal intent (YES / NEGOTIATION); one open request per lease, later messages added to it |
-| P4-5 | `672db75a` | WhatsApp template sending (name + parameters); free text only inside the 24-hour window; NO_TEMPLATE otherwise |
-| P4-6 | `5a46191a`, `adee460e` | Renewal requests in the Approvals queue: **Approve renewal / Request more info / Decline**; tenant messaged with the outcome on their channel; audited |
-| P4-7 | `74ec257f` | Reminders: one per lease, none after an answer, WhatsApp via template, conversation primed so "YES" reaches renewal |
-| P4-8 | `86b9cce1` | The agent never claims it received a document: honest reply to media and to "I've sent my CNIC"; checklist reads the DB; no auto-VERIFIED |
-| P4-9 | `b3a08c4f` | Live Leasing page (`GET /api/v1/leasing/overview`) |
-| P4-10 | `a5d5eec0` | Escalations record and alert the lease the conversation was about (found in S4) |
-| P4-11 | `4884a9bd` | Leasing page: true "x ago" times (UTC) and "lease ended" label (found in the page check) |
+| P5-1 (H2) | `09836cfa` | Migration **016**:<ul><li>`companies`: currency, timezone, reminder rules, payment methods. Default row `C-DEFAULT`: PKR, Asia/Karachi.</li><li>`properties.company_id` and `properties.currency`.</li><li>`rent_charges`: one per lease per due date. Amount, currency, amount paid, status, hold flag + reason, pre-due / due / follow-up / escalation stamps.</li><li>`rent_payments`: tenant claims and staff payments, CLAIMED / CONFIRMED / REJECTED.</li><li>`rent_reminders`: every reminder, sent or not.</li></ul>Applied to **dev only** |
+| P5-2 | `e930bbc4` | Ledger repository:<ul><li>Monthly charges are created from each active lease. The due day is the lease start day unless the company sets one.</li><li>Charges start from the ledger start date: the company's creation date, so no invented back-arrears.</li><li>Tenant account view.</li><li>`format_money` / currency per company, with a property override.</li></ul> |
+| P5-3 | `8e8398dd` | **Reminder rules per company** (default in brackets):<ul><li>before the due date (3 days);</li><li>on the due date;</li><li>follow-ups while overdue (every 2 days, at most 3);</li><li>escalation after N overdue days (5);</li><li>grace period (0 days).</li></ul>Nothing is sent while a charge or tenant is on hold or an "I paid" claim waits. A missed due notice is sent before escalating. Daily scan `rent_reminder_scan` (also `POST /api/v1/workflows/rent-reminder/run`). It is idempotent, and the charge is stamped only when a reminder really went out |
+| P5-4 | `0962a064` | Rent escalations (`RENT_OVERDUE`):<ul><li>a `human_escalations` row for the real tenant, lease and property, one per charge;</li><li>a Slack alert with the amount in its currency;</li><li>Approvals shows readable reasons ("Rent overdue"), the tenant and lease, and a link to the Rent page.</li></ul> |
+| P5-5 | `51481d60` | **Tenant conversation:**<ul><li>"How much do I owe?" gets the real balance, due date, days overdue (or the next rent) and the payment methods.</li><li>"I paid…" records a **claim** (amount, method, reference, date), alerts the team and replies that staff will confirm. **The agent never calls a payment confirmed.**</li><li>"I'll pay Friday" is noted on the charge.</li><li>No lease, or the ledger can't be read: an honest hand-off (`RENT_HANDOFF`).</li><li>The `billing` intent and balance/payment phrases now route to rent, not the FAQ.</li></ul> |
+| P5-6 | `af4278a2` | **Staff actions:**<ul><li>confirm a claim (amount editable; applied oldest charge first) or reject it (reason required), once only;</li><li>mark a charge paid (an open claim is confirmed instead of being counted twice);</li><li>hold / resume a charge;</li><li>`GET/PUT /api/v1/rent/settings` per company (admin).</li></ul>The tenant is told the outcome on their channel. A fully paid charge closes its open rent escalation. All actions are audited |
+| P5-7 (H2) | `a6ae474c` | SQLite rent store and old rent subgraph deleted. Tenants API reads rent from the ledger (`?overdue_only`, balance, currency, last reminder, last payment). The WhatsApp server's in-process daily run uses the Neon scan and is **off unless `RENT_SCHEDULER_ENABLED=1`** (production scheduling is Phase 10). CLI `rent-reminder` check rewritten |
+| P5-8 | `e3883b89` | **No hard-coded PKR** in app code (a guard test checks this):<ul><li>Renewal reminder texts, the renewal alert, the renewal and leasing APIs, and the lease context use the lease's currency.</li><li>The Overview "Outstanding rent" KPI comes from the ledger, per currency.</li><li>The dashboard's `pkr()` is replaced by `money(n, currency)`.</li></ul> |
+| P5-9 | `175d3fc4` | **Live Rent reminders page** (`GET /api/v1/rent/overview`):<ul><li>tiles;</li><li>payments to confirm;</li><li>who owes what, with reminders so far, status and the scan's next step;</li><li>reminder rules editor;</li><li>reminders sent, open rent escalations, payment decisions.</li></ul>`/rent` is a connected route (no demo label). There is no send button: reminders go out only with the daily scan |
+| P5-10 | `8de59170` | **Found in the run:** follow-up spacing compared a UTC stamp's date with the company's local date. A company ahead of UTC (e.g. Auckland) could get a follow-up a day early |
+| P5-11 | `5f82f515` | **Found in the run:** rejecting "payment done" (no amount) said *"the payment of your payment you told us about"*. Fixed wording |
+| P5-12 | `e45240ed` | **Found in the run:** the Rent page showed "Rejected —" for a claim without an amount. Adds `UnitRally_Dashboard_Source/e2e/rent-page.check.cjs` (18 mocked checks) |
+
+## How rent works now
+
+1. **Every day:**
+   - The scan creates each active lease's charge for the month. Within the reminder window, it also creates next month's.
+   - For every unpaid charge, it decides: pre-due reminder, due reminder, follow-up, escalation or nothing (rules above, per company).
+2. **Reminders** go to the tenant's own channel:
+   - **WhatsApp:** free text inside the 24-hour window, otherwise the approved template. With no template configured, nothing is sent and the reminder is logged as `NO_TEMPLATE`.
+   - Email otherwise.
+   - Every attempt is logged in `rent_reminders`, with the reason when not sent.
+3. **Escalation:** after N overdue days, a `RENT_OVERDUE` escalation goes into the Approvals queue with a Slack alert. No more automatic messages are sent after that.
+4. **Tenant says "I paid":** a CLAIMED payment is recorded, the team gets an alert, and reminders pause. The balance does not change until staff confirm.
+5. **Staff decide on the Rent page:**
+   - **Confirm:** the payment is applied and the tenant is told. A fully paid charge closes its escalation.
+   - **Reject:** a reason is required, the tenant is told, and reminders resume.
+   - Staff can also mark a charge paid, or hold/resume it.
 
 ## Dev data used
 
-| Tenant | Contact | Lease | Ends (days left on 2026-12-11) | Used for |
+| Lease | Tenant | Contact | Rent | Used for |
 |---|---|---|---|---|
-| T-TEST-01 Test Tenant One | +923710151072 (WhatsApp, allowlisted) | L-TEST-01, PKR 55,000 | 2027-01-31 (51) | S1 |
-| T-100 Hamza Arshid (seed) | +923001234567 (not allowlisted) | L-003 nearest of 5 leases, PKR 95,000 | 2026-12-24 (13) | S4, S2 |
-| T-101 John Doe (seed) | tenant@example.com (email) | L-002, PKR 120,000 | 2027-01-23 (43) | S3 |
-| T-TEST-02 Test Tenant Two | +923245096264 | L-TEST-02 | 2027-06-30 (201) | S5 |
+| L-TEST-02 | T-TEST-02 Test Tenant Two | +923245096264 (allow-listed) | PKR 42,000, due on the 1st | Reminder timeline R1–R4. Treated as **outside the 24-hour window** (silent for weeks), so the rent **templates** were used |
+| L-TEST-01 | T-TEST-01 Test Tenant One | +923710151072 (allow-listed) | PKR 55,000, due on the 1st | Conversation C1–C3 on its **real WhatsApp thread** (inside the window, so replies are free text). Opening arrears: rent due 1 Dec 2026, added as an opening-balance charge because the ledger starts on 11 Dec 2026 |
+| L-002 | T-101 John Doe | tenant@example.com (not allow-listed) | PKR 120,000 | Hold scenario. Opening-balance charge due 8 Dec 2026 |
 
-For the run, the harness set `WHATSAPP_TEMPLATE_RENEWAL_REMINDER=lease_renewal_reminder` and `WHATSAPP_TEMPLATE_RENEWAL_UPDATE=lease_renewal_update`, as if both templates were approved.
+**Payment methods:** for the run only, the company had two test methods ("Bank transfer: TEST BANK 0000-1111 (dev)", "JazzCash: 0300 0000000 (dev)"). They were set and restored to none through `PUT /api/v1/rent/settings`.
+
+**Simulated dates (timeline only):** the scan ran with `today` set to 29 Dec … 8 Jan. After each scan, the harness set that scan's stamps to 08:00 Karachi on the simulated day, which is what a real daily run would record. The conversation and hold scenarios used the real date (11 Dec 2026).
 
 ## Scenarios
 
-### S1: expiring lease → reminder → YES → manager approves → tenant told: **PASS**
+The first pass (run 8a) found P5-10, P5-11 and P5-12, plus two harness mistakes. After the fixes, the rent tables on dev were cleared (they had been empty before the run) and everything was run again. **Results below are from that clean run (8b): 11 Dec 2026, 20:37–20:41 UTC.**
 
-| Step | Result |
-|---|---|
-| `lease_expiry_scan` (run-once) | 8 leases scanned, **18 events** created, 0 errors |
-| `renewal_reminder_scan` (run-once) | 18 events → **one reminder per lease** (6), 12 SUPERSEDED. Details below. |
-| T-TEST-01: "YES" | Reply: *"Thanks, Test. I've recorded that you'd like to renew your lease for 1 Test Street, Lahore (it ends on 31 January 2027), and your property manager has been notified. They'll review it and get back to you here with the renewal terms."*<br>DB: `renewal_intents` #1 YES / PENDING_MANAGER_REVIEW; `manager_notifications` #7 RENEWAL_INTENT_YES / PENDING, alert DISPATCHED.<br>Slack (intercepted): *"Renewal request #7: Test Tenant One (T-TEST-01) wants to renew · Lease L-TEST-01, 1 Test Street, Lahore, ends 2027-01-31, rent PKR 55,000/month · Tenant said on whatsapp: "YES" · Open the Approvals page…"* |
-| Manager approves (`POST /api/v1/approvals/renewals/7/decision`, note "Same rent for 12 months.") | HTTP 200, #7 → **APPROVED**, audit `RENEWAL_DECISION`.<br>Tenant message sent as WhatsApp free text (inside 24 h), intercepted: *"Hi Test, an update on your lease renewal for 1 Test Street, Lahore: Your property manager has approved the renewal of your lease (the current lease ends on 31 January 2027). We'll send you the new lease agreement to sign. Please have these documents ready: Signed Renewal Lease Agreement, Government CNIC / National ID Copy. We'll tell you how to send them; documents can't be received in this chat yet. Note from your property manager: Same rent for 12 months. If you have any questions, just reply here."* |
+### R1: upcoming due date → reminder: **PASS**
+- **Scan 29 Dec 2026** (3 days before 1 Jan): charge #212 created (PKR 42,000, due 1 Jan 2027). Decision `PRE_DUE` "due in 3 days".
+  - Sent as template **`rent_due_reminder`** (en): `["Test", "PKR 42,000", "2 Test Street, Lahore", "1 January 2027"]`.
+  - `rent_reminders`: SENT, mode template.
+- **Same day again:** nothing (`not due yet`). The scan is idempotent.
 
-Reminder dispatch details:
+### R2: due date: **PASS**
+- **Scan 1 Jan 2027:** `DUE` "due today".
+  - Template `rent_due_reminder`, same parameters.
+  - `due_reminder_at` stamped.
 
-| Lease | Window | Channel | Result |
-|---|---|---|---|
-| L-TEST-01 | 60-day | WhatsApp | **SENT** as free text (the tenant wrote within 24 h); conversation **PRIMED** |
-| L-001 | 90-day | WhatsApp | template `lease_renewal_reminder` built → BLOCKED (not on OUTBOUND_ALLOWLIST) |
-| L-003 | 30-day | WhatsApp | template `lease_renewal_reminder` → BLOCKED (allowlist) |
-| L-005 | lease ended | WhatsApp | template `lease_renewal_update` → BLOCKED (allowlist) |
-| L-002, L-004 | 60-day, lease ended | email | BLOCKED (allowlist) |
+### R3: overdue follow-ups: **PASS**
+- **2 Jan:** nothing. "next follow-up 1 day(s) from now": follow-ups come every 2 days after the due notice.
+- **3 Jan:** `FOLLOWUP`, template **`rent_overdue_reminder`**: `["Test", "PKR 42,000", "2 Test Street, Lahore", "1 January 2027", "2"]`.
+- **5 Jan:** `FOLLOWUP`, same template with `"4"`. `followup_count` 2.
 
-A second `renewal_reminder_scan` found 0 pending events and sent nothing.
+### R4: escalation after N days: **PASS**
+- **Scan 6 Jan** (5 days overdue): `ESCALATE` "5 days overdue (escalate after 5)". No message to the tenant.
+- **Escalation #190:** `RENT_OVERDUE`, OPEN, T-TEST-02 / **L-TEST-02** / P-TEST-02. It is in `GET /api/v1/approvals`.
+- **Slack alert** (intercepted):
+  > Escalation #190: Rent Overdue
+  > From: Test Tenant Two (T-TEST-02) via whatsapp
+  > Property: P-TEST-02, lease L-TEST-02
+  > Test Tenant Two: Rent of PKR 42,000 for 2 Test Street, Lahore was due on 1 January 2027 and is 5 days overdue (lease L-TEST-02). Reminders sent: pre-due, due date, 2 follow-up(s). No payment claim.
+  > Open the Approvals page to act on it.
+- **Scan 8 Jan:** nothing ("escalated: with staff").
+- **Close-out:** staff then marked the charge paid. The tenant got template **`rent_payment_update`**: `["Test", "2 Test Street, Lahore", "we have confirmed your payment of PKR 42,000. You have no rent outstanding."]`. **Escalation #190 → RESOLVED** automatically.
 
-### S2: NO: **PASS**
-T-100: *"No, I won't renew my lease, I'm moving out at the end"*
-- Reply: *"Thank you for letting us know. I've recorded that you don't plan to renew your lease for 123 Main St Building, which ends on 24 December 2026. Your property team can see this in their records. If you change your mind before then, just message us here."*
-- DB: `renewal_intents` #4 NO / TENANT_DECLINED on **L-003**, the nearest of T-100's five leases. No manager request; it shows on the Leasing page.
+### C1: tenant asks "how much do I owe?": **PASS**
+T-TEST-01, real pipeline (keyword → rent department):
+> Hi Test, your rent balance for 1 Test Street, Lahore is PKR 55,000. Your rent of PKR 55,000 was due on 1 December 2026 (11 days ago). You can pay by: Bank transfer (TEST BANK 0000-1111 (dev)); JazzCash (0300 0000000 (dev)). If you have already paid, reply "I paid" with the amount and reference so our team can confirm it.
 
-### S3: NEGOTIATION ("can you lower the rent?"), by email: **PASS**
-| Step | Result |
-|---|---|
-| T-101: "I'd like to renew my lease, but can you lower the rent?" | Reply: *"Thanks, John. I've recorded that you'd like to discuss the renewal terms for 123 Main St Building, and your property manager has been notified. They'll review your request and reply to you here. Your current lease and rent stay as they are until then (the lease ends on 23 January 2027)."*<br>DB: intent #5 NEGOTIATION; request #8 RENEWAL_NEGOTIATION / PENDING. Slack alert: *"…wants to discuss the renewal terms…"* |
-| Manager: **Request more info**, "What rent and term are you proposing?" | #8 → INFO_REQUESTED. Tenant email built ("…needs a little more information before deciding: What rent and term are you proposing? Please reply…") → BLOCKED by the test allowlist, shown on the card as "Not sent" |
-| T-101: "I could do 50000 a month for 12 months." | Reply: *"Thanks, John. I've added this to your open renewal request…"*<br>DB: intent #6; request #8 now holds 2 messages.<br>Slack: *"Update on renewal request #8 … Asked for: proposed rent PKR 50,000, 12-month term"* |
-| Manager: **Decline**, "We can't lower the rent this year." | #8 → DECLINED, audited. Tenant email built ("…has decided not to renew your lease, which ends on 23 January 2027. Their note: …") → BLOCKED (allowlist) |
+### C3: staff reject a claim: **PASS**
+- **T-TEST-01:** *"payment done"*
+  > Thanks, Test. I've recorded that you paid your rent. Our team will check it and confirm. Until they do, your balance still shows PKR 55,000. I'll message you here once it's confirmed.
+  - `rent_payments` #54: CLAIMED, no amount.
+  - Slack: *"Payment claim #54: Test Tenant One (T-TEST-01) says they paid an unstated amount … Not confirmed yet: open the Rent page to confirm or reject it."*
+- **Scan the same day:** nothing for the charge ("payment claim waiting for staff").
+- **Reject without a reason:** refused, **422** "Write a short reason for the tenant."
+- **Reject with a reason:** 200. #54 REJECTED, nothing applied, balance PKR 55,000. Audit `RENT_PAYMENT_DECISION`.
+  - Tenant told (WhatsApp, inside the window, free text):
+  > Hi Test, we could not confirm the payment you told us about, so your balance is still PKR 55,000. Note from our team: We have no transfer for December yet. Please send the reference or receipt.
 
-### S4: UNCLEAR: **PASS** (after P4-10)
-T-100: *"Not sure if I want to renew my lease"*
-- Reply: *"Thanks for your message, Hamza. Your lease for 123 Main St Building ends on 24 December 2026. Would you like to renew it? Reply YES to renew, NO if you plan to move out, or tell me what you'd like to change…"*
-- DB: intent #2 UNCLEAR / CLARIFICATION_REQUIRED.
+### C2: tenant says "I paid" → staff confirm → tenant told: **PASS**
+- **T-TEST-01:** *"I paid 55,000 yesterday by bank transfer, ref TX-TEST-501"*
+  > Thanks, Test. I've recorded that you paid PKR 55,000 by bank transfer (reference TX-TEST-501). Our team will check it and confirm. Until they do, your balance still shows PKR 55,000. I'll message you here once it's confirmed.
+  - #55 CLAIMED: 55,000, bank transfer, TX-TEST-501, paid on 10 Dec.
+  - Slack alert with amount and reference.
+- **T-TEST-01:** *"so is my payment confirmed?"* The agent does **not** say yes:
+  > Hi Test, your rent balance for 1 Test Street, Lahore is PKR 55,000. … We have your message that you paid PKR 55,000 (11 December 2026); our team is checking it and will confirm. Until then it isn't counted in your balance. …
+- **Staff confirm #55:** 200. Charge #220 → PAID. Audit row.
+  - Tenant told:
+  > Hi Test, we have confirmed your payment of PKR 55,000. You have no rent outstanding. Thank you!
+- **T-TEST-01:** *"how much do I owe now?"*
+  > Hi Test, you have no rent outstanding for 1 Test Street, Lahore. Your next rent of PKR 55,000 is due on 1 January 2027.
+- **Confirming #55 again:** refused, **409** "Payment #55 was already confirmed."
 
-T-100: *"hmm maybe, let me think"*
-- Reply: *"Sorry, I still couldn't tell whether you'd like to renew. I've asked a member of our property team to contact you to talk it through."*
-- DB: escalation RENEWAL_HANDOFF, plus a Slack alert.
-- **Bug found:** escalation #113 was linked to **L-007** (T-100's latest lease, ending 2028), not L-003. Fixed in **P4-10**. Re-run: escalation #122 and its alert name **L-003**.
+### H: tenant on hold gets no reminders: **PASS**
+- Charge #221 (PKR 120,000, due 8 Dec, 3 days overdue).
+- **Staff put T-101 on hold** (`POST /api/v1/tenants/T-101/hold`, audited). Scan: nothing ("tenant on hold").
+- **Charge hold instead:** tenant hold released (tenants API) and the charge held through the Rent API (reason "payment plan agreed (scenario)", audited). Scan: nothing ("charge on hold").
+- **Resume:** the next scan sends the missed due notice (`DUE` "due 4 days ago, no due notice yet").
+  - It was **BLOCKED** by the outbound allowlist, because tenant@example.com is not allow-listed. It is logged in `rent_reminders` with that reason.
+- **Staff mark it paid** (cash, note): PAID. The tenant notice was also BLOCKED by the allowlist (recorded honestly).
 
-### S5: "I want to renew" from a tenant with no expiring lease: **PASS** (logic), with a finding
-- **Fresh conversation:** reply *"Thanks, Test. Your current lease for 2 Test Street, Lahore runs until 30 June 2027, so it isn't due for renewal yet. Renewals open 90 days before the end date, on 1 April 2027, and we'll message you then. I've noted that you'd like to renew."* DB: intent #7 YES / **EARLY_INTEREST**; no manager request, no alert.
-- **T-TEST-02's real WhatsApp thread:** reply *"Are there any pets in the unit? Please reply Yes or No."* The thread still holds the unfinished maintenance request from the Phase 3 live test (L6), so the renewal message was taken as an answer to it. This is the **open Phase 3 finding** "new message absorbed into an unfinished request"; renewal is affected too. Not fixed here: it needs a design decision (below).
-
-### Extra checks
-- **Document claim:** T-TEST-01, *"I've sent my CNIC"*, got *"Thanks for letting me know. I can't receive documents in this chat yet, so nothing has been received on our side. Please keep them ready: your property team will tell you how to send them."* The workflow did not run.
-- **Leasing page** (headless browser, live dev data, all writes blocked): every check passed.
-  - 6 expiring leases, matching the API.
-  - L-TEST-01 shows Approved; L-002 shows Declined.
-  - Reminder, answer and decision lists match the API.
-  - No demo label, no page errors.
-- **Approvals page:** the "Renewal requests" section renders (0 pending, since both requests were decided).
+### Rent page
+- **Live on dev data** (read-only; all writes blocked): the page matches the API (5 reminders, 4 decisions, no demo label, no errors). Screenshot: [assets/run8_rent_page_dev.png](assets/run8_rent_page_dev.png).
+  - The timeline reminders show "just now" because their stamps are the simulated 2027 dates.
+- **Mocked API, 18 checks:** [assets/run8_rent_page_mocked.png](assets/run8_rent_page_mocked.png). Checked:
+  - PKR, £ and $ on the right rows, never a stray PKR;
+  - overdue / hold / claim / escalation badges;
+  - confirm sends the amount;
+  - reject and hold need a reason;
+  - mark paid with a partial amount;
+  - resume;
+  - the rules save;
+  - mobile layout.
 
 ## WhatsApp templates to create in Meta
 
-Create both in WhatsApp Manager → Message templates:
-- **Category:** Utility.
-- **Language:** English (`en`).
-- **Body:** exactly as below. Variables are numbered in order.
-- No header, footer or buttons needed.
+Category **Utility**, language **English**. The names below are suggestions; if you choose others, put your names in the env vars.
 
-After approval, set in `langgraph_agent/.env` (and `.env.test` for the live test):
-```
-WHATSAPP_TEMPLATE_RENEWAL_REMINDER=lease_renewal_reminder
-WHATSAPP_TEMPLATE_RENEWAL_UPDATE=lease_renewal_update
-WHATSAPP_TEMPLATE_LANGUAGE=en
-```
+| Template / env var | Body | Variables (sample) |
+|---|---|---|
+| `rent_due_reminder`<br>`WHATSAPP_TEMPLATE_RENT_DUE` | Hi {{1}}, a reminder that your rent of {{2}} for {{3}} is due on {{4}}. Reply to this message if you have any questions or if you have already paid. | {{1}} first name (Ayesha) · {{2}} amount with currency (PKR 55,000) · {{3}} property (Flat 4B, Gulberg Heights) · {{4}} due date (1 January 2027) |
+| `rent_overdue_reminder`<br>`WHATSAPP_TEMPLATE_RENT_OVERDUE` | Hi {{1}}, your rent of {{2}} for {{3}} was due on {{4}} and is now {{5}} days overdue. Please pay as soon as possible, or reply to this message if you have already paid. | {{1}} Ayesha · {{2}} PKR 55,000 · {{3}} Flat 4B, Gulberg Heights · {{4}} 1 January 2027 · {{5}} 3 |
+| `rent_payment_update`<br>`WHATSAPP_TEMPLATE_RENT_UPDATE` | Hi {{1}}, there is an update on your rent payment for {{2}}: {{3}} Reply to this message if you have any questions. | {{1}} Ayesha · {{2}} Flat 4B, Gulberg Heights · {{3}} we have confirmed your payment of PKR 55,000. You have no rent outstanding. |
 
-**1. `lease_renewal_reminder`**: the proactive reminder when the tenant hasn't written in the last 24 h.
-```
-Hi {{1}}, your lease for {{2}} ends on {{3}}, which is {{4}} days from now. Would you like to renew it? Reply YES to renew, NO if you plan to move out, or tell us what you would like to discuss.
-```
-Sample values for Meta's review: {{1}} `Ali`, {{2}} `1 Test Street, Lahore`, {{3}} `31 January 2027`, {{4}} `51`.
+- The pre-due and due-date reminders share `rent_due_reminder`; follow-ups use `rent_overdue_reminder`. Staff outcomes (confirmed / not confirmed / marked paid) use `rent_payment_update`.
+- Until a template is approved and its env var is set, a WhatsApp reminder to a tenant outside the 24-hour window is **not sent**. It is logged as `NO_TEMPLATE` and shown on the Rent page as "Not sent (no WhatsApp template)". Email tenants are not affected.
 
-**2. `lease_renewal_update`**: the manager's decision (and an ended-lease reminder) outside the 24 h window.
-```
-Hi {{1}}, there is an update on your lease renewal for {{2}}: {{3}} Reply to this message if you have any questions.
-```
-Sample values: {{1}} `Ali`, {{2}} `1 Test Street, Lahore`, {{3}} `Your property manager has approved the renewal of your lease.`
+## Migration 016 on main: preview (not applied)
 
-Until both are approved, a reminder or decision for a tenant who hasn't written in 24 h is recorded as **NO_TEMPLATE** and **not sent**. The Leasing page and the Approvals card show "Not sent".
+`database/migrations/016_rent_ledger.sql` has been applied to **dev only**, twice (it is idempotent). On main it would:
+- create `companies`, with one row `C-DEFAULT` (PKR, Asia/Karachi, default rules, no payment methods);
+- add `properties.company_id` (set to `C-DEFAULT` for every existing property) and `properties.currency` (empty, so the company's currency applies);
+- create `rent_charges`, `rent_payments` and `rent_reminders`, all empty.
+
+It changes no existing row besides `properties.company_id`, and deletes nothing. The legacy rent columns on `tenants` (`rent_amount`, `payment_status`, `reminder_30_sent_at`…) are left in place. Nothing reads them any more; dropping them would be a later migration.
+
+**After it is applied, the code needs no other change on main.** Charges start from the day the `C-DEFAULT` row is created. Any arrears from before that would need opening-balance charges; I can add a small import if you want.
 
 ## Test data written on the dev branch
-- `lease_expiry_events` 18
-- `renewal_reminders` 6
-- `renewal_intents` #1–#7, plus 2 UNCLEAR rows from the S4 re-run
-- `manager_notifications` #7 (APPROVED) and #8 (DECLINED)
-- `human_escalations` #110–#113 and #122
-  - #110–#112 are unknown-sender handoffs from a first harness pass in which the tenant-lookup client wasn't connected. The agent's honest fallback worked, but these aren't real cases.
-  - All are still OPEN on the Approvals page: resolve or dismiss them, or tell me to.
-- Extra checkpoint threads: `whatsapp:923245096264:p4-fresh` and `whatsapp:923001234567:p4-recheck`.
+- **`rent_charges`** #212 (L-TEST-02, 1 Jan 2027), #220 (L-TEST-01, 1 Dec 2026, opening balance) and #221 (L-002, 8 Dec 2026, opening balance). All PAID.
+- **`rent_payments`:** #54 REJECTED, #55 CONFIRMED (tenant claims); #56 and #57 CONFIRMED (staff).
+- **`rent_reminders`:** 5 rows. The 4 timeline reminders carry the simulated 2027 dates.
+- **Escalations:** #180, #189 and #190 (`RENT_OVERDUE`, L-TEST-02). #180 and #189 are from the first pass; all three are RESOLVED by the "marked paid" step.
+- **Conversations:** T-TEST-01's real WhatsApp thread has the 5 scenario messages and replies, plus transcript lines for the staff decisions.
+- **Audit rows:** `RENT_PAYMENT_DECISION`, `RENT_HOLD`, `TENANT_MANUAL_HOLD_UPDATE` and `RENT_SETTINGS_CHANGED`, by `admin:phase5-scenarios`.
+- **Restored afterwards:** T-101 `manual_hold` = false; company payment methods = none.
 
-## Open items: decisions and follow-up (2026-12-11, after run 6)
+I can delete these rows or move the 2027 reminder dates back if you'd rather have a clean Rent page on dev.
 
-Your decisions on the run 6 open items, done on the dev branch:
-
-| ID | Commit | What changed |
-|---|---|---|
-| P4-12 | `e8f67529` | **Stale-workflow capture, option (c).** While a maintenance request or renewal conversation is open, every message is classified first, in that context:<ul><li>an emergency always wins;</li><li>asking for a person, "any update?", an FAQ question, a renewal or rent message, or (via a context-aware LLM check) any clearly different topic leaves the open workflow, and the new topic starts clean;</li><li>short answers ("no", "Unit 4B") and continuations resume it; so does an LLM failure.</li></ul>Unfinished **maintenance drafts expire after 24 h**: a message that would continue one gets "Reply CONTINUE to carry on with it, or NEW to start a new request", and CONTINUE repeats the last question. Renewal conversations do not expire, so a reminder can still be answered days later. When a maintenance draft is set aside for a non-emergency topic, the reply says so. 27 regression tests, including S5 and a mid-maintenance "I smell gas" on the real pipeline graph |
-| P4-13 | `589681da` | **Timestamps app-wide.** A psycopg loader, installed on `import app` in every process, loads all `timestamp without time zone` columns as UTC-aware datetimes, so every endpoint sends `+00:00` / `Z`. Generated timestamps (API errors, alerts, job runs, audit, dead letters) use aware UTC too. Verified on dev through the real Approvals API |
-| — | (data) | Test escalations **#110, #111, #112, #113 and #122 dismissed** (CLOSED) on dev through the Approvals API, each with an audit row and the note "Phase 4 test escalation (dev scenario run), dismissed at the user's request" |
-
-Full suite after these: **580 passed, 2 skipped**.
-
-### S5 rerun on T-TEST-02's real WhatsApp thread: **PASS**
-- **Before:** the thread still held the unfinished Phase 3 maintenance draft (plumbing, last question *"Are there any pets in the unit? Please reply Yes or No."*, last touched 9 h earlier, so not expired).
-- **T-TEST-02:** *"I want to renew my lease"*
-  - Log: `topic check: leaving maintenance for rent_renewal (renewal keywords)`.
-  - Reply: *"Thanks, Test. Your current lease for 2 Test Street, Lahore runs until 30 June 2027, so it isn't due for renewal yet. Renewals open 90 days before the end date, on 1 April 2027, and we'll message you then. I've noted that you'd like to renew.*<br>*(Your earlier maintenance request wasn't finished, so I've closed it. If you still need it, just tell me about it again.)"*
-  - DB: `renewal_intents` #10 YES / EARLY_INTEREST on L-TEST-02. No manager request, no escalation, no sends. The thread no longer holds the draft (`active_department` cleared).
-
-### Meta templates
-You submitted `lease_renewal_reminder` and `lease_renewal_update`; both are **in review**. Once approved, set the env vars listed above.
+## Not covered / limits
+- **Voice (VAPI) and email conversations** about rent were not run. Both share the same pipeline and rent department as WhatsApp.
+- **Real sends:** none. Live WhatsApp needs the three templates approved, and email needs the Gmail password (C5).
+- **Partial payments in conversation:** "I paid 20,000" records 20,000. Staff can confirm a different amount on the Rent page; the remainder stays owed and reminders continue.
+- **No receipt or bank matching:** a claim is checked by a person. Uploading a receipt is part of Phase 8 (documents).
+- **Property search** still shows sale prices in "lakhs". That is listing data, not rent, so it is out of this phase.
 
 ## Open items
-1. **Meta templates:** in review; then set the env vars and run the short live WhatsApp test.
-2. ~~Stale-workflow capture~~: fixed in P4-12.
-3. **Scheduler in production:** Phase 10 (your decision).
-4. ~~Timestamps without a timezone~~: fixed app-wide in P4-13.
+1. **Meta templates:** submit `rent_due_reminder`, `rent_overdue_reminder` and `rent_payment_update` (above), then set the three env vars. The renewal templates are still in review.
+2. **Migration 016 on main:** needs your go-ahead after the preview above.
+3. **Payment methods:** I need the real ones to tell tenants (e.g. bank account, JazzCash/Easypaisa). Today they are set through `PUT /api/v1/rent/settings/C-DEFAULT`; the Rent page shows them read-only. I can add an editor to the page if you want staff to change them there. Until then, tenants are told the team will share payment details.
+4. **Scheduler in production:** Phase 10. Until then the scan runs only when triggered (`POST /api/v1/workflows/rent-reminder/run`, job `rent_reminder_scan`). The in-process daily run is off unless `RENT_SCHEDULER_ENABLED=1`.
 5. **Document upload:** Phase 8.

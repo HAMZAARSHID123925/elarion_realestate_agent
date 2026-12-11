@@ -3,7 +3,7 @@
 **Scope:** each blueprint layer, the Orchestrator and the 5 core workflows, compared with the code on branch `new-frontend`. No code was changed.
 
 > **Update 2026-12-09, after Step 1 (Orchestrator foundations + 3 quick FAQ fixes).**
-> - **Fixed and verified in [latest.md](latest.md) run 3:** C1, C2, C3, C4, H1, H5, H6, H7, M4, M5, M6.
+> - **Fixed and verified in [run3_2026-12-09.md](run3_2026-12-09.md) run 3:** C1, C2, C3, C4, H1, H5, H6, H7, M4, M5, M6.
 > - **Rewritten:** the Orchestrator section and its summary row.
 > - **Not re-scored:** the layer tables and the five workflow sections below still describe the original assessment. Where they cite those bug IDs, the bug is now fixed:
 >   - WhatsApp/VAPI identification works.
@@ -13,14 +13,24 @@
 > - **New finding:** N1. Leasing loses context after the first question, so leasing still fails end to end.
 
 > **Update 2026-12-10, after Step 2 (Maintenance).**
-> - **Fixed and verified in [latest.md](latest.md) run 4:** H3, H4, H9, H10, M1, M2, M3, N2, N3, N4, plus the emergency ticket, vendor notification, `get_ticket_status` and SLA-monitor steps.
+> - **Fixed and verified in [run4_2026-12-10.md](run4_2026-12-10.md) run 4:** H3, H4, H9, H10, M1, M2, M3, N2, N3, N4, plus the emergency ticket, vendor notification, `get_ticket_status` and SLA-monitor steps.
 > - **Rewritten:** the Maintenance section (code 60% → 78%, end to end 30% → 65%).
 > - **Dashboard check D** has now been run and passed. The Layer 5 table below still says "not run".
 > - **FAQ:** with the dev Pinecone namespace (`policy-docs-dev`), "Can I keep a cat?" is answered with citations. The FAQ section is not re-scored yet.
 
 > **Update 2026-12-11, after Phase 4 (Lease renewal & documents).**
-> - **Fixed and verified in [latest.md](latest.md) run 6:** H4 for renewal (P4-1/P4-2), manager alerts + Approvals actions, WhatsApp templates, one reminder per lease, honest document replies, live Leasing page, escalation lease (P4-10).
+> - **Fixed and verified in [run6_2026-12-11.md](run6_2026-12-11.md) run 6:** H4 for renewal (P4-1/P4-2), manager alerts + Approvals actions, WhatsApp templates, one reminder per lease, honest document replies, live Leasing page, escalation lease (P4-10).
 > - **Rewritten:** the Workflow 4 section (code 65% → 85%, end to end 10% → 65%) and its summary row.
+
+> **Update 2026-12-11, after Phase 5 (Rent reminders & arrears).**
+> - **Fixed and verified in [latest.md](latest.md) run 8:**
+>   - H2: rent moved to Neon (migration 016 on dev); the SQLite rent store is deleted.
+>   - Pre-due / due / follow-up / escalation rules per company, with grace period and hold.
+>   - Rent escalations in Approvals with a Slack alert.
+>   - Balance answers and "I paid" claims; staff confirm / reject / mark paid, with the tenant told.
+>   - Currency per company/property; live Rent reminders page.
+> - **Rewritten:** the Workflow 2 section (code 55% → 92%, end to end 0% → 70% on dev) and its summary row.
+> - **Not re-scored:** the Layer 5 table still lists RentReminders as demo-only. It is now live, so 6 of 12 new-UI pages are live.
 
 **Sources**
 - Reading the code (paths below; `langgraph_agent/` is the backend root unless a path starts with `database/` or `UnitRally_Dashboard_Source/`).
@@ -75,7 +85,7 @@ Both percentages are my estimates from the evidence, not measured coverage.
 
 ## Orchestrator (Layer 2: AI orchestration)
 
-*Updated 2026-12-09 after Step 1 (commits `a2622027` … `3cd2b2ec`; results in [latest.md](latest.md), run 3).*
+*Updated 2026-12-09 after Step 1 (commits `a2622027` … `3cd2b2ec`; results in [run3_2026-12-09.md](run3_2026-12-09.md), run 3).*
 
 ### a) How it works today
 
@@ -186,7 +196,7 @@ Remaining:
 
 ## Workflow 1: Maintenance
 
-> Re-scored 2026-12-10 after Step 2 (Maintenance). Evidence: [latest.md](latest.md) run 4 (Level 2 on the Neon dev branch, every WhatsApp/email/vendor send intercepted, one real Slack alert).
+> Re-scored 2026-12-10 after Step 2 (Maintenance). Evidence: [run4_2026-12-10.md](run4_2026-12-10.md) run 4 (Level 2 on the Neon dev branch, every WhatsApp/email/vendor send intercepted, one real Slack alert).
 
 ### a) How it works today
 
@@ -224,7 +234,7 @@ Remaining:
 | Capture invoice / photo | **Missing** | Deferred by decision (Step 2: "leave photo/invoice capture for later") |
 
 ### c) Does it work end to end now?
-**Yes for intake → ticket → vendor → approval → tenant/vendor updates → status, on the dev branch.** Every Step 2 scenario passed (see latest.md run 4). Open:
+**Yes for intake → ticket → vendor → approval → tenant/vendor updates → status, on the dev branch.** Every Step 2 scenario passed (see run4_2026-12-10.md). Open:
 - **Vendor replies:** a vendor's ACCEPT/DECLINE isn't read.
 - **SLA monitor:** needs a deployed worker, plus migration 006 on main (planned together with 013/014 after Phase 2).
 - **Minor (not fixed):**
@@ -254,61 +264,83 @@ Remaining:
 
 ## Workflow 2: Rent reminder and arrears
 
+*Rewritten 2026-12-11 after Phase 5 (commits P5-1 … P5-12; evidence: [latest.md](latest.md) run 8, R1–R4, C1–C3, H).*
+
 ### a) How it works today
 
-**Two triggers, both reading `elarion.db` (SQLite) through `database/rent_models.py`, not Neon (H2):**
+**Data (Neon, migration 016; on the dev branch only until you approve main):**
+- `companies`: currency, timezone, reminder rules, payment methods.
+- `rent_charges`: one per lease per due date. Amount, currency, amount paid, status, hold + reason, reminder and escalation stamps.
+- `rent_payments`: tenant claims and staff payments.
+- `rent_reminders`: every reminder attempt.
+- Code: `app/core_workflows/rent_reminder/` (`ledger.py`, `rules.py`, `messages.py`, `service.py`, `conversation.py`, `decisions.py`, `daily.py`).
+- **No SQLite anywhere in the rent path** (guard test `tests/test_rent_neon_only.py`).
 
-1. **Scheduled:**
-   - `run_daily_rent_reminder_workflow` (`app/core_workflows/rent_reminder/scheduler.py:21`) is registered as job `rent_reminder_scan` in `app/jobs/registry.py`. It can also be triggered manually with `POST /api/v1/workflows/rent-reminder/run` (`app/api/routers/workflows.py:28`).
-   - It reads `get_unpaid_overdue_tenants` from SQLite. `get_db_path` returns `DB_PATH` or the repo-root `elarion.db`, which has 0 tenants.
-   - The scheduler is off (`ENABLE_BACKGROUND_SCHEDULER=false`).
-2. **Conversational:**
-   - Orchestrator intent `rent_reminder` goes to `run_rent_reminder` (`app/department_nodes.py:316`), which calls `get_tenant_by_contact` (SQLite).
-   - No row is found, so the reply is "I couldn't find a rent account linked to this number" (WA-3, VAPI-3, API-3-sticky).
-3. **Subgraph** (`app/core_workflows/rent_reminder/graph.py`):
-   - **`payment_check_node`**, then **`reminder_decision_node`** (`nodes.py:57`). Rules: paid or on hold → skip; on the due date (day 30 of the cycle) → SEND_REMINDER; days 31–35 → SEND_FOLLOWUP; day 36+ → ESCALATE; far overdue with no notice yet → SEND_REMINDER_AND_ESCALATE.
-   - **`reminder_send_node`** calls `send_tenant_notice` (`notifications.py:31`): WhatsApp if a phone exists, else email, through `dispatch_reminder`. It then updates the SQLite reminder fields.
-   - **`followup_tracker_node`**.
-   - **`human_escalation_node`** (`nodes.py:220`) updates SQLite and calls `alert_service.send_rent_escalation_alert`, which posts to `TEAM_ALERT_WEBHOOK_URL` (empty in `.env`).
-4. **DB writes:** SQLite only. **Nothing in Neon:** no `audit_logs`, no `human_escalations`.
-5. **Dashboard:** `app/api/routers/tenants.py` has an overdue-tenants list. `RentReminders.tsx` in the new UI is **demo data**.
+1. **Daily scan** (`service.run_rent_scan`, job `rent_reminder_scan`, `POST /api/v1/workflows/rent-reminder/run`):
+   - **Charges:** creates the month's charge for every active lease. The due day is the lease start day or the company's `due_day`; there are no charges before the ledger start date.
+   - **Decision per open charge** (`rules.decide`, per-company rules; defaults in brackets):
+     - pre-due reminder (3 days before);
+     - due-date reminder;
+     - follow-ups while overdue, after the grace period (every 2 days, max 3);
+     - escalation after N overdue days (5).
+   - **Nothing is sent** for a paid charge, a held charge or tenant, a pending "I paid" claim, or after escalation.
+   - **Idempotent:** a second run the same day sends nothing new.
+2. **Sending:**
+   - **WhatsApp:** free text inside the 24-hour window, else the approved template (`rent_due_reminder` / `rent_overdue_reminder`), else nothing (`NO_TEMPLATE`).
+   - **Email:** for email contacts.
+   - Every attempt is logged in `rent_reminders`; the charge is stamped only when a reminder was really sent.
+3. **Escalation:** `RENT_OVERDUE` in `human_escalations` for the tenant, lease and property, shown in the Approvals queue, with a Slack alert giving the amount in its currency.
+4. **Conversation** (`run_rent_reminder` → `conversation.answer`; `billing` and balance/payment phrases route here):
+   - **Balance questions:** the real balance, due date, days overdue (or the next rent) and the payment methods.
+   - **"I paid":** a CLAIMED payment, a team alert and paused reminders. The agent never says a payment is confirmed.
+   - **Promises:** noted on the charge.
+   - **No lease or ledger error:** honest hand-off (`RENT_HANDOFF`).
+5. **Staff** (`/api/v1/rent/*`, Rent reminders page):
+   - Confirm a claim (amount applied oldest charge first) or reject it (reason required).
+   - Mark a charge paid.
+   - Hold / resume a charge. The tenant-level hold on the tenants API is also respected.
+   - Edit the reminder rules.
+   - The tenant is told the outcome (`rent_payment_update` template outside the window).
+   - A paid charge closes its escalation. Everything is audited.
+6. **Dashboard:**
+   - The Rent reminders page is live (`GET /api/v1/rent/overview`).
+   - The tenants API and the Overview "Outstanding rent" KPI read the ledger.
+   - Amounts are formatted in their own currency everywhere.
 
 ### b) Blueprint steps
 
 | Blueprint step | Status | Evidence |
 |---|---|---|
-| Due reminders | **Partial** | SEND_REMINDER at the due date (`nodes.py:97`), but no reminder **before** the due date; data source is empty SQLite (H2); scheduler off; WhatsApp token invalid (C5). Not tested in Level 2 (only the conversational path) |
-| Overdue follow-up | **Partial** | SEND_FOLLOWUP days 31–35 (`nodes.py:107`); same blockers as above |
-| Escalate unpaid | **Partial** | ESCALATE day 36+ with alert (`nodes.py:220`, `alerts.py`); webhook empty; no `human_escalations` row in Neon, so it never reaches the Approvals queue |
-| Confirm payment | **Missing** | No payment intake, no "mark paid" endpoint or tool, no receipt matching; `payment_status='paid'` only exists in SQLite seed data (`rent_models.py:96`). A tenant saying "I paid" can't be recorded |
+| Due reminders | **Built** | Pre-due (R1) and due-date (R2) reminders, sent as templates outside the window. Per-company days, grace period, hold respected (H). Idempotent (R1 rerun). Production scheduling is Phase 10 |
+| Overdue follow-up | **Built** | Every N days, at most M times (R3: 3 Jan and 5 Jan, not 2 Jan). Company-timezone spacing (P5-10) |
+| Escalate unpaid | **Built** | `RENT_OVERDUE` #190 on T-TEST-02 / L-TEST-02 in Approvals, with a Slack alert (R4). No further reminders. Closed automatically when paid |
+| Confirm payment | **Built** (manual check) | "I paid" → claim + alert, never "confirmed" (C2). Staff confirm / reject / mark paid, tenant told (C2, C3, H). No automatic bank or receipt matching; receipt upload is Phase 8 |
 
 ### c) Does it work end to end now?
-**No.**
-- Every rent answer fails because the workflow reads empty SQLite: **H2** (WA-3, VAPI-3, API-3-sticky).
-- WhatsApp and VAPI identification don't matter until H2 is fixed, but would also block: **C2**, **H5**.
-- Escalations alert nobody (webhook empty; same root as **C3**).
-- Live sends are blocked: **C5**.
-- The Level 1 test sends real WhatsApp messages: **H10** (`test_renewal_reminder` → `channels.py:18`; shared dispatcher).
-- The rent UI page is demo-only.
+**On the dev branch: yes, for all four steps** (all eight scenarios pass, sends intercepted). Live use waits on:
+- **Migration 016 on main:** without it, the rent tables don't exist there. Preview in latest.md; needs your go-ahead.
+- **The three rent WhatsApp templates:** proactive reminders to tenants outside the 24-hour window are not sent until they are approved and set. Replies inside the window work.
+- **A scheduler in production** (Phase 10). Until then the scan runs when triggered.
+- **Real payment methods** for the company: until set, tenants are told the team will share them.
+- Live keys: WhatsApp token and Gmail password (C5).
 
 ### d) Channels
 | WhatsApp | VAPI | Email | Dashboard |
 |---|---|---|---|
-| Fails (WA-3) | Fails (VAPI-3) | Not run (E3); would fail the same way | `RentReminders.tsx` demo only; `/tenants` overdue list reads SQLite |
+| Works: balance, claim, confirm/reject outcome on T-TEST-01's real thread; reminders as templates (C1–C3, R1–R4) | Not run; same pipeline and rent department | Reminders and outcomes go by email (allowlist-blocked in H, logged honestly); conversation not run | Rent reminders page live; Approvals shows rent escalations; tenants API and Overview KPI from the ledger |
 
 ### e) Percentages
-- **Code built: 55%.**
-- **Works end to end: 0%.**
+- **Code built: 92%** (was 55%). Missing: automatic payment matching and receipt capture.
+- **Works end to end: 70% on dev** (was 0%). Proactive WhatsApp reminders wait for the templates and the scheduler. **On main: 0% until migration 016 is applied.**
 
 ### f) To finish it
-1. Add rent fields to Neon: a `rent_ledger` (or `rent_charges` + `rent_payments`) table with due date, amount, status, reminder timestamps and hold flag, keyed by lease. **(M)** Fixes H2.
-2. Rewrite `database/rent_models.py` callers (`department_nodes.py:312`, `scheduler.py`, `nodes.py` updates, `tenants.py`) to use the Neon repository. **(M)** Fixes H2.
-3. Add a pre-due reminder rule (for example 3 days before) to `reminder_decision_node`. **(S)**
-4. Write rent escalations into `human_escalations` with the correct tenant and lease so they show in Approvals, and alert. **(S)**
-5. Payment confirmation: `POST /api/v1/rent/{lease}/payments` for staff, plus a "paid" tenant intent that records a claim for staff to confirm. **(M)**
-6. Run the scheduler worker; set the WhatsApp token. **(S)**
-7. Make `RentReminders.tsx` live (overdue list, reminder history, mark paid). **(M)**
-8. Fix `channels.py:18` to read the token at call time, and guard the test. **(S)** Fixes H10.
+1. Apply migration 016 on main, after your go-ahead. **(S)**
+2. Submit the three rent templates in Meta, then set `WHATSAPP_TEMPLATE_RENT_DUE`, `_OVERDUE` and `_UPDATE`. **(S, external)**
+3. Set the real payment methods (`PUT /api/v1/rent/settings/C-DEFAULT`), optionally with an editor on the Rent page. **(S)**
+4. Run the scan daily in production (Phase 10). **(S)**
+5. Opening balances for arrears from before the ledger start, if needed (small import). **(S)**
+6. Receipt upload with a claim (Phase 8); bank-statement matching later. **(M/L)**
+7. Drop the unused legacy rent columns on `tenants` in a later migration. **(S)**
 
 ---
 
@@ -363,7 +395,7 @@ Remaining:
 
 ## Workflow 4: Lease / renewal and documents
 
-> **Rewritten 2026-12-11 after Phase 4 (P4-0 … P4-11), verified in [latest.md](latest.md) run 6.**
+> **Rewritten 2026-12-11 after Phase 4 (P4-0 … P4-11), verified in [run6_2026-12-11.md](run6_2026-12-11.md) run 6.**
 > All scenarios ran on the Neon dev branch with every send intercepted.
 
 ### a) How it works today
@@ -489,7 +521,7 @@ Still open:
 |---|---|---|---|
 | Orchestrator | 88% (was 75%) | 70% (was 35%) | H8, N1, M9; live config C5, C6, L5. *Fixed in Step 1: C1, C2, C3, C4, H5, H6, H7, M4, M5, M6* |
 | 1. Maintenance | 78% (was 60%) | 65% (was 30%) | Vendor replies not processed; SLA worker not deployed, 006 not on main; photo/invoice deferred. *Fixed in Step 2: H3, H4, H9, H10, M1, M2, M3, N2, N3, N4* |
-| 2. Rent reminder and arrears | 55% | 0% | H2, C2, H5, C3 (alerts), C5, H10 |
+| 2. Rent reminder and arrears | 92% (was 55%) | 70% on dev (was 0%); 0% on main until migration 016 | Migration 016 on main (your go-ahead); rent WhatsApp templates; scheduler in production (Phase 10); payment methods. *Fixed in Phase 5: H2* |
 | 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
 | 4. Lease / renewal and documents | 85% | 70% | Meta templates in review; scheduler worker in production (Phase 10); document upload (Phase 8) |
 | 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
@@ -518,9 +550,8 @@ Cross-cutting items not tied to one workflow:
    - Then run the proactive expiry and reminder path with the scheduler.
    - The code is 65% built, mostly on Neon already, so small fixes unlock most of it.
    - Document upload reuses the media work from Maintenance.
-4. **Rent reminder and arrears:**
-   - Move the rent data from SQLite to Neon (H2): an M-sized migration plus repository rewrite.
-   - Then payment confirmation and the live RentReminders page.
+4. **Rent reminder and arrears:** done in Phase 5 (2026-12-11).
+   - Remaining: migration 016 on main, the three rent templates, the production scheduler (Phase 10) and payment methods.
 5. **Tenant support and FAQ:**
    - Keys + ingestion + crash handling (H7), pin MCP versions (H1), add the status intent (reuses the status tools from Maintenance, Rent and Renewal), FAQ hand-off escalation.
    - It goes after 2–4 because "share status updates" needs their data.
