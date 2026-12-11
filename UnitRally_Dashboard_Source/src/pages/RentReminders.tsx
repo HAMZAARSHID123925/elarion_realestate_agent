@@ -308,7 +308,7 @@ export default function RentReminders() {
                     <li key={p.payment_id} className="rounded-md border border-line bg-sunken p-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className={cn('flex items-center gap-1.5 text-label-md')}>{p.status === 'CONFIRMED' ? <CheckCircle2 className="h-4 w-4 text-ok" /> : <XCircle className="h-4 w-4 text-bad" />}{p.tenant_name ?? p.lease_id}</span>
-                        <Badge tone={p.status === 'CONFIRMED' ? 'ok' : 'bad'} dot>{p.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'} {money(p.amount, p.currency)}</Badge>
+                        <Badge tone={p.status === 'CONFIRMED' ? 'ok' : 'bad'} dot>{p.status === 'CONFIRMED' ? 'Confirmed' : 'Rejected'}{p.amount !== null ? ` ${money(p.amount, p.currency)}` : ''}</Badge>
                       </div>
                       <p className="mt-1 text-label-sm text-muted">{p.source === 'staff' ? 'Recorded by staff' : 'Tenant claim'} · {ago(p.decided_at)}</p>
                       {p.decision_note && <p className="mt-1 text-body-sm">Note: {p.decision_note}</p>}
