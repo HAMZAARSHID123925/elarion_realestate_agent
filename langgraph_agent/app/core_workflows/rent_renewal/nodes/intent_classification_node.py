@@ -60,10 +60,12 @@ async def intent_classification_node(state: RentRenewalState) -> Dict[str, Any]:
     else:  # UNCLEAR
         new_status = "CLARIFICATION_REQUIRED"
 
-    # Persist intent in DB if valid lease_id exists
+    # Persist intent in DB if valid lease_id exists. intent_id stays None when
+    # nothing was written, so the reply never claims it was recorded (P4-2).
+    intent_id = None
     try:
         if lease_id and lease_id != "L-UNKNOWN":
-            await record_renewal_intent(
+            intent_id = await record_renewal_intent(
                 lease_id=lease_id,
                 tenant_id=tenant_id,
                 tenant_response=tenant_response,
@@ -85,6 +87,7 @@ async def intent_classification_node(state: RentRenewalState) -> Dict[str, Any]:
     return {
         "tenant_response": tenant_response,
         "renewal_intent": intent,
+        "intent_id": intent_id,
         "intent_confidence": confidence,
         "intent_reasoning": reasoning,
         "renewal_status": new_status,

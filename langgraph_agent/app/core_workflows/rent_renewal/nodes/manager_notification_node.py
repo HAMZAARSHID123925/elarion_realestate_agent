@@ -53,15 +53,17 @@ async def manager_notification_node(state: RentRenewalState) -> Dict[str, Any]:
     except Exception as e:
         logger.error("Error creating manager notification for lease %s: %s", lease_id, e)
 
+    # P4-2: PENDING_MANAGER_REVIEW only when the review task really exists.
+    status = "PENDING_MANAGER_REVIEW" if notification_id else "MANAGER_NOTIFICATION_FAILED"
     logs.append(
-        f"[manager_notification_node] Manager notified for tenant {tenant_id} "
-        f"(intent={intent}, notif_id={notification_id}). Status=PENDING_MANAGER_REVIEW"
+        f"[manager_notification_node] tenant {tenant_id} intent={intent} "
+        f"notif_id={notification_id} -> {status}"
     )
 
     return {
-        "renewal_status": "PENDING_MANAGER_REVIEW",
+        "renewal_status": status,
         "manager_notification_id": notification_id,
-        "manager_notification_status": "ALERTED",
-        "notification_status": "manager_alerted",
+        "manager_notification_status": "CREATED" if notification_id else "FAILED",
+        "notification_status": "manager_task_created" if notification_id else "manager_task_failed",
         "logs": logs,
     }

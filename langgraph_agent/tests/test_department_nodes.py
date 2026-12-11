@@ -41,6 +41,21 @@ def renewal_graph(monkeypatch):
         return graph
 
     monkeypatch.setattr(dn, "_get_rent_renewal_graph", get_graph)
+
+    async def fake_lease(tenant_id):
+        return {"lease_id": "L-1", "tenant_id": tenant_id, "property_id": "P-1",
+                "lease_end_date": "2027-01-31", "monthly_rent": 50000.0, "property_address": "1 Test Street"}
+
+    async def fake_record(**kw):
+        return 1
+
+    async def fake_create(**kw):
+        return 7
+
+    notif = importlib.import_module("app.core_workflows.rent_renewal.renewal_intent.notifications")
+    monkeypatch.setattr(dn, "load_active_lease", fake_lease)
+    monkeypatch.setattr(icn, "record_renewal_intent", fake_record)
+    monkeypatch.setattr(notif.repository, "create_manager_notification", fake_create)
     return graph
 
 
@@ -82,10 +97,11 @@ async def test_rent_renewal_ignores_other_department_result(renewal_graph, monke
 
     monkeypatch.setattr(icn, "classify_renewal_intent", fake_classify)
     state = {"request": _request("no I will move out"),
+             "user_profile": {"status": "known", "user_id": "T-1", "name": "Ali"},
              "department_result": {"renewal_status": "COMPLETED", "messages": ["stale faq msg"]}}
     out = await dn.run_rent_renewal(state, {"configurable": {"thread_id": "t-2"}})
-    assert out["final_response"]  # decline acknowledgement from decline_node
-    assert "move out" in out["final_response"] or "renew" in out["final_response"].lower()
+    assert "don't plan to renew" in out["final_response"]  # decline_node, not a stale result
+    assert out.get("escalation") is None
 
 
 @pytest.fixture

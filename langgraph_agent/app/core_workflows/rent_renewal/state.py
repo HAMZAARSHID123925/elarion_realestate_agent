@@ -34,6 +34,8 @@ class RentRenewalState(TypedDict, total=False):
     # -> RENEWAL_IN_PROGRESS -> DOCUMENTS_PENDING -> DOCUMENTS_UNDER_REVIEW -> COMPLETED
     renewal_status: Optional[str]
     renewal_intent: Optional[str]  # "YES" | "NO" | "UNCLEAR" | "NEGOTIATION"
+    intent_id: Optional[int]
+    clarification_count: Optional[int]
     intent_confidence: Optional[float]
     intent_reasoning: Optional[str]
     tenant_response: Optional[str]

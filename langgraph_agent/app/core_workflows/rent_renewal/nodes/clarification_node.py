@@ -19,15 +19,16 @@ def clarification_node(state: RentRenewalState) -> Dict[str, Any]:
     """
     logs = state.get("logs", [])
     tenant_name = state.get("tenant_name", "Resident")
-    property_address = state.get("property_address", "your home")
+    property_address = state.get("property_address") or "your home"
     lease_end_date = state.get("lease_end_date", "the end of your lease")
 
+    from app.core_workflows.rent_renewal.lease_context import nice_date
+
+    first = (tenant_name or "").split(" ")[0] or "there"
     clarification_msg = (
-        f"Dear {tenant_name},\n\n"
-        f"Thank you for your message regarding your lease at {property_address} (expiring on {lease_end_date}).\n"
-        f"Could you please clarify whether you would like to renew your lease for another term, "
-        f"or if you are planning to vacate at the end of the term? "
-        f"If you have specific questions or terms you would like to discuss, please feel free to let us know!"
+        f"Thanks for your message, {first}. Your lease for {property_address} ends on "
+        f"{nice_date(lease_end_date)}. Would you like to renew it? Reply YES to renew, NO if you plan "
+        f"to move out, or tell me what you'd like to change (for example the rent or the length of the lease)."
     )
 
     logs.append(f"[clarification_node] Unclear intent. Generated clarification question. Status -> CLARIFICATION_REQUIRED")

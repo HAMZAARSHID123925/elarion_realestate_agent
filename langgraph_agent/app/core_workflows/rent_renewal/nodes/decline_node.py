@@ -19,14 +19,17 @@ def decline_node(state: RentRenewalState) -> Dict[str, Any]:
     """
     logs = state.get("logs", [])
     tenant_id = state.get("tenant_id", "T-UNKNOWN")
-    property_address = state.get("property_address", "the property")
+    property_address = state.get("property_address") or "your home"
     lease_end_date = state.get("lease_end_date", "the end of your term")
 
+    from app.core_workflows.rent_renewal.lease_context import nice_date
+
+    # Says only what is true: the answer is recorded (the wrapper checks that
+    # it was) and the team can see it; no promise of a follow-up nobody scheduled.
     acknowledgement_msg = (
-        f"We have received your confirmation that you do not plan to renew your lease for {property_address}. "
-        f"Your tenancy will conclude on {lease_end_date}. "
-        f"Our management team will follow up with standard move-out and key handover instructions. "
-        f"Thank you for being a valued resident."
+        f"Thank you for letting us know. I've recorded that you don't plan to renew your lease for "
+        f"{property_address}, which ends on {nice_date(lease_end_date)}. Your property team can see "
+        f"this in their records. If you change your mind before then, just message us here."
     )
 
     logs.append(f"[decline_node] Tenant {tenant_id} declined renewal. Status -> TENANT_DECLINED")

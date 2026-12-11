@@ -56,7 +56,7 @@ def test_decline_node_execution():
     res = decline_node(state)
     assert res["renewal_status"] == "TENANT_DECLINED"
     assert res["tenant_decision"] == "declined"
-    assert "move-out" in res["final_response"].lower()
+    assert "don't plan to renew" in res["final_response"]
 
 
 def test_clarification_node_execution():
@@ -71,7 +71,7 @@ def test_clarification_node_execution():
     }
     res = clarification_node(state)
     assert res["renewal_status"] == "CLARIFICATION_REQUIRED"
-    assert "clarify" in res["final_response"].lower()
+    assert "Would you like to renew it?" in res["final_response"]
 
 
 if __name__ == "__main__":

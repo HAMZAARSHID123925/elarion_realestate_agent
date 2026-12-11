@@ -20,7 +20,7 @@ auditable routing" principle rules_engine_node already follows.
 import asyncio
 import logging
 from datetime import date
-from typing import Literal, Dict, Any
+from typing import Any, Dict, Literal, Optional
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
@@ -29,7 +29,7 @@ from langgraph.types import Command
 from app.pipeline_state import PipelineState
 from app.checkpointer import get_checkpointer
 from app.escalations import (
-    make_escalation, EMERGENCY, FAQ_HANDOFF, TENANT_REQUESTED_HUMAN, WORKFLOW_ERROR,
+    make_escalation, EMERGENCY, FAQ_HANDOFF, RENEWAL_HANDOFF, TENANT_REQUESTED_HUMAN, WORKFLOW_ERROR,
 )
 
 from app.core_workflows.maintenance.graph import build_maintenance_graph
@@ -293,7 +293,7 @@ _RENEWAL_CARRY_KEYS = [
     "renewal_term_months", "requested_term_months",
     "renewal_status", "renewal_intent",
     "reminder_count", "last_reminder_at", "last_reminder_type",
-    "manager_notification_id", "escalation_id",
+    "manager_notification_id", "escalation_id", "clarification_count",
     "required_documents", "received_documents", "missing_documents", "document_status",
 ]
 
@@ -302,25 +302,82 @@ _RENEWAL_TURN_KEYS = [
     "action", "manager_action", "manager_notes", "escalation_required",
     "notification_status", "manager_notification_status", "intent_confidence", "intent_reasoning",
     "clarification_question", "document_request_message", "tenant_decision", "workflow_error",
+    "intent_id",
 ]
 
-_RENEWAL_STATUS_REPLIES = {
-    "PENDING_MANAGER_REVIEW": (
-        "Thank you for confirming. I've passed your renewal request to your property manager, "
-        "who will review it and get back to you with the renewal terms shortly."
+RENEWAL_HANDOFF_REPLIES = {
+    "unknown_sender": (
+        "I couldn't match this number to a tenant account, so I can't look up your lease here. "
+        "I've passed your message to a member of our property team, who will contact you."
     ),
-    "ESCALATED": "I've escalated your renewal case to a property manager, who will contact you directly.",
-    "TENANT_DECLINED": "Thank you for letting us know. We've noted that you don't plan to renew your lease.",
-    "COMPLETED": "Your lease renewal is complete. Thank you for staying with us!",
+    "no_lease": (
+        "I couldn't find an active lease for you in our records, so I can't start a renewal here. "
+        "I've passed your request to a member of our property team, who will contact you."
+    ),
+    "lease_unavailable": (
+        "I can't look up your lease right now, so I've passed your renewal message to a member of "
+        "our property team, who will contact you."
+    ),
+    "not_recorded": (
+        "I couldn't record your renewal request automatically, so I've passed it to a member of our "
+        "property team, who will contact you directly."
+    ),
+    "still_unclear": (
+        "Sorry, I still couldn't tell whether you'd like to renew. I've asked a member of our property "
+        "team to contact you to talk it through."
+    ),
 }
 
 
-def _renewal_reply(result: Dict[str, Any]) -> str:
-    """The subgraph's own reply, or one generated from its result state."""
-    reply = result.get("final_response") or _RENEWAL_STATUS_REPLIES.get(result.get("renewal_status"))
-    if reply:
-        return reply
-    return "Thank you for inquiring about your rent renewal. Our team will present your options shortly."
+def _renewal_outcome(result: Dict[str, Any]) -> tuple[str, Optional[str]]:
+    """(reply, handoff_key). The reply only states what really happened (P4-2):
+    "your property manager has been notified" only when a manager_notifications
+    row was created; anything that wasn't recorded is handed to a person."""
+    from app.core_workflows.rent_renewal.lease_context import nice_date
+
+    status = result.get("renewal_status")
+    name = (result.get("tenant_name") or "").split(" ")[0] or "there"
+    address = result.get("property_address") or "your home"
+    ends = nice_date(result.get("lease_end_date"))
+
+    if status == "PENDING_MANAGER_REVIEW" and result.get("manager_notification_id"):
+        if result.get("renewal_intent") == "NEGOTIATION":
+            return (f"Thanks, {name}. I've recorded that you'd like to discuss the renewal terms for "
+                    f"{address}, and your property manager has been notified. They'll review your request "
+                    f"and reply to you here. Your current lease and rent stay as they are until then "
+                    f"(the lease ends on {ends})."), None
+        return (f"Thanks, {name}. I've recorded that you'd like to renew your lease for {address} "
+                f"(it ends on {ends}), and your property manager has been notified. They'll review it and "
+                "get back to you here with the renewal terms."), None
+    if status in ("PENDING_MANAGER_REVIEW", "MANAGER_NOTIFICATION_FAILED"):
+        return RENEWAL_HANDOFF_REPLIES["not_recorded"], "not_recorded"
+    if status == "TENANT_DECLINED":
+        if not result.get("intent_id"):
+            return RENEWAL_HANDOFF_REPLIES["not_recorded"], "not_recorded"
+        return result.get("final_response") or "", None
+    if result.get("final_response"):
+        return result["final_response"], None
+    return RENEWAL_HANDOFF_REPLIES["not_recorded"], "not_recorded"
+
+
+def _renewal_handoff(key: str, request, sub_input: Dict[str, Any], extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    summary = {
+        "unknown_sender": "Renewal message from a sender not matched to a tenant",
+        "no_lease": "Renewal request from a tenant with no active lease on file",
+        "lease_unavailable": "Renewal message received but the lease could not be read",
+        "not_recorded": "Renewal request could not be recorded automatically",
+        "still_unclear": "Tenant's renewal answer still unclear after a clarification question",
+    }[key]
+    details = {"handoff": key, "lease_id": sub_input.get("lease_id"),
+               "renewal_intent": (extra or {}).get("renewal_intent"), **(extra or {})}
+    return {
+        "active_department": None,
+        "department_result": None,
+        "final_response": RENEWAL_HANDOFF_REPLIES[key],
+        "handled_by": "rent_renewal",
+        "escalation": make_escalation(RENEWAL_HANDOFF, f"{summary}: {request.raw_text}",
+                                      department="rent_renewal", details=details),
+    }
 
 
 async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
@@ -369,14 +426,34 @@ async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict
         if lease:
             sub_input.update({k: v for k, v in lease.items() if v is not None})
 
+    # P4-2: nothing can be recorded without a tenant and a lease -- say so and hand off.
+    if user_profile.get("status") != "known" or not sub_input.get("tenant_id"):
+        return _renewal_handoff("unknown_sender", request, sub_input)
+    if lease_error:
+        return _renewal_handoff("lease_unavailable", request, sub_input, {"error": lease_error[:200]})
+    if not sub_input.get("lease_id"):
+        return _renewal_handoff("no_lease", request, sub_input)
+
     result = await sub_graph.ainvoke(sub_input, config)
+
+    if result.get("renewal_status") == "CLARIFICATION_REQUIRED":
+        count = int(prev.get("clarification_count") or 0) + 1
+        if count >= 2:
+            return _renewal_handoff("still_unclear", request, sub_input, {"renewal_intent": "UNCLEAR"})
+        result = {**result, "clarification_count": count}
+
+    reply, handoff = _renewal_outcome(result)
+    if handoff:
+        return _renewal_handoff(handoff, request, sub_input,
+                                {"renewal_intent": result.get("renewal_intent"),
+                                 "renewal_status": result.get("renewal_status")})
 
     is_complete = result.get("is_complete", True)
     department_result = {**result, "messages": sub_input["messages"], "_department": "rent_renewal"}
     return {
         "active_department": None if is_complete else "rent_renewal",
         "department_result": None if is_complete else department_result,
-        "final_response": _renewal_reply(result),
+        "final_response": reply,
         "handled_by": "rent_renewal",
     }
 

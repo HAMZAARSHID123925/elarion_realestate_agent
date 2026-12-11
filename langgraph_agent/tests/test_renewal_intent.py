@@ -208,7 +208,7 @@ class TestIndividualNodes:
 
         assert res["renewal_status"] == "PENDING_MANAGER_REVIEW"
         assert res["manager_notification_id"] == 99
-        assert res["notification_status"] == "manager_alerted"
+        assert res["notification_status"] == "manager_task_created"
 
     def test_decline_node(self):
         state = {
@@ -220,7 +220,7 @@ class TestIndividualNodes:
         res = decline_node(state)
         assert res["renewal_status"] == "TENANT_DECLINED"
         assert res["tenant_decision"] == "declined"
-        assert "move-out" in res["final_response"]
+        assert "don't plan to renew" in res["final_response"]
 
     def test_clarification_node(self):
         state = {
@@ -231,7 +231,7 @@ class TestIndividualNodes:
         }
         res = clarification_node(state)
         assert res["renewal_status"] == "CLARIFICATION_REQUIRED"
-        assert "clarify whether you would like to renew" in res["clarification_question"]
+        assert "Would you like to renew it?" in res["clarification_question"]
 
     def test_tracker_node(self):
         # Complete when status is PENDING_MANAGER_REVIEW or TENANT_DECLINED
@@ -352,7 +352,7 @@ class TestRentRenewalSubgraphEndToEnd:
 
         assert result["renewal_intent"] == "UNCLEAR"
         assert result["renewal_status"] == "CLARIFICATION_REQUIRED"
-        assert "clarify whether you would like to renew" in result["clarification_question"]
+        assert "Would you like to renew it?" in result["clarification_question"]
         assert result["is_complete"] is False
 
     @pytest.mark.asyncio
@@ -385,3 +385,17 @@ class TestRentRenewalSubgraphEndToEnd:
 
 if __name__ == "__main__":
     pytest.main(["-v", __file__])
+
+
+@pytest.mark.asyncio
+async def test_manager_notification_node_failure_is_not_pending_review():
+    """P4-2: no row -> MANAGER_NOTIFICATION_FAILED, never PENDING_MANAGER_REVIEW."""
+    state = {"lease_id": "L-001", "tenant_id": "T-100", "renewal_intent": "YES", "logs": []}
+    with patch(
+        "app.core_workflows.rent_renewal.nodes.manager_notification_node.notify_manager_of_renewal_intent",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("db down"),
+    ):
+        res = await manager_notification_node(state)
+    assert res["renewal_status"] == "MANAGER_NOTIFICATION_FAILED"
+    assert res["manager_notification_id"] is None

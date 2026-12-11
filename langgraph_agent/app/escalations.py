@@ -8,6 +8,8 @@ the identified tenant. Nothing here guesses from keywords in the text:
   - TENANT_REQUESTED_HUMAN  the tenant explicitly asked for a person
   - FAQ_HANDOFF      the FAQ couldn't answer with confidence
   - WORKFLOW_ERROR   a department failed; the tenant was told a person will follow up
+  - RENEWAL_HANDOFF  a renewal message the agent could not record or act on (no
+                     lease on file, unknown sender, a failed write, still unclear)
 """
 import logging
 from typing import Any, Dict, Optional
@@ -18,6 +20,7 @@ EMERGENCY = "EMERGENCY"
 TENANT_REQUESTED_HUMAN = "TENANT_REQUESTED_HUMAN"
 FAQ_HANDOFF = "FAQ_HANDOFF"
 WORKFLOW_ERROR = "WORKFLOW_ERROR"
+RENEWAL_HANDOFF = "RENEWAL_HANDOFF"
 
 # Priority labels the dashboard understands (UnitRally_Dashboard_Source live.tsx).
 PRIORITY_CRITICAL = "CRITICAL"
