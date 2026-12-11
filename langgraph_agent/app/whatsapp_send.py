@@ -56,6 +56,31 @@ TEMPLATES: Dict[str, Dict[str, Any]] = {
         "body": ("Hi {{1}}, there is an update on your lease renewal for {{2}}: {{3}} "
                  "Reply to this message if you have any questions."),
     },
+    # P5-3 / P5-6: rent
+    "rent_due": {
+        "env": "WHATSAPP_TEMPLATE_RENT_DUE",
+        "suggested_name": "rent_due_reminder",
+        "category": "UTILITY",
+        "params": ["tenant first name", "amount with currency", "property", "due date"],
+        "body": ("Hi {{1}}, a reminder that your rent of {{2}} for {{3}} is due on {{4}}. "
+                 "Reply to this message if you have any questions or if you have already paid."),
+    },
+    "rent_overdue": {
+        "env": "WHATSAPP_TEMPLATE_RENT_OVERDUE",
+        "suggested_name": "rent_overdue_reminder",
+        "category": "UTILITY",
+        "params": ["tenant first name", "amount with currency", "property", "due date", "days overdue"],
+        "body": ("Hi {{1}}, your rent of {{2}} for {{3}} was due on {{4}} and is now {{5}} days overdue. "
+                 "Please pay as soon as possible, or reply to this message if you have already paid."),
+    },
+    "rent_update": {
+        "env": "WHATSAPP_TEMPLATE_RENT_UPDATE",
+        "suggested_name": "rent_payment_update",
+        "category": "UTILITY",
+        "params": ["tenant first name", "property", "the update"],
+        "body": ("Hi {{1}}, there is an update on your rent payment for {{2}}: {{3}} "
+                 "Reply to this message if you have any questions."),
+    },
 }
 
 

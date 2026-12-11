@@ -93,7 +93,7 @@ SELECT l.lease_id, l.tenant_id, l.property_id, l.unit_id, l.lease_start_date, l.
        t.name AS tenant_name, t.phone_or_email AS tenant_contact, COALESCE(t.manual_hold, FALSE) AS tenant_hold,
        COALESCE(p.address, p.title) AS property_address,
        co.company_id, co.currency AS company_currency, p.currency AS property_currency,
-       co.rent_settings, co.payment_methods, co.created_at AS company_created_at
+       co.rent_settings, co.payment_methods, co.created_at AS company_created_at, co.timezone AS company_timezone
 FROM   leases l
 JOIN   tenants t ON t.tenant_id = l.tenant_id
 LEFT JOIN properties p ON p.property_id = l.property_id
@@ -126,19 +126,31 @@ async def active_leases(conn, lease_ids: Optional[List[str]] = None) -> List[Dic
         return [_lease_row(r) for r in await cur.fetchall()]
 
 
-async def ensure_charges(today: date, conn=None, lease_ids: Optional[List[str]] = None) -> Dict[str, Any]:
-    """Creates the missing charges for every active lease, or only `lease_ids` (idempotent)."""
+def local_today(tz_name: Optional[str]) -> date:
+    """Today in the company's time zone (UTC if unknown)."""
+    from zoneinfo import ZoneInfo
+    try:
+        return datetime.now(ZoneInfo(tz_name or "UTC")).date()
+    except Exception:
+        return datetime.now(timezone.utc).date()
+
+
+async def ensure_charges(today: Optional[date] = None, conn=None,
+                         lease_ids: Optional[List[str]] = None) -> Dict[str, Any]:
+    """Creates the missing charges for every active lease, or only `lease_ids`
+    (idempotent). `today` defaults to each company's local date."""
     own = conn is None
     conn = conn or await psycopg.AsyncConnection.connect(_url())
     created, skipped = [], []
     try:
         for lease in await active_leases(conn, lease_ids):
             rules = lease["rules"]
+            lease_today = today or local_today(lease.get("company_timezone"))
             if not lease.get("currency") or lease.get("monthly_rent") is None or not lease.get("lease_start_date"):
                 skipped.append({"lease_id": lease["lease_id"], "reason": "no currency, rent or start date"})
                 continue
             ledger_start = _to_date(rules.get("ledger_start_date")) or _to_date(lease.get("company_created_at"))
-            for due in candidate_due_dates(today, _to_date(lease["lease_start_date"]), _to_date(lease.get("lease_end_date")),
+            for due in candidate_due_dates(lease_today, _to_date(lease["lease_start_date"]), _to_date(lease.get("lease_end_date")),
                                            rules.get("due_day"), int(rules.get("reminder_days_before") or 0),
                                            ledger_start):
                 cur = await conn.execute(
@@ -161,7 +173,7 @@ CHARGE_SQL = """
 SELECT c.*, (c.amount - c.amount_paid) AS balance,
        t.name AS tenant_name, t.phone_or_email AS tenant_contact, COALESCE(t.manual_hold, FALSE) AS tenant_hold,
        l.unit_id, l.monthly_rent, COALESCE(p.address, p.title) AS property_address,
-       co.rent_settings, co.payment_methods,
+       co.rent_settings, co.payment_methods, co.timezone AS company_timezone,
        EXISTS (SELECT 1 FROM rent_payments rp WHERE rp.charge_id = c.charge_id AND rp.status = 'CLAIMED') AS claim_pending
 FROM   rent_charges c
 JOIN   tenants t ON t.tenant_id = c.tenant_id

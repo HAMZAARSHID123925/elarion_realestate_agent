@@ -21,6 +21,7 @@ TENANT_REQUESTED_HUMAN = "TENANT_REQUESTED_HUMAN"
 FAQ_HANDOFF = "FAQ_HANDOFF"
 WORKFLOW_ERROR = "WORKFLOW_ERROR"
 RENEWAL_HANDOFF = "RENEWAL_HANDOFF"
+RENT_OVERDUE = "RENT_OVERDUE"            # P5-4: rent unpaid past the company's escalation day
 
 # Priority labels the dashboard understands (UnitRally_Dashboard_Source live.tsx).
 PRIORITY_CRITICAL = "CRITICAL"

@@ -5,7 +5,7 @@ Central catalog of all registered platform background jobs and their target func
 """
 from typing import Dict, Any, Callable
 
-from app.core_workflows.rent_reminder.scheduler import run_daily_rent_reminder_workflow
+from app.core_workflows.rent_reminder.service import run_rent_scan
 from app.core_workflows.rent_renewal.lease_expiry.scheduler_entry import run_lease_expiry_scan
 from app.core_workflows.rent_renewal.renewal_reminder.service import run_renewal_reminder_dispatch
 from app.jobs.maintenance_monitor import check_stale_maintenance_tickets
@@ -15,10 +15,10 @@ from app.jobs.runner import job_runner
 JOB_REGISTRY: Dict[str, Dict[str, Any]] = {
     "rent_reminder_scan": {
         "job_name": "rent_reminder_scan",
-        "description": "Daily automated scan evaluating overdue rent records and dispatching Day 30/35 reminders.",
+        "description": "Daily rent scan: creates monthly charges, sends pre-due / due / overdue reminders and escalates per company rules.",
         "domain": "Rent Reminder",
         "default_cadence": "Daily @ 08:00 AM",
-        "handler": run_daily_rent_reminder_workflow,
+        "handler": run_rent_scan,
         "max_retries": 2
     },
     "lease_expiry_scan": {
