@@ -132,6 +132,10 @@ RATE_LIMIT_WINDOW_SECONDS = int(os.getenv("WHATSAPP_RATE_LIMIT_WINDOW_SECONDS", 
 _message_timestamps: dict[str, deque] = defaultdict(deque)
 
 
+# WhatsApp message types that carry a file (P4-8).
+MEDIA_TYPES = {"image", "document", "audio", "video"}
+
+
 def _is_rate_limited(phone_number: str) -> bool:
     """True if this phone number has already hit the per-window message cap."""
     now = time.monotonic()
@@ -262,12 +266,21 @@ async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
             messages = value.get("messages", [])
 
             for message in messages:
-                if message.get("type") != "text":
-                    logger.info(f"Ignoring non-text message type: {message.get('type')}")
+                mtype = message.get("type")
+                attachment_type = None
+                if mtype in MEDIA_TYPES:
+                    # P4-8: files can't be received yet. Pass a placeholder so the
+                    # tenant gets an honest reply (never "we received it").
+                    attachment_type = mtype
+                    caption = (message.get(mtype) or {}).get("caption") or ""
+                    body_text = f"[{mtype} attachment] {caption}".strip()
+                elif mtype != "text":
+                    logger.info(f"Ignoring non-text message type: {mtype}")
                     continue
+                else:
+                    body_text = message.get("text", {}).get("body", "").strip()
 
                 from_number = message.get("from", "")
-                body_text = message.get("text", {}).get("body", "").strip()
                 message_id = message.get("id")
 
                 contacts = value.get("contacts", [])
@@ -292,6 +305,7 @@ async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
                     body_text=body_text,
                     message_id=message_id,
                     profile_name=profile_name,
+                    attachment_type=attachment_type,
                 )
             # "statuses" entries (sent/delivered/read/failed receipts) are not
             # tenant input: one log line each, so delivery problems are visible.
@@ -316,16 +330,17 @@ def _log_meta_status(status: dict) -> None:
         logger.warning(f"[META STATUS] could not log status entry: {e}")
 
 
-async def _process_and_reply(from_number: str, body_text: str, message_id: str, profile_name: str):
+async def _process_and_reply(from_number: str, body_text: str, message_id: str, profile_name: str,
+                             attachment_type: str | None = None):
     try:
+        metadata = {"message_id": message_id, "profile_name": profile_name}
+        if attachment_type:
+            metadata["attachment_type"] = attachment_type
         final_response = await handle_request(
             channel="whatsapp",
             user_id=from_number,
             raw_text=body_text,
-            channel_metadata={
-                "message_id": message_id,
-                "profile_name": profile_name,
-            },
+            channel_metadata=metadata,
         )
     except Exception as e:
         logger.error(f"Error processing WhatsApp message from {from_number}: {e}")

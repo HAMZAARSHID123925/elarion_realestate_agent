@@ -14,28 +14,19 @@ logger = logging.getLogger(__name__)
 def document_verification_node(state: RentRenewalState) -> Dict[str, Any]:
     """
     NODE: document_verification_node
-    Finalizes document verification status.
+    Every required document is on file (document_check_node read the database).
+    The bot does not verify documents: a person does (renewal_documents.status
+    VERIFIED, set from the dashboard in Phase 8). Until then they are under review.
     """
     logs = state.get("logs", [])
     doc_status = state.get("document_status", "PENDING")
-    received_docs = state.get("received_documents") or []
-
-    # Update verification status in state
-    verified_docs = []
-    for doc in received_docs:
-        if isinstance(doc, dict):
-            doc_copy = dict(doc)
-            if doc_copy.get("status") != "REJECTED":
-                doc_copy["status"] = "VERIFIED"
-            verified_docs.append(doc_copy)
-        elif isinstance(doc, str):
-            verified_docs.append({"doc_type": doc, "status": "VERIFIED"})
-
-    logs.append(f"[document_verification_node] Verified {len(verified_docs)} submitted documents.")
-
+    complete = doc_status == "COMPLETE"
+    logs.append(f"[document_verification_node] documents on file, status={doc_status}")
     return {
-        "received_documents": verified_docs,
-        "document_status": "COMPLETE" if doc_status != "PENDING" else "PENDING",
-        "renewal_status": "DOCUMENTS_COMPLETE",
+        "renewal_status": "DOCUMENTS_COMPLETE" if complete else "DOCUMENTS_UNDER_REVIEW",
+        "final_response": ("Our records show your renewal documents have been checked by our team. "
+                           "We'll be in touch about signing.") if complete else
+                          ("Our records show your renewal documents on file. Our team is checking them "
+                           "and will confirm."),
         "logs": logs,
     }

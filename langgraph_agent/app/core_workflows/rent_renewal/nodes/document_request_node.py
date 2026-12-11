@@ -19,9 +19,9 @@ def document_request_node(state: RentRenewalState) -> Dict[str, Any]:
     Formats missing document request message.
     """
     logs = state.get("logs", [])
-    tenant_name = state.get("tenant_name", "Resident")
-    property_address = state.get("property_address", "the residence")
-    lease_end_date = str(state.get("lease_end_date", ""))
+    tenant_name = state.get("tenant_name") or "Resident"
+    property_address = state.get("property_address") or "your home"
+    lease_end_date = str(state.get("lease_end_date") or "")
     missing_docs = state.get("missing_documents") or []
 
     if missing_docs:
@@ -32,7 +32,9 @@ def document_request_node(state: RentRenewalState) -> Dict[str, Any]:
             lease_end_date=lease_end_date,
         )
     else:
-        request_message = "All required renewal documents have been received. Thank you!"
+        # Only reached when the database shows every required document on file.
+        request_message = ("Our records show the documents for your renewal on file. Our team will confirm "
+                           "once they have checked them.")
 
     logs.append(
         f"[document_request_node] Generated document request message for missing docs: {missing_docs}"

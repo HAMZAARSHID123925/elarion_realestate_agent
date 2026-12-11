@@ -39,6 +39,7 @@ from app.orchestrator.graph import orchestrator_graph
 from app.orchestrator.schemas import UnifiedRequest
 from app.checkpointer import get_checkpointer
 from app.utils.conversation import conversation_id_for
+from app.documents_guard import document_guard_result
 from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
 from app.department_nodes import (
     run_ticket_status,
@@ -204,6 +205,17 @@ async def invoke_pipeline(
     # approval vanishes from the queue and the tenant is asked the same
     # questions again. Emergencies and "any update?" are single-turn paths, so
     # they run on a one-off side thread; anything else gets a holding reply.
+    # P4-8: attachments and "I've sent my documents" get an honest fixed reply:
+    # nothing can be received yet. The thread's workflow state is not touched;
+    # the known profile is kept so the transcript names the tenant.
+    guarded = document_guard_result(raw_text, channel_metadata)
+    if guarded is not None:
+        try:
+            values = (await graph.aget_state(config)).values or {}
+        except Exception:
+            values = {}
+        return {**guarded, "user_profile": values.get("user_profile")}, config
+
     pending = await pending_vendor_approval(graph, config)
     if pending is not None:
         if is_emergency_text(raw_text) or wants_ticket_status(raw_text):

@@ -215,29 +215,54 @@ from app.core_workflows.rent_renewal.nodes.document_verification_node import doc
 class TestDocumentTrackingNodes:
     """Tests for Phase 4 LangGraph modular nodes."""
 
-    def test_document_check_node_missing(self):
+    @staticmethod
+    def _on_file(docs):
+        """P4-8: the check reads renewal_documents, so the DB read is faked."""
+        return patch(
+            "app.core_workflows.rent_renewal.document_tracking.repository.get_lease_documents",
+            new_callable=AsyncMock, return_value=docs,
+        )
+
+    @pytest.mark.asyncio
+    async def test_document_check_node_missing(self):
         state = {
             "lease_id": "L-001",
             "required_documents": ["signed_lease_agreement", "cnic_copy"],
-            "received_documents": [{"doc_type": "signed_lease_agreement", "status": "SUBMITTED"}],
             "logs": [],
         }
-        res = document_check_node(state)
+        with self._on_file([{"doc_type": "signed_lease_agreement", "status": "SUBMITTED"}]):
+            res = await document_check_node(state)
         assert res["document_status"] == "PARTIALLY_SUBMITTED"
         assert res["missing_documents"] == ["cnic_copy"]
         assert res["renewal_status"] == "DOCUMENTS_PENDING"
 
-    def test_document_check_node_complete(self):
+    @pytest.mark.asyncio
+    async def test_document_check_node_complete(self):
         state = {
             "lease_id": "L-001",
             "required_documents": ["signed_lease_agreement"],
-            "received_documents": [{"doc_type": "signed_lease_agreement", "status": "VERIFIED"}],
             "logs": [],
         }
-        res = document_check_node(state)
+        with self._on_file([{"doc_type": "signed_lease_agreement", "status": "VERIFIED"}]):
+            res = await document_check_node(state)
         assert res["document_status"] == "COMPLETE"
         assert res["missing_documents"] == []
         assert res["renewal_status"] == "DOCUMENTS_COMPLETE"
+
+    @pytest.mark.asyncio
+    async def test_documents_claimed_in_state_but_not_on_file_are_missing(self):
+        """P4-8 regression: a list carried in conversation state is not a received document."""
+        state = {
+            "lease_id": "L-001",
+            "required_documents": ["signed_lease_agreement", "cnic_copy"],
+            "received_documents": [{"doc_type": "signed_lease_agreement", "status": "VERIFIED"},
+                                   {"doc_type": "cnic_copy", "status": "VERIFIED"}],
+            "logs": [],
+        }
+        with self._on_file([]):
+            res = await document_check_node(state)
+        assert res["document_status"] == "PENDING"
+        assert set(res["missing_documents"]) == {"signed_lease_agreement", "cnic_copy"}
 
     def test_document_request_node(self):
         state = {
@@ -251,15 +276,16 @@ class TestDocumentTrackingNodes:
         assert res["final_response"] == res["document_request_message"]
 
     def test_document_verification_node(self):
+        """P4-8: the bot never marks documents VERIFIED; they stay under review."""
         state = {
             "document_status": "UNDER_REVIEW",
             "received_documents": [{"doc_type": "signed_lease_agreement", "status": "SUBMITTED"}],
             "logs": [],
         }
         res = document_verification_node(state)
-        assert res["document_status"] == "COMPLETE"
-        assert res["renewal_status"] == "DOCUMENTS_COMPLETE"
-        assert res["received_documents"][0]["status"] == "VERIFIED"
+        assert res["renewal_status"] == "DOCUMENTS_UNDER_REVIEW"
+        assert "received_documents" not in res
+        assert "checking them" in res["final_response"]
 
 
 # ============================================================================
@@ -286,9 +312,13 @@ class TestRentRenewalSubgraphDocumentTracking:
             "logs": [],
         }
 
-        result = await rent_renewal_graph.ainvoke(state)
+        with patch("app.core_workflows.rent_renewal.document_tracking.repository.get_lease_documents",
+                   new_callable=AsyncMock, return_value=[]):
+            result = await rent_renewal_graph.ainvoke(state)
 
         assert result["renewal_status"] == "DOCUMENTS_PENDING"
+        assert "can't be received in this chat" in result["document_request_message"]
+        assert "attaching" not in result["document_request_message"]
         assert result["document_status"] == "PENDING"
         assert set(result["missing_documents"]) == {"signed_lease_agreement", "cnic_copy"}
         assert "Signed Renewal Lease Agreement" in result["document_request_message"]
@@ -296,7 +326,7 @@ class TestRentRenewalSubgraphDocumentTracking:
 
     @pytest.mark.asyncio
     async def test_subgraph_routes_to_verification_when_complete(self):
-        """When renewal has all documents submitted -> verifies and completes."""
+        """When every required document is on file -> under review by a person."""
         state = {
             "lease_id": "L-001",
             "tenant_id": "T-100",
@@ -304,17 +334,16 @@ class TestRentRenewalSubgraphDocumentTracking:
             "property_address": "123 Main St Apt 4B",
             "action": "CHECK_DOCUMENTS",
             "required_documents": ["signed_lease_agreement", "cnic_copy"],
-            "received_documents": [
-                {"doc_type": "signed_lease_agreement", "status": "SUBMITTED"},
-                {"doc_type": "cnic_copy", "status": "SUBMITTED"},
-            ],
             "logs": [],
         }
+        on_file = [{"doc_type": "signed_lease_agreement", "status": "SUBMITTED"},
+                   {"doc_type": "cnic_copy", "status": "SUBMITTED"}]
+        with patch("app.core_workflows.rent_renewal.document_tracking.repository.get_lease_documents",
+                   new_callable=AsyncMock, return_value=on_file):
+            result = await rent_renewal_graph.ainvoke(state)
 
-        result = await rent_renewal_graph.ainvoke(state)
-
-        assert result["document_status"] == "COMPLETE"
-        assert result["renewal_status"] == "DOCUMENTS_COMPLETE"
+        assert result["document_status"] == "UNDER_REVIEW"
+        assert result["renewal_status"] == "DOCUMENTS_UNDER_REVIEW"
         assert result["missing_documents"] == []
         assert result["is_complete"] is True
 

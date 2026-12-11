@@ -14,17 +14,26 @@ from app.core_workflows.rent_renewal.document_tracking.checker import evaluate_d
 logger = logging.getLogger(__name__)
 
 
-def document_check_node(state: RentRenewalState) -> Dict[str, Any]:
+async def document_check_node(state: RentRenewalState) -> Dict[str, Any]:
     """
     NODE: document_check_node
-    Evaluates required_documents against received_documents in state.
+    Evaluates required documents against what is really on file (P4-8): the
+    lease's renewal_documents rows, never a list carried in conversation state
+    (a tenant saying "I sent it" must not count as received).
     """
     logs = state.get("logs", [])
     tenant_id = state.get("tenant_id", "T-UNKNOWN")
-    lease_id = state.get("lease_id", "L-UNKNOWN")
+    lease_id = state.get("lease_id") or "L-UNKNOWN"
 
     required_docs = state.get("required_documents") or get_required_document_types()
-    received_docs_raw = state.get("received_documents") or []
+    received_docs_raw: List[Dict[str, Any]] = []
+    if lease_id != "L-UNKNOWN":
+        try:
+            from app.core_workflows.rent_renewal.document_tracking.repository import get_lease_documents
+            received_docs_raw = [{"doc_type": d.get("doc_type"), "status": d.get("status")}
+                                 for d in await get_lease_documents(lease_id)]
+        except Exception as e:  # unreadable -> nothing counts as received
+            logger.warning("Could not read renewal documents for %s: %s", lease_id, e)
 
     # Format into checklist evaluation input
     submitted_list = []
