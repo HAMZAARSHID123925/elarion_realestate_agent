@@ -99,14 +99,14 @@ async def _close_paid_escalations(applied: List[Dict[str, Any]], actor: str) -> 
 def outcome_texts(kind: str, ctx: Dict[str, Any], note: Optional[str]) -> Dict[str, str]:
     """{'update': one sentence for the rent_update template, 'text': the full free-text message}."""
     cur = ctx["currency"]
-    amount = format_money(ctx["amount"], cur) if ctx.get("amount") is not None else "your payment"
+    of = f" of {format_money(ctx['amount'], cur)}" if ctx.get("amount") is not None else ""
     balance = format_money(ctx["balance"], cur)
     reason = f" Note from our team: {note.strip()}" if (note or "").strip() else ""
     if kind == "confirm":
-        update = (f"we have confirmed your payment of {amount}. "
+        update = (f"we have confirmed your payment{of}. "
                   + ("You have no rent outstanding." if ctx["balance"] <= 0 else f"Your remaining balance is {balance}."))
     elif kind == "reject":
-        update = (f"we could not confirm the payment of {amount} you told us about, so your balance is still {balance}."
+        update = (f"we could not confirm the payment{of} you told us about, so your balance is still {balance}."
                   f"{reason or ' Please send the payment reference or receipt so we can check again.'}")
         reason = ""
     else:

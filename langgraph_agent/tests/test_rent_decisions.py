@@ -27,6 +27,15 @@ def test_outcome_texts_never_overstate():
     assert "\n" not in t["update"]  # a WhatsApp template variable cannot hold new lines
 
 
+def test_outcome_texts_without_an_amount():
+    """P5-11: 'payment done' has no amount; the texts must still read well."""
+    t = decisions.outcome_texts("reject", {**CTX, "amount": None, "balance": 900.0}, "No transfer yet.")
+    assert t["text"].startswith("Hi Ali, we could not confirm the payment you told us about, so your balance is still £900.")
+    assert "payment of your payment" not in t["text"]
+    t = decisions.outcome_texts("confirm", {**CTX, "amount": None}, None)
+    assert t["text"].startswith("Hi Ali, we have confirmed your payment. You have no rent outstanding.")
+
+
 def test_rule_validation():
     assert rent_router.validate_rules({"escalate_after_days": 7, "remind_on_due_date": 0, "due_day": None}) == {
         "escalate_after_days": 7, "remind_on_due_date": False, "due_day": None}
