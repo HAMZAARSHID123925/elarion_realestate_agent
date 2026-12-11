@@ -143,6 +143,49 @@ class AlertService:
         record["status"] = self._post_team_webhook(msg, meta)
         return record
 
+    def send_renewal_intent_alert(
+        self,
+        notification_id: Optional[int],
+        intent: str,
+        tenant_name: str,
+        tenant_id: str,
+        property_address: str,
+        lease_id: str,
+        lease_end_date: str,
+        current_rent: float = 0.0,
+        tenant_text: str = "",
+        channel: Optional[str] = None,
+        proposed_rent: Optional[float] = None,
+        requested_term: Optional[int] = None,
+        update: bool = False,
+    ) -> Dict[str, Any]:
+        """Tells the team a tenant answered about renewing (P4-4): YES or
+        NEGOTIATION. record["status"] is DISPATCHED | LOGGED_ONLY | FAILED."""
+        what = "wants to discuss the renewal terms" if intent == "NEGOTIATION" else "wants to renew"
+        ref = f"#{notification_id}" if notification_id is not None else "(not saved)"
+        head = "Update on renewal request" if update else "Renewal request"
+        lines = [
+            f"{head} {ref}: {tenant_name} ({tenant_id}) {what}",
+            f"Lease {lease_id}, {property_address}, ends {lease_end_date}"
+            + (f", rent PKR {current_rent:,.0f}/month" if current_rent else ""),
+        ]
+        asks = []
+        if proposed_rent:
+            asks.append(f"proposed rent PKR {proposed_rent:,.0f}")
+        if requested_term:
+            asks.append(f"{requested_term}-month term")
+        if asks:
+            lines.append("Asked for: " + ", ".join(asks))
+        if tenant_text:
+            lines.append(f'Tenant said{f" on {channel}" if channel else ""}: "{tenant_text[:300]}"')
+        lines.append("Open the Approvals page to approve, ask for more information or decline.")
+        msg = "\n".join(lines)
+        meta = {"notification_id": notification_id, "intent": intent, "tenant_id": tenant_id,
+                "lease_id": lease_id, "channel": channel, "update": update}
+        record = self._record_alert(alert_type="RENEWAL_INTENT", severity="HIGH", message=msg, metadata=meta)
+        record["status"] = self._post_team_webhook(msg, meta)
+        return record
+
     def send_maintenance_emergency_alert(
         self,
         ticket_id: str,

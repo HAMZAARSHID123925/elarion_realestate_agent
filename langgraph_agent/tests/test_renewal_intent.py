@@ -102,6 +102,15 @@ class TestIntentClassifier:
 from app.core_workflows.rent_renewal.renewal_intent.notifications import notify_manager_of_renewal_intent
 
 
+@pytest.fixture
+def _offline_notifications():
+    """No open request, no DB merge, no webhook (P4-4 added those steps)."""
+    base = "app.core_workflows.rent_renewal.renewal_intent.notifications"
+    with patch(f"{base}.repository.get_open_manager_notification", new_callable=AsyncMock, return_value=None),          patch(f"{base}.repository.merge_manager_notification", new_callable=AsyncMock, return_value=True),          patch(f"{base}._alert_team", new_callable=AsyncMock, return_value="LOGGED_ONLY"):
+        yield
+
+
+@pytest.mark.usefixtures("_offline_notifications")
 class TestManagerNotificationService:
     """Tests for manager notification and Human-in-the-Loop review task creation."""
 
@@ -128,7 +137,7 @@ class TestManagerNotificationService:
 
             assert result["notification_id"] == 501
             assert result["notification_type"] == "RENEWAL_INTENT_YES"
-            assert result["status"] == "MANAGER_ALERTED"
+            assert result["status"] == "PENDING"
             assert result["details"]["human_decision_pending"] is True
             mock_create.assert_called_once()
 

@@ -24,16 +24,17 @@ async def manager_notification_node(state: RentRenewalState) -> Dict[str, Any]:
     tenant_id = state.get("tenant_id", "T-UNKNOWN")
     lease_id = state.get("lease_id", "L-UNKNOWN")
     property_id = state.get("property_id", "P-UNKNOWN")
-    tenant_name = state.get("tenant_name", "Resident")
-    property_address = state.get("property_address", "Property Unit")
+    tenant_name = state.get("tenant_name") or "Resident"
+    property_address = state.get("property_address") or property_id
     intent = state.get("renewal_intent", "YES")
     tenant_response = state.get("tenant_response", "")
     current_rent = float(state.get("monthly_rent") or 0.0)
-    lease_end_date = str(state.get("lease_end_date", ""))
+    lease_end_date = str(state.get("lease_end_date") or "")
     requested_term = state.get("requested_term_months")
     proposed_rent = state.get("proposed_rent")
 
     notification_id = None
+    updated = False
     try:
         if lease_id and lease_id != "L-UNKNOWN":
             notif_res = await notify_manager_of_renewal_intent(
@@ -48,8 +49,11 @@ async def manager_notification_node(state: RentRenewalState) -> Dict[str, Any]:
                 lease_end_date=lease_end_date,
                 requested_term=requested_term,
                 proposed_rent=proposed_rent,
+                channel=state.get("request_channel"),
+                contact=state.get("request_contact"),
             )
             notification_id = notif_res.get("notification_id")
+            updated = bool(notif_res.get("updated"))
     except Exception as e:
         logger.error("Error creating manager notification for lease %s: %s", lease_id, e)
 
@@ -63,7 +67,7 @@ async def manager_notification_node(state: RentRenewalState) -> Dict[str, Any]:
     return {
         "renewal_status": status,
         "manager_notification_id": notification_id,
-        "manager_notification_status": "CREATED" if notification_id else "FAILED",
+        "manager_notification_status": ("UPDATED" if updated else "CREATED") if notification_id else "FAILED",
         "notification_status": "manager_task_created" if notification_id else "manager_task_failed",
         "logs": logs,
     }

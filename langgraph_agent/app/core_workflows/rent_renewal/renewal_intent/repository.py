@@ -129,3 +129,43 @@ async def get_latest_intent(lease_id: str) -> Optional[Dict[str, Any]]:
             """, (lease_id,))
             row = await cur.fetchone()
     return row
+
+
+OPEN_NOTIFICATION_STATUSES = ("PENDING", "INFO_REQUESTED")
+
+
+async def get_open_manager_notification(lease_id: str) -> Optional[Dict[str, Any]]:
+    """The lease's renewal request still waiting for the manager, if any (P4-4)."""
+    db_url = _get_db_url()
+    async with await psycopg.AsyncConnection.connect(db_url) as conn:
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute("""
+                SELECT * FROM manager_notifications
+                WHERE lease_id = %s AND status = ANY(%s)
+                  AND notification_type IN ('RENEWAL_INTENT_YES', 'RENEWAL_NEGOTIATION')
+                ORDER BY created_at DESC
+                LIMIT 1;
+            """, (lease_id, list(OPEN_NOTIFICATION_STATUSES)))
+            return await cur.fetchone()
+
+
+async def merge_manager_notification(notification_id: int, details: Dict[str, Any],
+                                     status: Optional[str] = None,
+                                     notification_type: Optional[str] = None,
+                                     title: Optional[str] = None) -> bool:
+    """Merges keys into details (jsonb ||) and optionally sets status/type/title."""
+    db_url = _get_db_url()
+    async with await psycopg.AsyncConnection.connect(db_url) as conn:
+        async with conn.cursor() as cur:
+            await cur.execute("""
+                UPDATE manager_notifications
+                SET details = COALESCE(details, '{}'::jsonb) || %s::jsonb,
+                    status = COALESCE(%s, status),
+                    notification_type = COALESCE(%s, notification_type),
+                    title = COALESCE(%s, title),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE notification_id = %s;
+            """, (json.dumps(details, default=str), status, notification_type, title, notification_id))
+            updated = cur.rowcount
+        await conn.commit()
+    return bool(updated)

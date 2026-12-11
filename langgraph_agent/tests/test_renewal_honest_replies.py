@@ -65,6 +65,18 @@ class World:
         monkeypatch.setattr(icn, "record_renewal_intent", record)
         monkeypatch.setattr(icn, "classify_renewal_intent", classify)
         monkeypatch.setattr(notif.repository, "create_manager_notification", create)
+        async def _none(*a, **k):
+            return None
+
+        async def _true(*a, **k):
+            return True
+
+        async def _logged(*a, **k):
+            return "LOGGED_ONLY"
+
+        monkeypatch.setattr(notif.repository, "get_open_manager_notification", _none)
+        monkeypatch.setattr(notif.repository, "merge_manager_notification", _true)
+        monkeypatch.setattr(notif, "_alert_team", _logged)
 
     async def turn(self, text, intent=None, profile=KNOWN, prev=None, thread="t"):
         if intent:
@@ -168,3 +180,22 @@ async def test_lease_lookup_failure_is_handed_off(world):
     world.lease_error = "connection refused"
     out = await world.turn("renew my lease please")
     _handoff(out, "lease_unavailable")
+
+
+@pytest.mark.asyncio
+async def test_second_yes_updates_the_open_request(world, monkeypatch):
+    async def open_row(lease_id):
+        return {"notification_id": 77, "notification_type": "RENEWAL_INTENT_YES", "details": {"messages": []}}
+
+    monkeypatch.setattr(notif.repository, "get_open_manager_notification", open_row)
+    out = await world.turn("yes, renew please", "YES")
+    assert world.notifications == []  # no duplicate request
+    assert "added this to your open renewal request" in out["final_response"]
+    assert NOTIFIED in out["final_response"]
+
+
+@pytest.mark.asyncio
+async def test_the_request_records_the_tenants_channel(world):
+    await world.turn("yes", "YES")
+    details = world.notifications[0]["details"]
+    assert details["reply_channel"] == "whatsapp" and details["reply_contact"] == "923710151072"

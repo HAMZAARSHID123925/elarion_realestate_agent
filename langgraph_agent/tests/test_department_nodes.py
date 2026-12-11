@@ -56,6 +56,18 @@ def renewal_graph(monkeypatch):
     monkeypatch.setattr(dn, "load_active_lease", fake_lease)
     monkeypatch.setattr(icn, "record_renewal_intent", fake_record)
     monkeypatch.setattr(notif.repository, "create_manager_notification", fake_create)
+    async def _none(*a, **k):
+        return None
+
+    async def _true(*a, **k):
+        return True
+
+    async def _logged(*a, **k):
+        return "LOGGED_ONLY"
+
+    monkeypatch.setattr(notif.repository, "get_open_manager_notification", _none)
+    monkeypatch.setattr(notif.repository, "merge_manager_notification", _true)
+    monkeypatch.setattr(notif, "_alert_team", _logged)
     return graph
 
 

@@ -341,6 +341,9 @@ def _renewal_outcome(result: Dict[str, Any]) -> tuple[str, Optional[str]]:
     ends = nice_date(result.get("lease_end_date"))
 
     if status == "PENDING_MANAGER_REVIEW" and result.get("manager_notification_id"):
+        if result.get("manager_notification_status") == "UPDATED":
+            return (f"Thanks, {name}. I've added this to your open renewal request for {address}, and your "
+                    "property manager has been notified. They'll reply to you here."), None
         if result.get("renewal_intent") == "NEGOTIATION":
             return (f"Thanks, {name}. I've recorded that you'd like to discuss the renewal terms for "
                     f"{address}, and your property manager has been notified. They'll review your request "
@@ -407,6 +410,9 @@ async def run_rent_renewal(state: PipelineState, config: RunnableConfig) -> Dict
     # renewal conversation (an old notification id, a stale status) leaks in.
     for key in _RENEWAL_CARRY_KEYS + _RENEWAL_TURN_KEYS:
         sub_input[key] = prev.get(key) if key in _RENEWAL_CARRY_KEYS else None
+
+    sub_input["request_channel"] = getattr(request, "channel", None)
+    sub_input["request_contact"] = request.user_id
 
     user_profile = state.get("user_profile") or {}
     if user_profile.get("status") == "known":
