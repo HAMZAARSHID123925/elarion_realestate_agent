@@ -11,7 +11,7 @@ import time
 import asyncio
 import inspect
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Callable, Dict, Any, List, Optional
 
 from app.jobs.locks import job_lock_manager, JobAlreadyRunningError
@@ -40,7 +40,7 @@ class JobRunner:
         Executes a background job with concurrency locking, retries, and durable DLQ recording.
         """
         start_time = time.perf_counter()
-        started_at = datetime.utcnow().isoformat()
+        started_at = datetime.now(timezone.utc).isoformat()
         attempts = 0
         last_error = None
 
@@ -63,7 +63,7 @@ class JobRunner:
                             "status": "SUCCESS",
                             "attempts": attempts,
                             "started_at": started_at,
-                            "finished_at": datetime.utcnow().isoformat(),
+                            "finished_at": datetime.now(timezone.utc).isoformat(),
                             "duration_ms": round(duration_ms, 2),
                             "result_summary": result if isinstance(result, dict) else str(result),
                             "error": None
@@ -85,7 +85,7 @@ class JobRunner:
 
                 # All retries exhausted -> Persist to Durable PostgreSQL Dead-Letter Sink
                 duration_ms = (time.perf_counter() - start_time) * 1000
-                failed_at = datetime.utcnow().isoformat()
+                failed_at = datetime.now(timezone.utc).isoformat()
 
                 dlq_record = await dead_letter_repository.create_dead_letter_record(
                     job_name=job_name,

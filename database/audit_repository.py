@@ -9,7 +9,7 @@ import os
 import json
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 import psycopg
@@ -63,7 +63,7 @@ class AuditRepository:
         if request_id:
             detail_text = f"[{request_id}] {details}"
 
-        now_iso = datetime.utcnow().isoformat()
+        now_iso = datetime.now(timezone.utc).isoformat()
         record = {
             "log_id": len(self._fallback_memory) + 1,
             "action": action,

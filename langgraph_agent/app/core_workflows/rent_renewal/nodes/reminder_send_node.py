@@ -3,7 +3,7 @@ Reminder Send Node — Workflow #4.
 Renders tailored renewal reminder message and dispatches it via channel.
 """
 import logging
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from typing import Dict, Any
 
 from app.core_workflows.rent_renewal.state import RentRenewalState
@@ -55,7 +55,7 @@ async def renewal_reminder_send_node(state: RentRenewalState) -> Dict[str, Any]:
 
     reminder_type = f"LEASE_EXPIRY_{expiry_stage}" if expiry_stage != "EXPIRED" else "LEASE_EXPIRED"
     curr_count = state.get("reminder_count", 0) + 1
-    now_iso = datetime.now().isoformat()
+    now_iso = datetime.now(timezone.utc).isoformat()
 
     logs.append(
         f"[renewal_reminder_send_node] Dispatched {reminder_type} to {tenant_contact} "

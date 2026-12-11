@@ -12,7 +12,7 @@ Alerts for people (1, 2, 4) are posted to TEAM_ALERT_WEBHOOK_URL
 """
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ class AlertService:
             "severity": severity,
             "message": message,
             "metadata": metadata,
-            "dispatched_at": datetime.utcnow().isoformat(),
+            "dispatched_at": datetime.now(timezone.utc).isoformat(),
             "status": "DISPATCHED"
         }
         self._alert_history.append(alert_record)

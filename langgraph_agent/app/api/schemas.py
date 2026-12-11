@@ -2,7 +2,7 @@
 Pydantic Request and Response Schemas — Phase 4 & Phase 5.
 """
 from typing import List, Dict, Any, Literal, Optional
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from pydantic import BaseModel, Field
 
 
@@ -12,7 +12,7 @@ class ErrorResponse(BaseModel):
     error: str = Field(description="Error code identifier")
     message: str = Field(description="Human-readable error explanation")
     status_code: int = Field(description="HTTP status code")
-    timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
 # ── Health & Readiness ────────────────────────────────────────────────────────
@@ -21,13 +21,13 @@ class HealthResponse(BaseModel):
     status: str = "healthy"
     service: str = "elarion-core-api"
     version: str = "2.0"
-    timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
 class ReadinessResponse(BaseModel):
     status: str
     database: str
-    timestamp: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
 # ── Tenants ───────────────────────────────────────────────────────────────────

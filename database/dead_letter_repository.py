@@ -11,7 +11,7 @@ import uuid
 import json
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 import psycopg
@@ -100,7 +100,7 @@ class DeadLetterRepository:
         """
         dl_id = dead_letter_id or f"DLQ-{uuid.uuid4().hex[:8].upper()}"
         sanitized_summary = sanitize_payload(payload) if payload is not None else None
-        now_iso = datetime.utcnow().isoformat()
+        now_iso = datetime.now(timezone.utc).isoformat()
         st_at = started_at or now_iso
         fl_at = failed_at or now_iso
 
