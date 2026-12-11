@@ -71,3 +71,16 @@ def test_company_rules_are_used():
 
 def test_partially_paid_still_reminds():
     assert rules.decide(charge(status="PARTIALLY_PAID", balance=5000.0, due_reminder_at=at(0)), at(2)).action == rules.FOLLOWUP
+
+
+def test_followup_interval_uses_the_companys_local_date():
+    """P5-10: a due notice sent at 08:00 on 2 Jan in Auckland is stamped 1 Jan
+    19:00 UTC; on 3 Jan only one local day has passed, so no follow-up yet."""
+    from datetime import datetime, timezone
+    due = date(2027, 1, 1)
+    c = charge(due_date=due, company_timezone="Pacific/Auckland",
+               due_reminder_at=datetime(2027, 1, 1, 19, 0, tzinfo=timezone.utc))
+    assert rules.decide(c, date(2027, 1, 3)).action == rules.NONE
+    assert rules.decide(c, date(2027, 1, 4)).action == rules.FOLLOWUP
+    c["company_timezone"] = "UTC"  # a UTC company sent it on 1 Jan: 2 days on 3 Jan
+    assert rules.decide(c, date(2027, 1, 3)).action == rules.FOLLOWUP

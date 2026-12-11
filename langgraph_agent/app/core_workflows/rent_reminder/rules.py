@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
 
 NONE, PRE_DUE, DUE, FOLLOWUP, ESCALATE, DUE_AND_ESCALATE = (
     "NONE", "PRE_DUE", "DUE", "FOLLOWUP", "ESCALATE", "DUE_AND_ESCALATE")
@@ -31,10 +32,17 @@ class Decision:
     days_overdue: int = 0        # after the grace period, never negative
 
 
-def _d(v: Any) -> Optional[date]:
+def _d(v: Any, tz: Optional[str] = None) -> Optional[date]:
+    """A date; a timezone-aware timestamp becomes the company's local date (a
+    reminder sent 08:00 on 2 Jan in Auckland is stamped 1 Jan 19:00 UTC)."""
     if v is None:
         return None
     if isinstance(v, datetime):
+        if v.tzinfo is not None and tz:
+            try:
+                return v.astimezone(ZoneInfo(tz)).date()
+            except Exception:
+                pass
         return v.date()
     if isinstance(v, date):
         return v
@@ -83,7 +91,8 @@ def decide(charge: Dict[str, Any], today: date) -> Decision:
         return out(NONE, "escalated: with staff")
     if int(charge.get("followup_count") or 0) >= int(r.get("max_followups") or 0):
         return out(NONE, "maximum follow-ups sent")
-    last = _d(charge.get("last_followup_at")) or _d(charge.get("due_reminder_at"))
+    tz = charge.get("company_timezone")
+    last = _d(charge.get("last_followup_at"), tz) or _d(charge.get("due_reminder_at"), tz)
     every = int(r.get("followup_every_days") or 1)
     if last is None or (today - last).days >= every:
         return out(FOLLOWUP, f"{overdue} days overdue")
