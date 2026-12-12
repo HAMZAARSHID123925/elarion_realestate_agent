@@ -1,0 +1,17 @@
+SAMPLE Rent Payment and Late Fee Policy
+This is a SAMPLE policy for the demo company (US), for demonstration only. It is not a real policy and not legal advice.
+
+1. When rent is due
+Rent is due on the 1st day of each month. There is a grace period until 11:59 pm Central time on the 3rd day of the month.
+
+2. Late fees
+If rent is not paid in full by the end of the grace period, a late fee of $75 is charged on the 4th, plus $10 for each additional day it remains unpaid. Late fees are capped at $175 per month.
+
+3. How to pay
+Pay through the online portal by bank transfer (ACH), which is free, or by debit or credit card, which carries a 2.95% processing fee. Checks and money orders made out to the demo company can be dropped at the leasing office. Cash is not accepted.
+
+4. Returned payments
+A returned payment (for example a bounced check or a reversed ACH payment) has a $35 fee, and the late fee applies as if the rent had not been paid. After two returned payments in 12 months, rent must be paid by certified funds such as a money order or cashier's check.
+
+5. Partial payments and payment plans
+Partial payments are accepted only with a written payment plan agreed with the leasing office. If you expect to be late, contact the office before the 5th of the month to discuss a payment plan.
