@@ -205,6 +205,12 @@ async def run_ticket_status(state: PipelineState, config: RunnableConfig) -> Dic
     profile = state.get("user_profile") or {}
     tenant_id = profile.get("user_id")
     asked_for = ticket_id_in(request.raw_text)
+    from app.account_status import UNKNOWN_SENDER_REPLY, overall_status_reply, wants_overall_status
+    if wants_overall_status(request.raw_text):
+        reply = (await overall_status_reply(tenant_id, profile.get("name")) if tenant_id and profile.get("status") == "known"
+                 else UNKNOWN_SENDER_REPLY)
+        return {"active_department": None, "department_result": None, "final_response": reply,
+                "escalation": None, "handled_by": "account_status"}
     try:
         raw = await mcp_client.call_tool("get_ticket_status", {"tenant_id": tenant_id, "ticket_id": asked_for or ""})
         data = _json.loads(raw) if raw else {}

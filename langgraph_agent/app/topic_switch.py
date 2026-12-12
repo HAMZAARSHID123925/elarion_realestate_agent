@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from app.constants import is_emergency_text, wants_human, wants_ticket_status
+from app.constants import is_emergency_text, wants_human, wants_overall_status, wants_ticket_status
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,7 @@ async def classify_against_workflow(active: str, last_question: Optional[str], t
         return TopicDecision(True, "emergency", "emergency keywords")
     if wants_human(low):
         return TopicDecision(True, "handoff", "asked for a person")
-    if active == "maintenance" and wants_ticket_status(low):
+    if (active == "maintenance" and wants_ticket_status(low)) or wants_overall_status(low):
         return TopicDecision(True, "status", "status question")
     if active != "faq" and any(k in low for k in _FAQ_SWITCH):
         return TopicDecision(True, "faq", "FAQ keywords")

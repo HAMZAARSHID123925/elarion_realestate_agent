@@ -182,6 +182,12 @@ def wants_ticket_status(text: Optional[str]) -> bool:
     return bool(_ANY_UPDATE_RE.search(t)) and not _OTHER_TOPICS_RE.search(t)
 
 
+def wants_overall_status(text: Optional[str]) -> bool:
+    """P6-7: a general status question (tickets, rent and renewal in one reply)."""
+    from app.account_status import wants_overall_status as _w
+    return _w(text)
+
+
 def ticket_id_in(text: Optional[str]) -> Optional[str]:
     m = TICKET_ID_RE.search(text or "")
     return ("TKT-" + m.group(1)[4:].lower()) if m else None

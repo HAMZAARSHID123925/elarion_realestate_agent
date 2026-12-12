@@ -27,7 +27,7 @@ import uuid
 import logging
 from dataclasses import dataclass
 
-from app.constants import is_emergency_text, wants_human, wants_ticket_status
+from app.constants import is_emergency_text, wants_human, wants_overall_status, wants_ticket_status
 from typing import Dict, Any, Optional
 
 from langchain_core.runnables import RunnableConfig
@@ -94,7 +94,7 @@ def entry_router(state: PipelineState) -> str:
         is_emergency_switch = is_emergency_text(raw_text)
         is_handoff_switch = wants_human(raw_text)
         # "any update?" mid-renewal is about the renewal; mid-maintenance it's a ticket lookup
-        is_status_switch = active == "maintenance" and wants_ticket_status(raw_text)
+        is_status_switch = (active == "maintenance" and wants_ticket_status(raw_text)) or wants_overall_status(raw_text)
 
         if not (is_faq_switch or is_emergency_switch or is_handoff_switch or is_status_switch):
             logger.info(f"entry_router: Resuming active workflow for department: {active}")
@@ -220,7 +220,7 @@ async def invoke_pipeline(
 
     pending = await pending_vendor_approval(graph, config)
     if pending is not None:
-        if is_emergency_text(raw_text) or wants_ticket_status(raw_text):
+        if is_emergency_text(raw_text) or wants_ticket_status(raw_text) or wants_overall_status(raw_text):
             side = {"configurable": {"thread_id": f"{config['configurable']['thread_id']}:while-paused:{uuid.uuid4().hex[:8]}"}}
             result = await graph.ainvoke(turn_input, side)
             return result, side
