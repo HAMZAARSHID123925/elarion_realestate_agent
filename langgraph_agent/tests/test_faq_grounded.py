@@ -166,3 +166,16 @@ def test_real_question_not_in_documents_is_handed_off():
 def test_other_company_never_gets_these_documents():
     out = _graph_turn("C-DEFAULT", "How much is the pet deposit?")
     assert out["escalate"] is True and out["coverage"] == "no_documents" and "$400" not in out["final_response"]
+
+
+def test_llm_has_room_to_reason_and_answer():
+    from app.core_workflows.faq.nodes import common
+    assert common.get_llm().max_tokens >= 1200   # P6-12: 400 cut longer answers off mid-JSON
+
+
+@dev
+def test_real_partly_covered_question_is_not_cut_off():
+    from app.department_nodes import FAQ_UNAVAILABLE_REPLY
+    out = _graph_turn("C-DEMO-US", "How much is the pet deposit, and can I keep a pet snake?")
+    assert out["final_response"] != FAQ_UNAVAILABLE_REPLY and "$400" in out["final_response"]
+    assert "(Source" in out["final_response"]

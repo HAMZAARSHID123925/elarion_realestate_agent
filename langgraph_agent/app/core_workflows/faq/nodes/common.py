@@ -22,6 +22,7 @@ from langchain_groq import ChatGroq
 logger = logging.getLogger(__name__)
 
 CONFIDENCE_THRESHOLD = 0.58  # P6-4: drops clearly unrelated text; rag_generate_node decides coverage
+FAQ_MAX_TOKENS = 1500
 TOP_K = 6                     # design doc section 4 -- retriever top-k (4-6)
 
 PINECONE_INDEX_NAME = os.getenv("PINECONE_INDEX_NAME", "elarion-faq")
@@ -37,7 +38,10 @@ GEMINI_EMBEDDING_DIMENSION = 768
 def get_llm():
     """Same convention as maintenance/nodes/common.py -- Groq, temperature 0."""
     model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-    return ChatGroq(model=model_name, temperature=0, max_tokens=400)
+    # P6-12: the reasoning model spends part of max_tokens thinking; at 400 a longer
+    # answer was cut off mid-sentence, its tool-call JSON broke and the tenant got
+    # the "can't look that up" reply. Answers stay short through the prompt.
+    return ChatGroq(model=model_name, temperature=0, max_tokens=FAQ_MAX_TOKENS)
 
 
 # Reuse the same rate limiter as the rest of the orchestrator, so FAQ's Groq
