@@ -21,7 +21,7 @@ from langchain_groq import ChatGroq
 
 logger = logging.getLogger(__name__)
 
-CONFIDENCE_THRESHOLD = 0.50  # relaxed threshold; subsequent groundedness check validates relevance
+CONFIDENCE_THRESHOLD = 0.58  # P6-4: drops clearly unrelated text; rag_generate_node decides coverage
 TOP_K = 6                     # design doc section 4 -- retriever top-k (4-6)
 
 PINECONE_INDEX_NAME = os.getenv("PINECONE_INDEX_NAME", "elarion-faq")

@@ -1,95 +1,44 @@
 """
-rag_retrieve_node -- design doc section 4 / 7.2.
+rag_retrieve_node (P6-4): searches ONLY the asking tenant's company knowledge
+base (app.knowledge.store, the company's own Pinecone namespace).
 
-Embeds the query with Gemini, queries Pinecone (hybrid-ready, metadata filterable),
-and computes the confidence gate: similarity threshold + an LLM self-check
-("is this fully supported?"). This node sets confidence_score, which the graph's
-conditional edge (design doc section 7.3) uses to decide escalate vs rag_generate.
+No documents for the company, or nothing close enough, means no answer: the
+graph goes straight to compose_response, which hands the question to staff.
+Whether the excerpts that were found really answer the question is decided in
+rag_generate_node, together with the answer.
 
-Never touches the property/MCP data source -- design doc section 1: policy answers
-never come from MCP, property data never comes from RAG.
+Never touches property listings: policy answers never come from listings, and
+listings never come from the knowledge base.
 """
 import logging
-from app.core_workflows.faq.state import FAQState, RetrievedChunk
-from app.core_workflows.faq.schemas import GroundednessCheck
-from app.core_workflows.faq.nodes.common import (
-    get_embedding_client,
-    get_pinecone_index,
-    structured_call,
-    CONFIDENCE_THRESHOLD,
-    TOP_K,
-    PINECONE_NAMESPACE,
-    GEMINI_EMBEDDING_DIMENSION,
-)
+
+from app.core_workflows.faq.state import FAQState
+from app.core_workflows.faq.nodes.common import CONFIDENCE_THRESHOLD, TOP_K
+from app.knowledge import store
 
 logger = logging.getLogger(__name__)
 
-GROUNDEDNESS_PROMPT = """You are checking whether the retrieved policy excerpts below
-fully support answering the tenant's question. Do not use outside knowledge.
 
-Question: {query}
-
-Retrieved excerpts:
-{context}
-"""
+def search_text(state: FAQState) -> str:
+    """A short follow-up ("and for cats?") is searched together with the question before it."""
+    query = state["user_query"]
+    prev = state.get("previous_question")
+    return f"{prev} {query}" if prev else query
 
 
 async def rag_retrieve_node(state: FAQState) -> dict:
-    query = state["user_query"]
-
-    embedder = get_embedding_client()
-    index = get_pinecone_index()
-
-    query_vector = await embedder.aembed_query(query, output_dimensionality=GEMINI_EMBEDDING_DIMENSION)
-
-    results = index.query(
-        vector=query_vector,
-        top_k=TOP_K,
-        namespace=PINECONE_NAMESPACE,
-        include_metadata=True,
-    )
-
-    chunks: list[RetrievedChunk] = []
-    for match in results.get("matches", []):
-        meta = match.get("metadata", {})
-        chunks.append(
-            RetrievedChunk(
-                text=meta.get("text", ""),
-                source=meta.get("source", "unknown"),
-                section=meta.get("section"),
-                score=match.get("score", 0.0),
-            )
-        )
-
-    top_score = chunks[0]["score"] if chunks else 0.0
-
-    if not chunks or top_score < CONFIDENCE_THRESHOLD:
-        # Below similarity threshold -- skip the LLM self-check, escalate directly.
-        # (design doc section 6, "Answer not in knowledge base")
-        return {
-            "rag_context": chunks,
-            "confidence_score": top_score,
-            "escalate": True,
-            "escalation_reason": "No sufficiently relevant policy content found.",
-        }
-
-    context_text = "\n\n".join(f"[{c['source']} - {c['section'] or 'n/a'}]: {c['text']}" for c in chunks)
-
-    groundedness: GroundednessCheck = await structured_call(
-        [{"role": "user", "content": GROUNDEDNESS_PROMPT.format(query=query, context=context_text)}],
-        GroundednessCheck,
-    )
-
-    if groundedness.is_supported == "no" or groundedness.confidence == "low":
-        return {
-            "rag_context": chunks,
-            "confidence_score": top_score,
-            "escalate": True,
-            "escalation_reason": groundedness.reason,
-        }
-
-    return {
-        "rag_context": chunks,
-        "confidence_score": top_score,
-        "escalate": False,
-    }
+    company = state.get("company_id") or store.default_company_id()
+    chunks = await store.search(company, search_text(state), top_k=TOP_K)
+    if not chunks:
+        has_docs = bool(await store.live_versions(company))
+        why = "not_found" if has_docs else "no_documents"
+        logger.info("[FAQ] %s: no knowledge for %s (%s)", company, state["user_query"][:80], why)
+        return {"rag_context": [], "confidence_score": 0.0, "escalate": True, "coverage": why,
+                "escalation_reason": ("This company has no policy documents yet." if why == "no_documents"
+                                      else "Nothing relevant in the company's documents.")}
+    top = chunks[0]["score"]
+    if top < CONFIDENCE_THRESHOLD:
+        logger.info("[FAQ] %s: closest excerpt %.3f below %.2f", company, top, CONFIDENCE_THRESHOLD)
+        return {"rag_context": chunks, "confidence_score": top, "escalate": True, "coverage": "not_found",
+                "escalation_reason": f"Closest document excerpt too far from the question (score {top:.2f})."}
+    return {"rag_context": chunks, "confidence_score": top, "escalate": False}

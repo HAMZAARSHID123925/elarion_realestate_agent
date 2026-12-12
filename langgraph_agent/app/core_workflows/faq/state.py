@@ -27,6 +27,12 @@ class FAQState(TypedDict):
 
     # Turn input
     user_query: str
+    previous_question: Optional[str]   # the tenant's previous FAQ question, for short follow-ups
+
+    # Whose knowledge base answers (P6-2/P6-4): the tenant's company, never another's
+    company_id: Optional[str]
+    company_name: Optional[str]
+    currency: Optional[str]
 
     # Classification output (structured output, design doc section 2.1 / 7.1)
     intent: Optional[Literal["KNOWLEDGE", "PROPERTY", "MIXED", "UNCLEAR"]]
@@ -37,6 +43,9 @@ class FAQState(TypedDict):
     knowledge_answer: Optional[str]
     escalate: bool
     escalation_reason: Optional[str]
+    coverage: Optional[str]          # full | partial | none | no_documents | not_found
+    not_covered: Optional[str]       # the part of the question the documents don't answer
+    sources: List[Dict[str, Any]]    # [{"title", "section", "doc_id"}] named in the answer
 
     # --- Property path (MCP) ---
     property_filters: Dict[str, Any]        # accumulated slots: location, property_type, budget, bedrooms

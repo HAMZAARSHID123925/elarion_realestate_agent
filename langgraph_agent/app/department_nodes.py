@@ -225,21 +225,60 @@ FAQ_UNAVAILABLE_REPLY = (
 )
 
 
+# Every key of the FAQ subgraph that belongs to one turn. The subgraph shares the
+# pipeline's checkpointer, so a key left out here would come back from the
+# previous turn (e.g. an old answer appended to a property search reply).
+FAQ_TURN_RESET = {
+    "rag_context": [], "confidence_score": None, "knowledge_answer": None, "escalate": False,
+    "escalation_reason": None, "coverage": None, "not_covered": None, "sources": [],
+    "property_filters": {}, "missing_property_fields": [], "mcp_results": None, "recommendation_text": None,
+    "clarify_question": None, "final_response": None, "intent": None, "previous_question": None,
+}
+FOLLOW_UP_WORDS = 8
+
+
+async def faq_context(state: PipelineState) -> Dict[str, Any]:
+    """The asking tenant's company (their own knowledge base) and its currency."""
+    from app.knowledge import store
+    request = state["request"]
+    company_id = await store.resolve_company(state.get("user_profile"), request.channel_metadata)
+    name, currency = None, None
+    try:
+        from app.core_workflows.rent_reminder import ledger
+        import psycopg as _pg
+        from psycopg.rows import dict_row as _dr
+        async with await _pg.AsyncConnection.connect(ledger._url(), row_factory=_dr) as conn:
+            row = await (await conn.execute("SELECT name, currency FROM companies WHERE company_id = %s",
+                                            (company_id,))).fetchone()
+        if row:
+            name, currency = row["name"], row["currency"]
+    except Exception as e:
+        logger.warning("company details for %s unavailable: %s", company_id, e)
+    return {"company_id": company_id, "company_name": name, "currency": currency}
+
+
+def faq_previous_question(state: PipelineState, text: str) -> Optional[str]:
+    """A short follow-up ("and for cats?") right after an FAQ answer is read with that question."""
+    prev = state.get("department_result") or {}
+    if prev.get("faq_turn") and prev.get("user_query") and len(text.split()) <= FOLLOW_UP_WORDS:
+        return prev["user_query"]
+    return None
+
+
 async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
     request = state["request"]
-    sub_graph = await _get_faq_graph()
-
-    sub_input = {
-        "messages": [HumanMessage(content=request.raw_text)],
-        "user_id": request.user_id,
-        "session_id": request.channel_metadata.get("session_id", request.user_id),
-        "user_query": request.raw_text,
-        "rag_context": [],
-        "escalate": False,
-        "property_filters": {},
-        "missing_property_fields": [],
-    }
     try:
+        sub_graph = await _get_faq_graph()
+        ctx = await faq_context(state)
+        sub_input = {
+            **FAQ_TURN_RESET,
+            "messages": [HumanMessage(content=request.raw_text)],
+            "user_id": request.user_id,
+            "session_id": request.channel_metadata.get("session_id", request.user_id),
+            "user_query": request.raw_text,
+            "previous_question": faq_previous_question(state, request.raw_text),
+            **ctx,
+        }
         result = await sub_graph.ainvoke(sub_input, config)
     except Exception as e:
         # The FAQ depends on outside services (embeddings, vector index, LLM).
@@ -256,17 +295,29 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
             ),
         }
 
-    # FAQ answers are always single-turn -- clear active_department after responding.
     final_response = result.get("final_response") or "Let me get back to you on that shortly."
     escalation = None
     if result.get("escalate"):
+        company = ctx.get("company_name") or ctx.get("company_id")
+        why = {"no_documents": "no policy documents on file", "not_found": "nothing relevant in the documents",
+               "none": "the documents don't answer it", "partial": "only partly answered by the documents"}.get(
+            result.get("coverage"), "not answered from the documents")
+        chunks = result.get("rag_context") or []
+        closest = (f"{chunks[0]['source']}" + (f" / {chunks[0]['section']}" if chunks[0].get("section") else "")
+                   + f" (score {chunks[0]['score']:.2f})") if chunks else None
         escalation = make_escalation(
-            FAQ_HANDOFF, f"Question the assistant could not answer: {request.raw_text}",
+            FAQ_HANDOFF, f"Question for {company} not answered by the assistant ({why}): {request.raw_text}",
             department="faq",
+            details={"company_id": ctx.get("company_id"), "coverage": result.get("coverage"),
+                     "closest_document": closest, "not_covered": result.get("not_covered")},
         )
     return {
         "active_department": None,
-        "department_result": result,
+        "department_result": {
+            "faq_turn": True, "user_query": request.raw_text, "company_id": ctx.get("company_id"),
+            "intent": result.get("intent"), "coverage": result.get("coverage"), "escalate": bool(result.get("escalate")),
+            "sources": result.get("sources") or [],
+        },
         "final_response": final_response,
         "escalation": escalation,
         "handled_by": "faq",

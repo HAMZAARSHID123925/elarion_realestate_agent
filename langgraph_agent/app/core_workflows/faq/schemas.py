@@ -4,7 +4,7 @@ Same pattern as maintenance/nodes/common.py -- Pydantic model +
 llm.with_structured_output(Model), so nodes downstream get clean
 fields instead of free text.
 """
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -39,3 +39,16 @@ class PropertySlotExtraction(BaseModel):
     )
     budget: Optional[str] = Field(default=None, description="Budget as stated by the user, e.g. '200 lakhs', '1.5 crore'. Null if not mentioned.")
     bedrooms: Optional[int] = Field(default=None, description="Number of bedrooms requested. Null if not mentioned.")
+
+
+class GroundedAnswer(BaseModel):
+    """P6-4: the answer and the check that it is supported, in one call. The
+    system adds the source names; the model never cites on its own."""
+    coverage: Literal["full", "partial", "none"] = Field(
+        description="full: the excerpts answer the whole question. partial: they answer only part of it. "
+                    "none: they do not answer it (including when they are only on a related topic).")
+    answer: str = Field(description="The answer using only facts stated in the excerpts; empty when coverage is none.")
+    excerpts_used: List[int] = Field(default_factory=list,
+                                     description="Numbers of the excerpts the answer is based on, e.g. [1, 3].")
+    not_covered: Optional[str] = Field(default=None,
+                                       description="When partial: the part of the question the excerpts don't answer.")
