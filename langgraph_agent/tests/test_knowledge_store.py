@@ -127,14 +127,17 @@ def test_ingest_search_replace_isolate_delete():
             await store.ingest_document("C-NOPE", "x.txt", v1, uploaded_by="pytest")
     try:
         asyncio.run(go())
-    finally:
-        from app.core_workflows.faq.nodes.common import get_pinecone_index
-        idx = get_pinecone_index()
-        for cid in (a, b):
-            try:
-                idx.delete(delete_all=True, namespace=store.namespace_for(cid))
-            except Exception:
-                pass
+    finally:  # the database rows are removed even if Pinecone can't be reached
+        try:
+            from app.core_workflows.faq.nodes.common import get_pinecone_index
+            idx = get_pinecone_index()
+            for cid in (a, b):
+                try:
+                    idx.delete(delete_all=True, namespace=store.namespace_for(cid))
+                except Exception:
+                    pass
+        except Exception:
+            pass
         with psycopg.connect(url) as c:
             c.execute("DELETE FROM knowledge_documents WHERE company_id IN (%s, %s)", (a, b))
             c.execute("DELETE FROM companies WHERE company_id IN (%s, %s)", (a, b))
