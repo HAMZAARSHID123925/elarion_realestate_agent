@@ -1,173 +1,62 @@
 """
-Ingestion pipeline -- design doc section 4.
-
-Loads a document (.txt today, .pdf once the client provides real policy PDFs),
-chunks it with simple section-aware, overlapping word chunks, embeds each
-chunk with Gemini, and upserts into Pinecone with citation metadata.
+Knowledge base ingestion CLI (Phase 6): loads policy documents into one
+company's own Pinecone namespace through app.knowledge.store, the same code
+the dashboard upload uses (one document row per file, replace by file name).
 
 Usage (from langgraph_agent/):
-    python -m app.core_workflows.faq.ingestion.ingest --file app/orchestrator/faq/knowledge_base/sample_pet_policy.txt
+    python -m app.core_workflows.faq.ingestion.ingest --env .env.test --company C-DEMO-US \
+        --dir ../database/samples/knowledge/c-demo-us
+    python -m app.core_workflows.faq.ingestion.ingest --env .env.test --company C-DEMO-US --file pets.txt
 
-Requires PINECONE_API_KEY and GOOGLE_API_KEY set in langgraph_agent/.env.
-Creates the Pinecone index on first run if it doesn't exist yet.
+--env is required, so a run never falls back to another environment's database
+or namespace by accident. With .env.test the namespace is kb-<company>-dev.
 """
-import os
-import re
 import argparse
-import logging
+import asyncio
+import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-load_dotenv()
-
-from app.core_workflows.faq.ingestion.config import (
-    CHUNK_SIZE_WORDS,
-    CHUNK_OVERLAP_WORDS,
-    EMBEDDING_DIMENSION,
-    PINECONE_CLOUD,
-    PINECONE_REGION,
-)
-from app.core_workflows.faq.nodes.common import PINECONE_INDEX_NAME, PINECONE_NAMESPACE
-
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
-
-SECTION_HEADER_PATTERN = re.compile(r"^\s*(#+\s*.+|[A-Z][A-Za-z0-9 /&-]{2,60}:?)\s*$")
 
 
-def load_text(file_path: Path) -> str:
-    """Loads .txt today. .pdf support is here and ready for when the client
-    provides real policy PDFs -- no code changes needed at that point,
-    just point --file at the .pdf."""
-    suffix = file_path.suffix.lower()
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--env", required=True, help="env file with DATABASE_URL, GOOGLE_API_KEY, PINECONE_*")
+    ap.add_argument("--company", required=True)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--file", action="append")
+    g.add_argument("--dir")
+    ap.add_argument("--by", default="admin:ingest-cli", help="recorded as uploaded_by and in the audit log")
+    args = ap.parse_args()
 
-    if suffix == ".txt":
-        return file_path.read_text(encoding="utf-8")
+    if not os.path.exists(args.env):
+        sys.exit(f"{args.env} not found")
+    load_dotenv(args.env, override=True)
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-    if suffix == ".pdf":
-        try:
-            from pypdf import PdfReader
-        except ImportError:
-            raise RuntimeError(
-                "pypdf is not installed. Run: pip install pypdf --break-system-packages"
-            )
-        reader = PdfReader(str(file_path))
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
-
-    raise ValueError(f"Unsupported file type: {suffix}. Use .txt or .pdf.")
-
-
-def chunk_text(text: str, source: str) -> list[dict]:
-    """
-    Simple section-aware chunker: tracks the most recent header-looking line
-    so each chunk carries a `section` for citation (design doc section 4),
-    then splits into overlapping word windows within each section.
-
-    This is a first pass, not the full semantic chunker from design doc
-    section 4 -- good enough to validate the pipeline end to end with a
-    .txt file now; swap in a smarter splitter later without touching the
-    rest of the graph.
-    """
-    lines = text.splitlines()
-    current_section = None
-    section_buffer: list[str] = []
-    sections: list[tuple[str | None, str]] = []
-
-    for line in lines:
-        if SECTION_HEADER_PATTERN.match(line.strip()) and len(line.strip()) < 80:
-            if section_buffer:
-                sections.append((current_section, " ".join(section_buffer)))
-                section_buffer = []
-            current_section = line.strip().strip("#: ")
-        else:
-            if line.strip():
-                section_buffer.append(line.strip())
-
-    if section_buffer:
-        sections.append((current_section, " ".join(section_buffer)))
-
-    if not sections:
-        sections = [(None, text)]
-
-    chunks = []
-    for section_name, section_text in sections:
-        words = section_text.split()
-        if not words:
-            continue
-        start = 0
-        while start < len(words):
-            end = start + CHUNK_SIZE_WORDS
-            chunk_words = words[start:end]
-            chunks.append(
-                {
-                    "text": " ".join(chunk_words),
-                    "source": source,
-                    "section": section_name,
-                }
-            )
-            if end >= len(words):
-                break
-            start = end - CHUNK_OVERLAP_WORDS
-
-    return chunks
+    files = [Path(f) for f in args.file] if args.file else sorted(
+        p for p in Path(args.dir).iterdir() if p.suffix.lower() in (".txt", ".pdf"))
+    asyncio.run(_run(args.company, files, args.by))
 
 
-def ensure_index(pc):
-    from pinecone import ServerlessSpec
+async def _run(company: str, files, by: str) -> None:
+    from app.knowledge import store
+    from database.audit_repository import audit_repository
 
-    existing = [idx["name"] for idx in pc.list_indexes()]
-    if PINECONE_INDEX_NAME not in existing:
-        logger.info(f"Creating Pinecone index '{PINECONE_INDEX_NAME}'...")
-        pc.create_index(
-            name=PINECONE_INDEX_NAME,
-            dimension=EMBEDDING_DIMENSION,
-            metric="cosine",
-            spec=ServerlessSpec(cloud=PINECONE_CLOUD, region=PINECONE_REGION),
-        )
-    return pc.Index(PINECONE_INDEX_NAME)
-
-
-def ingest_file(file_path: str):
-    from pinecone import Pinecone
-    from app.core_workflows.faq.nodes.common import get_embedding_client
-
-    path = Path(file_path)
-    if not path.exists():
-        raise FileNotFoundError(file_path)
-
-    pinecone_key = os.getenv("PINECONE_API_KEY")
-    if not pinecone_key:
-        raise RuntimeError("PINECONE_API_KEY is not set in langgraph_agent/.env")
-
-    text = load_text(path)
-    chunks = chunk_text(text, source=path.name)
-    logger.info(f"Loaded {path.name} -> {len(chunks)} chunks")
-
-    embedder = get_embedding_client()
-    pc = Pinecone(api_key=pinecone_key)
-    index = ensure_index(pc)
-
-    vectors = []
-    for i, chunk in enumerate(chunks):
-        vector = embedder.embed_query(chunk["text"], output_dimensionality=EMBEDDING_DIMENSION)
-        vectors.append(
-            {
-                "id": f"{path.stem}-{i}",
-                "values": vector,
-                "metadata": {
-                    "text": chunk["text"],
-                    "source": chunk["source"],
-                    "section": chunk["section"] or "",
-                },
-            }
-        )
-
-    index.upsert(vectors=vectors, namespace=PINECONE_NAMESPACE)
-    logger.info(f"Upserted {len(vectors)} vectors into '{PINECONE_INDEX_NAME}' (namespace='{PINECONE_NAMESPACE}')")
+    print(f"company {company} -> namespace {store.namespace_for(company)}")
+    for path in files:
+        out = await store.ingest_document(company, path.name, path.read_bytes(), uploaded_by=by,
+                                          content_type="application/pdf" if path.suffix.lower() == ".pdf" else "text/plain")
+        doc, prev = out["document"], out["replaced"]
+        action = "KNOWLEDGE_DOC_REPLACED" if prev else "KNOWLEDGE_DOC_UPLOADED"
+        await audit_repository.create_audit_log(
+            action=action, actor=by, details=f"{company}: {doc['title']} ({doc['filename']}), {doc['chunk_count']} chunks",
+            before_state=prev, after_state=doc)
+        print(f"  {'replaced' if prev else 'added'} #{doc['doc_id']} v{doc['version']} {doc['filename']}: "
+              f"{doc['title']} ({doc['chunk_count']} chunks)")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--file", required=True, help="Path to a .txt or .pdf policy document")
-    args = parser.parse_args()
-    ingest_file(args.file)
+    main()
