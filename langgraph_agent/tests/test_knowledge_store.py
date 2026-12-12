@@ -52,7 +52,7 @@ def test_extract_text_txt_pdf_and_refusals():
     assert "Guests may stay" in store.extract_text("g.pdf", tiny_pdf("Guests may stay up to 14 nights per visit."))
     for name, data, msg in [("a.docx", b"x" * 50, ".txt or .pdf"), ("a.txt", b"", "empty"),
                             ("a.txt", b"   \n  ", "No readable text"),
-                            ("a.txt", b"x" * (store.MAX_UPLOAD_BYTES + 1), "5 MB"),
+                            ("a.txt", b"x" * (store.MAX_UPLOAD_BYTES + 1), "1.5 MB"),
                             ("a.pdf", b"not a pdf at all, really not", "could not be read")]:
         with pytest.raises(store.KnowledgeError, match=msg):
             store.extract_text(name, data)

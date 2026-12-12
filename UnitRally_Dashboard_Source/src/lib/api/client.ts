@@ -29,7 +29,7 @@ export function setAuthToken(token: string | null) {
   authToken = token;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
@@ -40,11 +40,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'TimeoutError') {
-      throw new ApiError(path, null, `The backend took too long to answer (over ${TIMEOUT_MS / 1000} s).`);
+      throw new ApiError(path, null, `The backend took too long to answer (over ${timeoutMs / 1000} s).`);
     }
     throw new ApiError(path, null, 'Could not reach the backend. Is FastAPI running?');
   }
@@ -69,7 +69,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const apiGet = <T>(path: string) => request<T>('GET', path);
-export const apiPost = <T>(path: string, body?: unknown) => request<T>('POST', path, body);
+export const apiPost = <T>(path: string, body?: unknown, timeoutMs?: number) => request<T>('POST', path, body, timeoutMs);
 export const apiPatch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, body);
 export const apiPut = <T>(path: string, body?: unknown) => request<T>('PUT', path, body);
 export const apiDelete = <T>(path: string) => request<T>('DELETE', path);

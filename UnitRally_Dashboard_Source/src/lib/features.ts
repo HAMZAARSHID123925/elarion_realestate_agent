@@ -25,7 +25,7 @@ export const liveFeatures = {
  * Routes whose page reads real data. Every other route shows a "Demo data" label.
  * Add a route here when its page is connected (that also removes its label).
  */
-export const connectedRoutes: ReadonlySet<string> = new Set(['/', '/maintenance', '/conversations', '/approvals', '/properties', '/leasing', '/rent']);
+export const connectedRoutes: ReadonlySet<string> = new Set(['/', '/maintenance', '/conversations', '/approvals', '/properties', '/leasing', '/rent', '/knowledge']);
 
 /** Neutral stand-in for the top-bar profile until JWT login exists. */
 export const placeholderUser = { initials: 'A', short: 'Admin' };

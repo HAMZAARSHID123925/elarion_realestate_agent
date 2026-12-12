@@ -27,7 +27,7 @@ from psycopg.rows import dict_row
 logger = logging.getLogger(__name__)
 
 DEFAULT_COMPANY_ID = "C-DEFAULT"
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_UPLOAD_BYTES = 1_500_000  # fits the API's 2 MB request limit once base64-encoded
 MAX_TEXT_CHARS = 300_000
 ALLOWED_SUFFIXES = (".txt", ".pdf")
 CHUNK_WORDS = 220
@@ -134,7 +134,7 @@ def extract_text(filename: str, data: bytes) -> str:
     if not data:
         raise KnowledgeError("The file is empty.")
     if len(data) > MAX_UPLOAD_BYTES:
-        raise KnowledgeError("The file is larger than 5 MB.")
+        raise KnowledgeError("The file is larger than 1.5 MB. Split it into smaller documents.")
     if name.endswith(".txt"):
         try:
             text = data.decode("utf-8-sig")

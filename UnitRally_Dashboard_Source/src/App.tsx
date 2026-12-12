@@ -9,6 +9,7 @@ import Approvals from '@/pages/Approvals';
 import Conversations from '@/pages/Conversations';
 import Maintenance from '@/pages/Maintenance';
 import RentReminders from '@/pages/RentReminders';
+import Knowledge from '@/pages/Knowledge';
 import Leasing from '@/pages/Leasing';
 import Properties from '@/pages/Properties';
 import Vendors from '@/pages/Vendors';
@@ -34,6 +35,7 @@ function Routed() {
           <Route path="/vendors" element={<Vendors />} />
           <Route path="/reports" element={<Reports />} />
           <Route path="/automations" element={<Automations />} />
+          <Route path="/knowledge" element={<Knowledge />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Overview />} />
         </Routes>

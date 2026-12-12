@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Building2, CheckCircle2, HardHat, KeyRound, LayoutDashboard, MessagesSquare, Settings, Wrench, Zap, BellRing,
+  Activity, BarChart3, BookOpen, Building2, CheckCircle2, HardHat, KeyRound, LayoutDashboard, MessagesSquare, Settings, Wrench, Zap, BellRing,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +25,7 @@ export const nav: NavGroup[] = [
   ] },
   { label: 'Setup', items: [
     { to: '/automations', label: 'Automations', icon: Zap },
+    { to: '/knowledge', label: 'Knowledge base', icon: BookOpen, short: 'Knowledge' },
     { to: '/settings', label: 'Settings', icon: Settings },
   ] },
 ];
