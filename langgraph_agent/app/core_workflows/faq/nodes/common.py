@@ -50,21 +50,82 @@ except ImportError:
     groq_queue = None
 
 
+RETRY_NOTE = ("Reply only by calling the {name} tool, filling every required field with exactly the allowed "
+              "values. Required fields: {fields}.")
+
+
+def _failed_generation(err: Exception):
+    """The JSON arguments Groq rejected (tool_use_failed), if the error carries them."""
+    import json
+    import re
+    text = str(err)
+    if "tool_use_failed" not in text:
+        return None
+    m = re.search(r"'failed_generation': '(.*)'\}\}\s*$", text, re.S) or re.search(r'"failed_generation": "(.*)"\}\}', text, re.S)
+    raw = m.group(1) if m else ""
+    raw = raw.encode().decode("unicode_escape") if "\\n" in raw else raw
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+    return data.get("arguments", data) if isinstance(data, dict) else None
+
+
+def repair_arguments(args: dict, schema: type[BaseModel]):
+    """P6-10: the model sometimes puts a valid value under the wrong key
+    ({"full": "none"} for coverage="none"). A missing required Literal field is
+    filled only from a value that is exactly one of its allowed options; anything
+    else is not guessed and returns None."""
+    from typing import get_args, get_origin
+    fixed = dict(args)
+    for name, field in schema.model_fields.items():
+        if name in fixed or not field.is_required():
+            continue
+        if get_origin(field.annotation) is not Literal:
+            return None
+        allowed = set(get_args(field.annotation))
+        found = [k for k, v in fixed.items() if k not in schema.model_fields and v in allowed]
+        if len(found) != 1:
+            return None
+        fixed[name] = fixed.pop(found[0])
+    try:
+        return schema.model_validate({k: v for k, v in fixed.items() if k in schema.model_fields})
+    except Exception:
+        return None
+
+
 async def structured_call(prompt_messages, schema: type[BaseModel]):
     """
     Single shared helper: run a structured-output LLM call through the
     rate limiter if available, otherwise directly. Every node that needs
     structured output (classify_intent, groundedness check, slot extraction)
     goes through this one function.
+
+    P6-10: a malformed tool call (tool_use_failed) is repaired when the only
+    problem is a misnamed field, otherwise asked once more with a reminder; a
+    second failure is raised (run_faq then hands off honestly).
     """
     llm = get_llm().with_structured_output(schema)
 
-    async def _call():
-        return await llm.ainvoke(prompt_messages)
+    async def _call(messages):
+        if HAS_GROQ_QUEUE and groq_queue is not None:
+            return await groq_queue.call(lambda: llm.ainvoke(messages))
+        return await llm.ainvoke(messages)
 
-    if HAS_GROQ_QUEUE and groq_queue is not None:
-        return await groq_queue.call(_call)
-    return await _call()
+    try:
+        return await _call(prompt_messages)
+    except Exception as e:
+        args = _failed_generation(e)
+        if args is None and "tool_use_failed" not in str(e):
+            raise
+        repaired = repair_arguments(args, schema) if isinstance(args, dict) else None
+        if repaired is not None:
+            logger.warning("[FAQ] repaired a malformed %s tool call: %s", schema.__name__, args)
+            return repaired
+        logger.warning("[FAQ] %s tool call failed (%s); asking once more", schema.__name__, str(e)[:200])
+        fields = ", ".join(n for n, f in schema.model_fields.items() if f.is_required())
+        note = {"role": "system", "content": RETRY_NOTE.format(name=schema.__name__, fields=fields)}
+        return await _call(list(prompt_messages) + [note])
 
 
 def get_embedding_client():
