@@ -21,13 +21,11 @@ if project_root not in sys.path:
 
 from app.pipeline import invoke_pipeline, resume_pipeline
 from app.core_workflows.maintenance.mcp_client import mcp_client as maintenance_mcp
-from app.core_workflows.faq.mcp_client import property_mcp_client as faq_mcp
 
 async def main():
     print("Starting up and connecting to tools... Please wait.")
     try:
         await maintenance_mcp.connect()
-        await faq_mcp.connect()
     except Exception as e:
         print(f"Warning: Failed to connect to one or more MCP servers: {e}")
         print("Workflows that require those MCP tools may fail.")
@@ -86,7 +84,6 @@ async def main():
                 print(f"Error: {e}")
     finally:
         await maintenance_mcp.disconnect()
-        await faq_mcp.disconnect()
 
 if __name__ == "__main__":
     try:

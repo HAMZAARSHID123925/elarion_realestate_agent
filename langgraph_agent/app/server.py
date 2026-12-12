@@ -100,8 +100,8 @@ async def lifespan(app: FastAPI):
 
 def _mcp_clients():
     from app.core_workflows.maintenance.mcp_client import mcp_client as maintenance_mcp
-    from app.core_workflows.faq.mcp_client import property_mcp_client as faq_mcp
-    return (("maintenance", maintenance_mcp), ("FAQ", faq_mcp))
+    # P6-6: the FAQ searches listings on Neon; the property-search MCP server is no longer started.
+    return (("maintenance", maintenance_mcp),)
 
 
 async def connect_mcp_clients() -> None:
