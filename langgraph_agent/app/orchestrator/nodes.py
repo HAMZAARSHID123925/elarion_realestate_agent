@@ -6,6 +6,8 @@ from app.constants import (
     is_emergency_text, wants_human, normalize_urgency, URGENCY_LOW, URGENCY_MEDIUM, URGENCY_HIGH, URGENCY_EMERGENCY,
     wants_ticket_status,
     wants_overall_status,
+    is_policy_question,
+    is_info_question,
 )
 from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field
@@ -192,11 +194,11 @@ Return ONLY a valid JSON object with exact structure:
 
 Intent Rules:
 - "maintenance": repairs, leaks, broken items, locks, AC, plumbing, paint, damage, electrical, appliances, internet/wifi, router, cable, anything not working or malfunctioning.
-- "faq": questions about rules, hours, parking, policies, deposits, building info.
+- "faq": questions about rules, hours, parking, policies, deposits, fees and late-fee rules, notice periods, contact numbers, building info.
 - "rent_renewal": the tenant wants to renew, extend or end their current lease, or asks about renewal terms.
 - "rent_reminder": the tenant replies about overdue/late rent or a rent reminder (e.g. "I will pay on Friday").
 - "leasing": finding properties, lease terms, availability.
-- "billing": payments, receipts, balances, late fees.
+- "billing": the tenant's OWN payments, receipts and balance ("how much do I owe?", "I paid").
 - "general": ONLY simple greetings with NO issue or request (e.g. "hi", "hello", "good morning"), introducing oneself with name or unit number, "thank you", or unrelated chit-chat.
 
 Entity Extraction Rules:
@@ -250,6 +252,16 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
         if rent_intent and intent in ("general", "leasing", "billing", "faq"):
             logger.info(f"classify_and_extract_node: Overriding intent {intent!r} -> {rent_intent!r} (keyword match)")
             intent = rent_intent
+
+        # P6-11: a question about a rule, fee or notice period is answered from the
+        # policy documents, not by the rent or renewal workflow; an information
+        # question the classifier called "general" goes to the FAQ, not the greeting.
+        if intent in ("rent_reminder", "rent_renewal", "billing") and is_policy_question(raw_lower):
+            logger.info(f"classify_and_extract_node: {intent!r} -> 'faq' (policy question)")
+            intent = "faq"
+        elif intent == "general" and is_info_question(raw_lower):
+            logger.info("classify_and_extract_node: 'general' -> 'faq' (information question)")
+            intent = "faq"
 
         # Canonical labels: low | medium | high | emergency (app/constants.py)
         urgency = normalize_urgency(data.get("urgency"), default=URGENCY_LOW)

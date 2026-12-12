@@ -182,6 +182,32 @@ def wants_ticket_status(text: Optional[str]) -> bool:
     return bool(_ANY_UPDATE_RE.search(t)) and not _OTHER_TOPICS_RE.search(t)
 
 
+# P6-11: questions about a rule, fee or notice period are FAQ questions even when
+# they mention rent or renewal ("what's the late fee if my rent is late?").
+_POLICY_CUE_RE = re.compile(
+    r"\b(?:late fees?|late charges?|fees?\b|penalt(?:y|ies)|polic(?:y|ies)|rules?\b|notice period|"
+    r"days'?\s*notice|how much notice|weeks'?\s*notice|months'?\s*notice|grace period|what happens if|"
+    r"is there (?:a|any) (?:charge|fee)|allowed to|am i allowed)")
+_QUESTION_RE = re.compile(r"\?|^\s*(?:what|where|when|how|who|which|why|is there|are there|do you|does|can|could|"
+                          r"may|should|am i|is it|are)\b")
+# ...unless it is about the tenant's own money or decision.
+_OWN_TRANSACTION_RE = re.compile(
+    r"\b(?:i(?:'ve| have)?\s+(?:already\s+)?paid|how much (?:rent )?do i owe|my (?:rent )?balance|outstanding|"
+    r"i will pay|i'll pay|when is my rent due|is my rent due)\b")
+_ABOUT_ASSISTANT_RE = re.compile(r"\b(?:are you|who are you|your name|you a (?:bot|human|person)|thank)")
+
+
+def is_policy_question(text: Optional[str]) -> bool:
+    t = (text or "").lower()
+    return bool(_POLICY_CUE_RE.search(t) and _QUESTION_RE.search(t) and not _OWN_TRANSACTION_RE.search(t))
+
+
+def is_info_question(text: Optional[str]) -> bool:
+    """A question for the information desk (not a greeting or small talk about the assistant)."""
+    t = (text or "").lower().strip()
+    return len(t.split()) >= 3 and bool(_QUESTION_RE.search(t)) and not _ABOUT_ASSISTANT_RE.search(t)
+
+
 def wants_overall_status(text: Optional[str]) -> bool:
     """P6-7: a general status question (tickets, rent and renewal in one reply)."""
     from app.account_status import wants_overall_status as _w
