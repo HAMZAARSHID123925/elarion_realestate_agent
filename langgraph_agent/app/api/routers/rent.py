@@ -96,7 +96,11 @@ async def hold(charge_id: int, body: Hold, request: Request,
 async def get_overview(limit: int = 100, user: AuthenticatedUser = Security(require_auth)) -> Dict[str, Any]:
     from app import rent_overview
     try:
-        return await rent_overview.overview(limit=max(1, min(limit, 500)))
+        out = await rent_overview.overview(limit=max(1, min(limit, 500)))
+        # The page shows the rules and payment-method editors only to admins
+        # (PUT /settings is admin-only either way).
+        out["can_edit_settings"] = user.role == "admin"
+        return out
     except Exception as e:
         logger.error(f"[rent] overview failed: {e}", exc_info=True)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to read rent: {e}")
@@ -168,21 +172,36 @@ async def put_settings(company_id: str, body: RentSettings, request: Request,
             ZoneInfo(body.timezone)
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+    before = next((r for r in await list_settings() if r["company_id"] == company_id), None)
+    if not before:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Company {company_id} not found.")
+    methods = [m.model_dump() for m in body.payment_methods] if body.payment_methods is not None else None
+    if methods is not None:
+        names = [m["method"].strip().lower() for m in methods]
+        if not all(names):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="Every payment method needs a name.")
+        if len(names) != len(set(names)):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="Each payment method can be listed only once.")
+        if len(methods) > 10:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="At most 10 payment methods.")
+        methods = [{"method": m["method"].strip(), "details": (m.get("details") or "").strip() or None} for m in methods]
     async with await psycopg.AsyncConnection.connect(ledger._url()) as conn:
-        cur = await conn.execute(
+        await conn.execute(
             "UPDATE companies SET currency = COALESCE(%s, currency), timezone = COALESCE(%s, timezone), "
             "rent_settings = rent_settings || %s::jsonb, payment_methods = COALESCE(%s::jsonb, payment_methods), "
-            "updated_at = now() WHERE company_id = %s RETURNING company_id",
+            "updated_at = now() WHERE company_id = %s",
             (body.currency.upper() if body.currency else None, body.timezone, json.dumps(rules),
-             json.dumps([m.model_dump() for m in body.payment_methods]) if body.payment_methods is not None else None,
-             company_id))
-        found = await cur.fetchone()
+             json.dumps(methods) if methods is not None else None, company_id))
         await conn.commit()
-    if not found:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Company {company_id} not found.")
+    after = next(r for r in await list_settings() if r["company_id"] == company_id)
+    keys = ("currency", "timezone", "rules", "payment_methods")
+    changed = [k for k in keys if json.dumps(before.get(k), default=str) != json.dumps(after.get(k), default=str)]
     from database.audit_repository import audit_repository
-    await audit_repository.create_audit_log(action="RENT_SETTINGS_CHANGED", actor=_actor(user),
-                                            details=f"Rent settings changed for {company_id}",
-                                            after_state=body.model_dump(mode="json"),
-                                            request_id=getattr(request.state, "request_id", None))
-    return next(r for r in await list_settings() if r["company_id"] == company_id)
+    await audit_repository.create_audit_log(
+        action="RENT_SETTINGS_CHANGED", actor=_actor(user),
+        details=f"Rent settings for {company_id}: {', '.join(changed).replace('_', ' ') or 'no change'}",
+        before_state={k: before.get(k) for k in keys}, after_state={k: after.get(k) for k in keys},
+        request_id=getattr(request.state, "request_id", None))
+    return after

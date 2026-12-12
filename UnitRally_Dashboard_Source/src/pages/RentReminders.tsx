@@ -7,7 +7,7 @@
  *   PUT  /api/v1/rent/settings/{company_id}          reminder rules (admin)
  * Reminders are sent by the daily rent scan, never from this page.
  */
-import { AlertTriangle, BellRing, CheckCircle2, HandCoins, Pause, Play, Receipt, Save, Users, XCircle } from 'lucide-react';
+import { AlertTriangle, BellRing, CheckCircle2, HandCoins, Pause, Play, Plus, Receipt, Save, Trash2, Users, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -47,6 +47,8 @@ type Rules = {
 type Company = { company_id: string; name: string; currency: string; timezone: string; rules: Rules; payment_methods: { method: string; details?: string | null }[] };
 type Overview = {
   owing: Owing[]; claims: Claim[]; reminders: Reminder[]; escalations: Escalation[]; decisions: Decision[]; companies: Company[];
+  /** true for admins: rules and payment-method editors (PUT /api/v1/rent/settings is admin-only) */
+  can_edit_settings?: boolean;
   counts: { tenants_owing: number; overdue: number; outstanding_by_currency: Record<string, number>; reminders_sent_30d: number;
     reminders_not_sent_30d: number; claims_pending: number; escalations_open: number; on_hold: number };
 };
@@ -169,7 +171,53 @@ const RULE_FIELDS: { key: keyof Rules; label: string; unit: string; min: number;
   { key: 'escalate_after_days', label: 'Escalate to staff after', unit: 'days overdue', min: 1, max: 90 },
 ];
 
-function RulesCard({ co, onSaved }: { co: Company; onSaved: () => void }) {
+type Method = { method: string; details?: string | null };
+
+function PaymentMethods({ co, canEdit, onSaved }: { co: Company; canEdit: boolean; onSaved: () => void }) {
+  const [rows, setRows] = useState<Method[]>(co.payment_methods);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setRows(co.payment_methods), [co.payment_methods]);
+  const clean = rows.map((m) => ({ method: m.method.trim(), details: (m.details ?? '').trim() || null }));
+  const changed = JSON.stringify(clean) !== JSON.stringify(co.payment_methods.map((m) => ({ method: m.method, details: m.details ?? null })));
+  const names = clean.map((m) => m.method.toLowerCase());
+  const problem = clean.some((m) => !m.method) ? 'Every row needs a method name.'
+    : new Set(names).size !== names.length ? 'Each method can be listed only once.' : null;
+  async function save() {
+    setBusy(true);
+    try {
+      await apiPut(`/api/v1/rent/settings/${co.company_id}`, { payment_methods: clean });
+      toast.success(`Payment methods saved for ${co.name}.`);
+      onSaved();
+    } catch (e) { toast.error(`Couldn’t save the payment methods. ${errText(e)}`); } finally { setBusy(false); }
+  }
+  const list = co.payment_methods.length
+    ? co.payment_methods.map((m) => (m.details ? `${m.method} (${m.details})` : m.method)).join(', ')
+    : 'none on file. The AI tells tenants the team will share them.';
+  if (!canEdit) return <p className="text-label-sm text-muted" data-testid="methods-readonly">Payment methods told to tenants: {list}</p>;
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t border-line pt-3" data-testid="methods">
+      <h3 className="text-label-md">Payment methods told to tenants</h3>
+      <p className="text-label-sm text-muted">The AI lists these when a tenant asks how much they owe, and in reminders sent as free text.</p>
+      {rows.length === 0 && <p className="text-label-sm text-muted">None yet. Tenants are told the team will share payment details.</p>}
+      {rows.map((m, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2" data-testid="method-row">
+          <input aria-label={`Method ${i + 1}`} className="input h-9 w-full sm:w-56" maxLength={60} placeholder="e.g. Bank transfer" value={m.method}
+            onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, method: e.target.value } : x)))} />
+          <input aria-label={`Details ${i + 1}`} className="input h-9 min-w-[160px] flex-1" maxLength={300} placeholder="Account, number or link (optional)" value={m.details ?? ''}
+            onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, details: e.target.value } : x)))} />
+          <button type="button" className="btn-quiet h-9 min-h-0 px-2" aria-label={`Remove method ${i + 1}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></button>
+        </div>
+      ))}
+      {problem && changed && <p className="text-label-sm text-bad">{problem}</p>}
+      <div className="flex gap-2">
+        <button type="button" className="btn-ghost" disabled={rows.length >= 10} onClick={() => setRows([...rows, { method: '', details: '' }])}><Plus className="h-4 w-4" />Add method</button>
+        <button type="button" className="btn-primary" disabled={!changed || !!problem || busy} onClick={() => void save()}><Save className="h-4 w-4" />{busy ? 'Saving…' : 'Save payment methods'}</button>
+      </div>
+    </div>
+  );
+}
+
+function RulesCard({ co, canEdit, onSaved }: { co: Company; canEdit: boolean; onSaved: () => void }) {
   const [r, setR] = useState<Rules>(co.rules);
   const [busy, setBusy] = useState(false);
   useEffect(() => setR(co.rules), [co.rules]);
@@ -184,14 +232,14 @@ function RulesCard({ co, onSaved }: { co: Company; onSaved: () => void }) {
     } catch (e) { toast.error(`Couldn’t save the rules. ${errText(e)}`); } finally { setBusy(false); }
   }
   return (
-    <Reveal className="card p-5"><div className="flex flex-col gap-2" data-testid="rules">
-      <h2 className="text-headline-md">Reminder rules</h2>
-      <p className="text-body-sm text-muted">{co.name} · {co.currency} · {co.timezone}. The daily scan follows these.</p>
+    <Reveal className="card p-5"><div className="flex flex-col gap-2" data-testid="rules" data-company={co.company_id}>
+      <h2 className="text-headline-md">{co.name}</h2>
+      <p className="text-body-sm text-muted">{co.currency} · {co.timezone}. Reminder rules the daily scan follows{canEdit ? '' : ' (only admins can change them)'}.</p>
       {RULE_FIELDS.map((f) => (
         <label key={f.key} className="flex items-center justify-between gap-3 rounded-md border border-line bg-card px-3 py-2 text-body-sm">
           <span>{f.label}</span>
           <span className="flex items-center gap-1.5">
-            <input type="number" className="input h-8 w-16 text-center" min={f.min} max={f.max} value={r[f.key] as number}
+            <input type="number" className="input h-8 w-16 text-center" min={f.min} max={f.max} value={r[f.key] as number} disabled={!canEdit}
               onChange={(e) => setR({ ...r, [f.key]: Math.max(f.min, Math.min(f.max, Math.round(Number(e.target.value)))) })} />
             <span className="w-20 text-label-sm text-muted">{f.unit}</span>
           </span>
@@ -199,10 +247,10 @@ function RulesCard({ co, onSaved }: { co: Company; onSaved: () => void }) {
       ))}
       <label className="flex items-center justify-between gap-3 rounded-md border border-line bg-card px-3 py-2 text-body-sm">
         <span>Reminder on the due date</span>
-        <input type="checkbox" checked={r.remind_on_due_date} onChange={(e) => setR({ ...r, remind_on_due_date: e.target.checked })} />
+        <input type="checkbox" checked={r.remind_on_due_date} disabled={!canEdit} onChange={(e) => setR({ ...r, remind_on_due_date: e.target.checked })} />
       </label>
-      <p className="text-label-sm text-muted">Payment methods told to tenants: {co.payment_methods.length ? co.payment_methods.map((m) => m.details ? `${m.method} (${m.details})` : m.method).join(', ') : 'none on file. The AI says the team will share them.'}</p>
-      <button type="button" className="btn-primary self-start" disabled={!changed || busy} onClick={() => void save()}><Save className="h-4 w-4" />{busy ? 'Saving…' : 'Save rules'}</button>
+      {canEdit && <button type="button" className="btn-primary self-start" disabled={!changed || busy} onClick={() => void save()}><Save className="h-4 w-4" />{busy ? 'Saving…' : 'Save rules'}</button>}
+      <PaymentMethods co={co} canEdit={canEdit} onSaved={onSaved} />
     </div></Reveal>
   );
 }
@@ -271,7 +319,7 @@ export default function RentReminders() {
           </Reveal>
 
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-            {d.companies.map((co) => <RulesCard key={co.company_id} co={co} onSaved={data.reload} />)}
+            {d.companies.map((co) => <RulesCard key={co.company_id} co={co} canEdit={!!d.can_edit_settings} onSaved={data.reload} />)}
             <Reveal className="card p-5">
               <h2 className="text-headline-md">Reminders sent</h2>
               {d.reminders.length === 0 ? <p className="mt-3 text-body-sm text-muted">No rent reminders in the last 30 days.</p> : (
