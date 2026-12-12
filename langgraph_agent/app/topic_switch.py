@@ -29,10 +29,10 @@ from app.constants import is_emergency_text, wants_human, wants_ticket_status
 
 logger = logging.getLogger(__name__)
 
-RESUMABLE = ("maintenance", "rent_renewal")
+RESUMABLE = ("maintenance", "rent_renewal", "faq")  # faq: only while a property search is unfinished (N1)
 DRAFT_TTL_HOURS = {"maintenance": 24}
 TOPICS = ("maintenance", "rent_renewal", "rent", "faq", "status", "other")
-TOPIC_NAMES = {"maintenance": "a maintenance request", "rent_renewal": "your lease renewal"}
+TOPIC_NAMES = {"maintenance": "a maintenance request", "rent_renewal": "your lease renewal", "faq": "a property search"}
 
 _SHORT_ANSWER = re.compile(
     r"^\s*(?:y|yes|yeah|yep|yup|ok|okay|sure|no|nope|nah|n|haan|han|ji|jee|nahi|nahin|"
@@ -68,7 +68,7 @@ async def classify_against_workflow(active: str, last_question: Optional[str], t
         return TopicDecision(True, "handoff", "asked for a person")
     if active == "maintenance" and wants_ticket_status(low):
         return TopicDecision(True, "status", "status question")
-    if any(k in low for k in _FAQ_SWITCH):
+    if active != "faq" and any(k in low for k in _FAQ_SWITCH):
         return TopicDecision(True, "faq", "FAQ keywords")
     if active == "maintenance" and any(k in low for k in RENEWAL_KEYWORDS):
         return TopicDecision(True, "rent_renewal", "renewal keywords")

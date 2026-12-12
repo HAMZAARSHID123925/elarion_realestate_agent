@@ -19,7 +19,7 @@ auditable routing" principle rules_engine_node already follows.
 """
 import asyncio
 import logging
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Literal, Optional
 
 from langchain_core.messages import HumanMessage
@@ -233,8 +233,47 @@ FAQ_TURN_RESET = {
     "escalation_reason": None, "coverage": None, "not_covered": None, "sources": [],
     "property_filters": {}, "missing_property_fields": [], "mcp_results": None, "recommendation_text": None,
     "clarify_question": None, "final_response": None, "intent": None, "previous_question": None,
+    "continuing_search": False, "pending_field": None, "available_cities": [],
 }
 FOLLOW_UP_WORDS = 8
+SEARCH_MEMORY_HOURS = 12  # an unfinished property search is picked up again within this time (N1)
+
+
+def carried_search(state: PipelineState) -> Optional[Dict[str, Any]]:
+    """The property search from the previous FAQ turn(s), if recent (N1, P6-6)."""
+    prev = state.get("department_result") or {}
+    ps = prev.get("property_search") if prev.get("faq_turn") else None
+    if not ps or not ps.get("filters"):
+        return None
+    try:
+        at = datetime.fromisoformat(ps.get("at"))
+        if datetime.now(timezone.utc) - at > timedelta(hours=SEARCH_MEMORY_HOURS):
+            return None
+    except (TypeError, ValueError):
+        return None
+    return ps
+
+
+def search_inputs(state: PipelineState) -> Dict[str, Any]:
+    ps = carried_search(state)
+    if not ps:
+        return {}
+    out: Dict[str, Any] = {"property_filters": dict(ps["filters"])}
+    if ps.get("open") and state.get("active_department") == "faq":
+        out.update(continuing_search=True, pending_field=ps.get("pending"))
+    return out
+
+
+def next_search(state: PipelineState, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """What to remember about the property search after this turn."""
+    now = datetime.now(timezone.utc).isoformat()
+    if result.get("intent") in ("PROPERTY", "MIXED") and result.get("property_filters"):
+        missing = result.get("missing_property_fields") or []
+        return {"filters": result["property_filters"], "open": bool(missing),
+                "pending": result.get("pending_field") if missing else None,
+                "question": result.get("clarify_question") if missing else None, "at": now}
+    ps = carried_search(state)
+    return {**ps, "at": now} if ps and ps.get("open") and state.get("active_department") == "faq" else ps
 
 
 async def faq_context(state: PipelineState) -> Dict[str, Any]:
@@ -278,6 +317,7 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
             "user_query": request.raw_text,
             "previous_question": faq_previous_question(state, request.raw_text),
             **ctx,
+            **search_inputs(state),
         }
         result = await sub_graph.ainvoke(sub_input, config)
     except Exception as e:
@@ -300,7 +340,8 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
     if result.get("escalate"):
         company = ctx.get("company_name") or ctx.get("company_id")
         why = {"no_documents": "no policy documents on file", "not_found": "nothing relevant in the documents",
-               "none": "the documents don't answer it", "partial": "only partly answered by the documents"}.get(
+               "none": "the documents don't answer it", "partial": "only partly answered by the documents",
+               "search_failed": "the listings search failed"}.get(
             result.get("coverage"), "not answered from the documents")
         chunks = result.get("rag_context") or []
         closest = (f"{chunks[0]['source']}" + (f" / {chunks[0]['section']}" if chunks[0].get("section") else "")
@@ -311,12 +352,17 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
             details={"company_id": ctx.get("company_id"), "coverage": result.get("coverage"),
                      "closest_document": closest, "not_covered": result.get("not_covered")},
         )
+    search = next_search(state, result)
+    search_open = bool(search and search.get("open"))
+    if search_open and result.get("intent") not in ("PROPERTY", "MIXED") and search.get("question"):
+        # a side question mid-search: answer it, then pick the search up again
+        final_response = f"{final_response}\n\nBack to your property search: {search['question']}"
     return {
-        "active_department": None,
+        "active_department": "faq" if search_open else None,
         "department_result": {
             "faq_turn": True, "user_query": request.raw_text, "company_id": ctx.get("company_id"),
             "intent": result.get("intent"), "coverage": result.get("coverage"), "escalate": bool(result.get("escalate")),
-            "sources": result.get("sources") or [],
+            "sources": result.get("sources") or [], "property_search": search,
         },
         "final_response": final_response,
         "escalation": escalation,

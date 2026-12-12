@@ -34,11 +34,13 @@ class GroundednessCheck(BaseModel):
 class PropertySlotExtraction(BaseModel):
     """Extracts property search slots from the user's message. Feeds collect_property_slots_node."""
     location: Optional[str] = Field(default=None, description="City or area mentioned. Null if not mentioned.")
-    property_type: Optional[Literal["apartment", "house", "condo", "studio", "plot", "commercial"]] = Field(
+    property_type: Optional[Literal["apartment", "house", "townhouse", "condo", "studio", "plot", "commercial"]] = Field(
         default=None, description="Type of property. Null if not mentioned."
     )
-    budget: Optional[str] = Field(default=None, description="Budget as stated by the user, e.g. '200 lakhs', '1.5 crore'. Null if not mentioned.")
+    budget: Optional[str] = Field(default=None, description="Budget exactly as stated, e.g. '$2,000', 'under 2k a month', '80 lakhs'. 'any' if they say budget doesn't matter. Null if not mentioned.")
     bedrooms: Optional[int] = Field(default=None, description="Number of bedrooms requested. Null if not mentioned.")
+    listing_type: Optional[Literal["rent", "sale"]] = Field(
+        default=None, description="'rent' if they want to rent, 'sale' if they want to buy. Null if not said.")
 
 
 class GroundedAnswer(BaseModel):

@@ -27,20 +27,33 @@ UNCLEAR = a greeting or a message with neither signal -- needs a follow-up quest
 """
 
 
+def _with_context(state: FAQState, query: str) -> str:
+    if state.get("continuing_search") and state.get("pending_field"):
+        from app.core_workflows.faq.nodes.clarify_node import FIELD_QUESTIONS
+        asked = FIELD_QUESTIONS.get(state["pending_field"], "")
+        return f'(The assistant, helping with a property search, just asked: "{asked}")\nTenant: {query}'
+    return query
+
+
 async def classify_intent_node(state: FAQState) -> dict:
     query = state["user_query"]
 
     result: IntentClassification = await structured_call(
         [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": query},
+            {"role": "user", "content": _with_context(state, query)},
         ],
         IntentClassification,
     )
 
-    logger.info(f"[FAQ] classified intent={result.intent} for query={query!r}")
+    intent = result.intent
+    # N1 (P6-6): the previous turn asked for a search detail, so an answer that
+    # isn't clearly a policy question ("Austin", "a house", "2k") continues the search.
+    if state.get("continuing_search") and intent == "UNCLEAR":
+        intent = "PROPERTY"
+    logger.info(f"[FAQ] classified intent={intent} (model said {result.intent}) for query={query!r}")
 
     return {
-        "intent": result.intent,
+        "intent": intent,
         "messages": [{"role": "user", "content": query}],
     }

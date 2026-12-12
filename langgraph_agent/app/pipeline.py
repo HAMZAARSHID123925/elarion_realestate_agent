@@ -80,7 +80,7 @@ def entry_router(state: PipelineState) -> str:
     by Layer 2, while allowing clear emergencies or FAQ switches to route back to the Orchestrator.
     """
     active = state.get("active_department")
-    if active in ["maintenance", "rent_renewal"]:
+    if active in ["maintenance", "rent_renewal", "faq"]:  # faq = an unfinished property search (N1)
         request = state.get("request")
         raw_text = (request.raw_text if request else "").lower().strip()
         
@@ -90,7 +90,7 @@ def entry_router(state: PipelineState) -> str:
         faq_keywords = ["pet policy", "pet fee", "office hours", "rent payment", "deposit refund", "building rules", "billing inquiry", "how do i pay"]
         # Emergency phrases: shared English + Roman Urdu + Urdu list (app/constants.py)
         
-        is_faq_switch = any(kw in raw_text for kw in faq_keywords)
+        is_faq_switch = active != "faq" and any(kw in raw_text for kw in faq_keywords)
         is_emergency_switch = is_emergency_text(raw_text)
         is_handoff_switch = wants_human(raw_text)
         # "any update?" mid-renewal is about the renewal; mid-maintenance it's a ticket lookup

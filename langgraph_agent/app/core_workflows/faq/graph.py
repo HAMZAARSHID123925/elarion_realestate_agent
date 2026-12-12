@@ -23,7 +23,7 @@ from app.core_workflows.faq.nodes.classify_intent_node import classify_intent_no
 from app.core_workflows.faq.nodes.rag_retrieve_node import rag_retrieve_node
 from app.core_workflows.faq.nodes.rag_generate_node import rag_generate_node
 from app.core_workflows.faq.nodes.collect_property_slots_node import collect_property_slots_node
-from app.core_workflows.faq.nodes.call_property_mcp_node import call_property_mcp_node
+from app.core_workflows.faq.nodes.search_listings_node import search_listings_node
 from app.core_workflows.faq.nodes.recommend_generate_node import recommend_generate_node
 from app.core_workflows.faq.nodes.clarify_node import clarify_node
 from app.core_workflows.faq.nodes.compose_response_node import compose_response_node
@@ -73,7 +73,7 @@ def build_faq_graph(checkpointer=None):
     workflow.add_node("rag_retrieve", rag_retrieve_node)
     workflow.add_node("rag_generate", rag_generate_node)
     workflow.add_node("collect_property_slots", collect_property_slots_node)
-    workflow.add_node("call_property_mcp", call_property_mcp_node)
+    workflow.add_node("call_property_mcp", search_listings_node)  # P6-6: Neon listings, not the MCP server
     workflow.add_node("recommend_generate", recommend_generate_node)
     workflow.add_node("clarify", clarify_node)
     workflow.add_node("compose_response", compose_response_node)

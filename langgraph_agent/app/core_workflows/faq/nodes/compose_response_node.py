@@ -22,12 +22,13 @@ def compose_response_node(state: FAQState) -> dict:
         if state.get("coverage") == "partial":
             what = state.get("not_covered")
             parts.append(PARTIAL_SUFFIX.format(what=f"the rest ({what.rstrip('.?')})" if what else "the rest"))
-    elif state.get("escalate"):
+    elif state.get("escalate") and state.get("coverage") != "search_failed":
         parts.append(HANDOFF_REPLY)
 
     if state.get("recommendation_text"):
         parts.append(state["recommendation_text"])
-    if not parts and state.get("clarify_question"):
+    # a property question still missing a detail is asked even after a policy answer (MIXED)
+    if state.get("clarify_question") and (not parts or state.get("missing_property_fields")):
         parts.append(state["clarify_question"])
 
     final_response = "\n\n".join(parts) if parts else "Sorry, I wasn't able to process that. Could you rephrase?"

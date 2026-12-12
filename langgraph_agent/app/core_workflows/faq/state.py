@@ -47,8 +47,11 @@ class FAQState(TypedDict):
     not_covered: Optional[str]       # the part of the question the documents don't answer
     sources: List[Dict[str, Any]]    # [{"title", "section", "doc_id"}] named in the answer
 
-    # --- Property path (MCP) ---
-    property_filters: Dict[str, Any]        # accumulated slots: location, property_type, budget, bedrooms
+    # --- Property path (P6-6: company listings on Neon) ---
+    property_filters: Dict[str, Any]        # accumulated slots: location, property_type, budget(+_value), bedrooms
+    continuing_search: bool                 # the previous turn asked a property-search question (N1)
+    pending_field: Optional[str]            # which detail that question asked for
+    available_cities: List[str]             # the company's listing cities, offered when asking for a location
     missing_property_fields: List[str]
     mcp_results: Optional[Dict[str, Any]]
     recommendation_text: Optional[str]
