@@ -1,4 +1,4 @@
-# Test Report: Elarion / UnitRally (2026-12-11, run 8: Phase 5, rent reminders & arrears)
+# Test Report: Elarion / UnitRally (2026-12-11, run 8: Phase 5, rent reminders & arrears; decisions applied 2026-12-12)
 
 **Previous reports:** run 6 (Phase 4, lease renewal & documents) and run 7 (its open items and the S5 rerun) are in [run6_2026-12-11.md](run6_2026-12-11.md). Run 5 is in [run5_2026-12-10.md](run5_2026-12-10.md).
 
@@ -17,10 +17,8 @@
 - **Dev scenarios:** all 8 requested scenarios **PASS**.
   - **Where:** the **Neon dev branch** (`.env.test`).
   - **Sends:** every outbound send was **intercepted**: WhatsApp Graph API, Slack webhook and email were recorded, not sent. Only the LLM (Groq) was real.
-- **Needs you:**
-  1. Submit the **3 rent WhatsApp templates** (exact text below).
-  2. Decide on **migration 016 for main**: preview below. Not applied to main.
-  3. Give the **real payment methods** that tenants should be told.
+- **Your decisions (2026-12-12), done:** migration 016 applied to **main**, a second company **C-DEMO-US** created with P-100 moved to it, and a payment methods editor per company on the Rent page (P5-13). See [Phase 5 decisions](#phase-5-decisions-2026-12-12) below.
+- **Rent templates:** submitted by you in Meta; in review.
 
 ## Commits
 
@@ -37,6 +35,8 @@
 | P5-9 | `175d3fc4` | **Live Rent reminders page** (`GET /api/v1/rent/overview`):<ul><li>tiles;</li><li>payments to confirm;</li><li>who owes what, with reminders so far, status and the scan's next step;</li><li>reminder rules editor;</li><li>reminders sent, open rent escalations, payment decisions.</li></ul>`/rent` is a connected route (no demo label). There is no send button: reminders go out only with the daily scan |
 | P5-10 | `8de59170` | **Found in the run:** follow-up spacing compared a UTC stamp's date with the company's local date. A company ahead of UTC (e.g. Auckland) could get a follow-up a day early |
 | P5-11 | `5f82f515` | **Found in the run:** rejecting "payment done" (no amount) said *"the payment of your payment you told us about"*. Fixed wording |
+| P5-13 | `5f299a3f` | **Payment methods editor per company** (your decision). Each company has its own card on the Rent page, with reminder rules and payment methods (add, edit, remove, save).<ul><li>Saving is admin-only and checked on the server: blank and duplicate names and more than 10 methods are refused, and names are trimmed.</li><li>`RENT_SETTINGS_CHANGED` records before and after values and which settings changed.</li><li>Non-admins see rules and methods read-only (`can_edit_settings` in the overview).</li></ul>Tests: `test_rent_payment_methods.py` (dev); the Rent page check now has 28 mocked checks |
+| P5-14 | `cae85d49` | `database/scripts/phase5_demo_us_company.py`: an idempotent, audited data step that creates C-DEMO-US and moves P-100. It is a dry run unless `--apply` is given, and it stops if P-100 has unpaid charges in another currency |
 | P5-12 | `e45240ed` | **Found in the run:** the Rent page showed "Rejected —" for a claim without an amount. Adds `UnitRally_Dashboard_Source/e2e/rent-page.check.cjs` (18 mocked checks) |
 
 ## How rent works now
@@ -162,16 +162,45 @@ Category **Utility**, language **English**. The names below are suggestions; if 
 - The pre-due and due-date reminders share `rent_due_reminder`; follow-ups use `rent_overdue_reminder`. Staff outcomes (confirmed / not confirmed / marked paid) use `rent_payment_update`.
 - Until a template is approved and its env var is set, a WhatsApp reminder to a tenant outside the 24-hour window is **not sent**. It is logged as `NO_TEMPLATE` and shown on the Rent page as "Not sent (no WhatsApp template)". Email tenants are not affected.
 
-## Migration 016 on main: preview (not applied)
+## Phase 5 decisions (2026-12-12)
 
-`database/migrations/016_rent_ledger.sql` has been applied to **dev only**, twice (it is idempotent). On main it would:
-- create `companies`, with one row `C-DEFAULT` (PKR, Asia/Karachi, default rules, no payment methods);
-- add `properties.company_id` (set to `C-DEFAULT` for every existing property) and `properties.currency` (empty, so the company's currency applies);
-- create `rent_charges`, `rent_payments` and `rent_reminders`, all empty.
+### Migration 016 on main: **applied**
+- **Precondition:** you confirmed that the Neon backup branch **`backup-before-016`** exists, created from main (you checked the Branches page; no API key was added).
+- **Applied:** only `016_rent_ledger.sql`, in one transaction, on main (the host was checked to differ from dev).
+  - Properties / leases / tenants: 2 / 7 / 2 before and after.
+  - New tables `companies` (1 row, C-DEFAULT), plus `rent_charges`, `rent_payments` and `rent_reminders` (empty).
+  - Both properties got `company_id = C-DEFAULT`. Nothing deleted.
+- **No charges exist on main yet.** The first rent scan creates them, and the scan runs only when triggered until Phase 10. Charges start from the ledger start date (today), so no back-arrears are invented.
 
-It changes no existing row besides `properties.company_id`, and deletes nothing. The legacy rent columns on `tenants` (`rent_amount`, `payment_status`, `reminder_30_sent_at`…) are left in place. Nothing reads them any more; dropping them would be a later migration.
+### Second company and P-100: **done on dev, then main**
+Ran `phase5_demo_us_company.py`, first as a dry run and then with `--apply`. Result on **main**:
 
-**After it is applied, the code needs no other change on main.** Charges start from the day the `C-DEFAULT` row is created. Any arrears from before that would need opening-balance charges; I can add a small import if you want.
+| Company | Name | Currency | Time zone | Rules | Payment methods |
+|---|---|---|---|---|---|
+| C-DEFAULT | Default company | PKR | Asia/Karachi | defaults (3 days before, due date, every 2 days ×3, escalate after 5) | none |
+| C-DEMO-US | Demo company (US) | USD | America/Chicago | defaults | Online portal (sample): "Sample only, not a real portal"; Bank transfer (sample): "Sample only, not a real account" |
+
+| Property | Title | City / country | Company | Amounts shown in | Active leases |
+|---|---|---|---|---|---|
+| P-054DDC0C | hamza | peshawar / PK | C-DEFAULT | PKR (Asia/Karachi) | 0 |
+| P-100 | Demo Property (US) | Austin / US | **C-DEMO-US** | **USD** (America/Chicago) | 6 |
+
+- **Checked through the app's own code on main:** P-100 formats as **$75,000** and Peshawar as **PKR 75,000**. The settings API returns both companies (C-DEMO-US with 2 methods, C-DEFAULT with none).
+- **Audit rows on main** (actor `admin:phase5-setup`): `RENT_SETTINGS_CHANGED` "Company C-DEMO-US created…" and `PROPERTY_COMPANY_CHANGED` "P-100 moved to C-DEMO-US".
+- **Note:** P-100's lease amounts are used as they are, so its 6 demo leases will be billed in USD at the same figures (e.g. $75,000 a month).
+- **Dev** has the same setup. Its one old PKR charge on P-100 (#221, scenario data, PAID) keeps its PKR history.
+
+### Payment methods editor: **built (P5-13)**
+- Admins edit each company's methods on its own card. Every save is audited with before and after values; non-admins see them read-only.
+- C-DEFAULT is left empty, so tenants are told the team will share payment details.
+- **Checks:** 28 of 28 mocked page checks pass. They cover:
+  - one card per company;
+  - blank and duplicate names blocked;
+  - each save goes only to its own company;
+  - remove a method;
+  - the non-admin view has no editors and disabled inputs.
+- **Dev API tests:** an admin save is audited, bad input gives 422, and a non-admin gets 403.
+- **Full suite:** **657 passed, 2 skipped**.
 
 ## Test data written on the dev branch
 - **`rent_charges`** #212 (L-TEST-02, 1 Jan 2027), #220 (L-TEST-01, 1 Dec 2026, opening balance) and #221 (L-002, 8 Dec 2026, opening balance). All PAID.
@@ -181,6 +210,7 @@ It changes no existing row besides `properties.company_id`, and deletes nothing.
 - **Conversations:** T-TEST-01's real WhatsApp thread has the 5 scenario messages and replies, plus transcript lines for the staff decisions.
 - **Audit rows:** `RENT_PAYMENT_DECISION`, `RENT_HOLD`, `TENANT_MANUAL_HOLD_UPDATE` and `RENT_SETTINGS_CHANGED`, by `admin:phase5-scenarios`.
 - **Restored afterwards:** T-101 `manual_hold` = false; company payment methods = none.
+- **2026-12-12:** C-DEMO-US and the P-100 move (same as main), plus 2 audit rows.
 
 I can delete these rows or move the 2027 reminder dates back if you'd rather have a clean Rent page on dev.
 
@@ -192,8 +222,8 @@ I can delete these rows or move the 2027 reminder dates back if you'd rather hav
 - **Property search** still shows sale prices in "lakhs". That is listing data, not rent, so it is out of this phase.
 
 ## Open items
-1. **Meta templates:** submit `rent_due_reminder`, `rent_overdue_reminder` and `rent_payment_update` (above), then set the three env vars. The renewal templates are still in review.
-2. **Migration 016 on main:** needs your go-ahead after the preview above.
-3. **Payment methods:** I need the real ones to tell tenants (e.g. bank account, JazzCash/Easypaisa). Today they are set through `PUT /api/v1/rent/settings/C-DEFAULT`; the Rent page shows them read-only. I can add an editor to the page if you want staff to change them there. Until then, tenants are told the team will share payment details.
-4. **Scheduler in production:** Phase 10. Until then the scan runs only when triggered (`POST /api/v1/workflows/rent-reminder/run`, job `rent_reminder_scan`). The in-process daily run is off unless `RENT_SCHEDULER_ENABLED=1`.
+1. **Meta templates:** the rent templates (`rent_due_reminder`, `rent_overdue_reminder`, `rent_payment_update`) and the renewal templates are in review. Once approved, set `WHATSAPP_TEMPLATE_RENT_DUE`, `_OVERDUE` and `_UPDATE`.
+2. ~~Migration 016 on main~~: applied 2026-12-12 (backup `backup-before-016`).
+3. **Real payment methods for C-DEFAULT:** an admin can now add them on the Rent page. Until then tenants are told the team will share them. C-DEMO-US has sample methods only.
+4. **Scheduler in production:** Phase 10. Until then the scan runs only when triggered (`POST /api/v1/workflows/rent-reminder/run`, job `rent_reminder_scan`).
 5. **Document upload:** Phase 8.

@@ -29,7 +29,8 @@
 >   - Rent escalations in Approvals with a Slack alert.
 >   - Balance answers and "I paid" claims; staff confirm / reject / mark paid, with the tenant told.
 >   - Currency per company/property; live Rent reminders page.
-> - **Rewritten:** the Workflow 2 section (code 55% → 92%, end to end 0% → 70% on dev) and its summary row.
+> - **Rewritten:** the Workflow 2 section (code 55% → 93%, end to end 0% → 70%) and its summary row.
+> - **2026-12-12:** migration 016 applied to main; second company C-DEMO-US (USD) holds P-100; payment methods editor per company (P5-13).
 > - **Not re-scored:** the Layer 5 table still lists RentReminders as demo-only. It is now live, so 6 of 12 new-UI pages are live.
 
 **Sources**
@@ -268,7 +269,7 @@ Remaining:
 
 ### a) How it works today
 
-**Data (Neon, migration 016; on the dev branch only until you approve main):**
+**Data (Neon, migration 016; on dev and, since 2026-12-12, main):**
 - `companies`: currency, timezone, reminder rules, payment methods.
 - `rent_charges`: one per lease per due date. Amount, currency, amount paid, status, hold + reason, reminder and escalation stamps.
 - `rent_payments`: tenant claims and staff payments.
@@ -318,10 +319,9 @@ Remaining:
 
 ### c) Does it work end to end now?
 **On the dev branch: yes, for all four steps** (all eight scenarios pass, sends intercepted). Live use waits on:
-- **Migration 016 on main:** without it, the rent tables don't exist there. Preview in latest.md; needs your go-ahead.
 - **The three rent WhatsApp templates:** proactive reminders to tenants outside the 24-hour window are not sent until they are approved and set. Replies inside the window work.
 - **A scheduler in production** (Phase 10). Until then the scan runs when triggered.
-- **Real payment methods** for the company: until set, tenants are told the team will share them.
+- **Real payment methods** for C-DEFAULT: an admin can set them on the Rent page; until then tenants are told the team will share them.
 - Live keys: WhatsApp token and Gmail password (C5).
 
 ### d) Channels
@@ -330,13 +330,13 @@ Remaining:
 | Works: balance, claim, confirm/reject outcome on T-TEST-01's real thread; reminders as templates (C1–C3, R1–R4) | Not run; same pipeline and rent department | Reminders and outcomes go by email (allowlist-blocked in H, logged honestly); conversation not run | Rent reminders page live; Approvals shows rent escalations; tenants API and Overview KPI from the ledger |
 
 ### e) Percentages
-- **Code built: 92%** (was 55%). Missing: automatic payment matching and receipt capture.
-- **Works end to end: 70% on dev** (was 0%). Proactive WhatsApp reminders wait for the templates and the scheduler. **On main: 0% until migration 016 is applied.**
+- **Code built: 93%** (was 55%). Missing: automatic payment matching and receipt capture.
+- **Works end to end: 70%** (was 0%), on dev and main (016 applied 2026-12-12). Proactive WhatsApp reminders wait for the templates and the scheduler.
 
 ### f) To finish it
-1. Apply migration 016 on main, after your go-ahead. **(S)**
-2. Submit the three rent templates in Meta, then set `WHATSAPP_TEMPLATE_RENT_DUE`, `_OVERDUE` and `_UPDATE`. **(S, external)**
-3. Set the real payment methods (`PUT /api/v1/rent/settings/C-DEFAULT`), optionally with an editor on the Rent page. **(S)**
+1. ~~Apply migration 016 on main~~: done 2026-12-12.
+2. The three rent templates are in review in Meta; then set `WHATSAPP_TEMPLATE_RENT_DUE`, `_OVERDUE` and `_UPDATE`. **(S, external)**
+3. Set the real payment methods for C-DEFAULT in the Rent page editor (built in P5-13). **(S, yours)**
 4. Run the scan daily in production (Phase 10). **(S)**
 5. Opening balances for arrears from before the ledger start, if needed (small import). **(S)**
 6. Receipt upload with a claim (Phase 8); bank-statement matching later. **(M/L)**
@@ -521,7 +521,7 @@ Still open:
 |---|---|---|---|
 | Orchestrator | 88% (was 75%) | 70% (was 35%) | H8, N1, M9; live config C5, C6, L5. *Fixed in Step 1: C1, C2, C3, C4, H5, H6, H7, M4, M5, M6* |
 | 1. Maintenance | 78% (was 60%) | 65% (was 30%) | Vendor replies not processed; SLA worker not deployed, 006 not on main; photo/invoice deferred. *Fixed in Step 2: H3, H4, H9, H10, M1, M2, M3, N2, N3, N4* |
-| 2. Rent reminder and arrears | 92% (was 55%) | 70% on dev (was 0%); 0% on main until migration 016 | Migration 016 on main (your go-ahead); rent WhatsApp templates; scheduler in production (Phase 10); payment methods. *Fixed in Phase 5: H2* |
+| 2. Rent reminder and arrears | 93% (was 55%) | 70% (was 0%) | Rent WhatsApp templates in review; scheduler in production (Phase 10); payment methods. *Fixed in Phase 5: H2* |
 | 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
 | 4. Lease / renewal and documents | 85% | 70% | Meta templates in review; scheduler worker in production (Phase 10); document upload (Phase 8) |
 | 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
@@ -551,7 +551,7 @@ Cross-cutting items not tied to one workflow:
    - The code is 65% built, mostly on Neon already, so small fixes unlock most of it.
    - Document upload reuses the media work from Maintenance.
 4. **Rent reminder and arrears:** done in Phase 5 (2026-12-11).
-   - Remaining: migration 016 on main, the three rent templates, the production scheduler (Phase 10) and payment methods.
+   - Remaining: the three rent templates (in review), the production scheduler (Phase 10) and payment methods.
 5. **Tenant support and FAQ:**
    - Keys + ingestion + crash handling (H7), pin MCP versions (H1), add the status intent (reuses the status tools from Maintenance, Rent and Renewal), FAQ hand-off escalation.
    - It goes after 2–4 because "share status updates" needs their data.
