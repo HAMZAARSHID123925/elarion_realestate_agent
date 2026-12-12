@@ -1,13 +1,15 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Check, CornerDownLeft, Search, Sparkles, X } from 'lucide-react';
+import { CornerDownLeft, Info, Search, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'sonner';
-import { ask, suggestions, type AskAnswer } from '@/lib/ask';
+import { ask, sourcesLabel, suggestions, type AskAnswer } from '@/lib/ask';
+import { apiGet } from '@/lib/api/client';
+import { useApi } from '@/lib/api/useApi';
 import { liveFeatures } from '@/lib/features';
-import { cn } from '@/lib/utils';
 import { useStore } from '@/state/store';
 import { allItems } from './nav';
+
+type Company = { company_id: string; name: string; documents: number };
 
 /** Types the answer out quickly so it feels like the agent is responding. */
 function useTyped(text: string, speed = 9) {
@@ -21,33 +23,24 @@ function useTyped(text: string, speed = 9) {
   return text.slice(0, n);
 }
 
-function AnswerCard({ a, onClose, onGo }: { a: AskAnswer; onClose: () => void; onGo?: () => void }) {
+function AnswerCard({ a, company, onClose }: { a: AskAnswer; company: string; onClose: () => void }) {
   const typed = useTyped(a.text);
   const done = typed.length >= a.text.length;
-  const [sent, setSent] = useState(false);
-  const navigate = useNavigate();
-  useEffect(() => setSent(false), [a]);
   return (
     <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-      className="flex gap-3 rounded-md border border-line bg-sunken p-4" aria-live="polite">
+      className="flex gap-3 rounded-md border border-line bg-sunken p-4" aria-live="polite" data-testid="ask-answer">
       <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-forest text-lime"><Sparkles className="h-4 w-4" /></span>
       <div className="min-w-0 flex-1">
-        <p className="text-label-sm text-muted">You asked: “{a.q}”</p>
-        <p className="mt-1 text-body-md leading-6">{typed}{!done && <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-ink" />}</p>
+        <p className="text-label-sm text-muted">You asked, as a {company} tenant: “{a.q}”</p>
+        <p className="mt-1 whitespace-pre-line text-body-md leading-6">{typed}{!done && <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-ink" />}</p>
         {done && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 flex flex-wrap items-center gap-2">
-            {a.action && (
-              <button type="button" disabled={sent} className={cn(sent ? 'btn-ghost' : 'btn-primary', 'min-h-[36px]')}
-                onClick={() => { setSent(true); toast.success(a.action!.done); }}>
-                {sent ? <><Check className="h-4 w-4" /> Sent</> : a.action.label}
-              </button>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 flex flex-col gap-1">
+            <span className="text-label-sm text-muted" data-testid="ask-sources">Based on: {sourcesLabel(a)}</span>
+            {a.would_hand_off && (
+              <span className="inline-flex items-center gap-1.5 text-label-sm text-warn" data-testid="ask-handoff">
+                <Info className="h-3.5 w-3.5" /> A tenant asking this would be handed to your team.
+              </span>
             )}
-            {a.go && (
-              <button type="button" className="btn-ghost min-h-[36px]" onClick={() => { navigate(a.go!.to); onGo?.(); }}>
-                {a.go.label} <ArrowRight className="h-4 w-4" />
-              </button>
-            )}
-            <span className="text-label-sm text-muted">Based on: {a.sources}</span>
           </motion.div>
         )}
       </div>
@@ -57,36 +50,56 @@ function AnswerCard({ a, onClose, onGo }: { a: AskAnswer; onClose: () => void; o
 }
 
 /** The inline "Ask UnitRally" bar (used on the Overview and inside the command palette). */
-export function AskPanel({ autoFocus, onNavigate, compact }: { autoFocus?: boolean; onNavigate?: () => void; compact?: boolean }) {
+export function AskPanel({ autoFocus, compact }: { autoFocus?: boolean; onNavigate?: () => void; compact?: boolean }) {
+  const enabled = liveFeatures.ask;
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState<AskAnswer | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [thinking, setThinking] = useState(false);
+  const [company, setCompany] = useState(() => localStorage.getItem('ask-company') ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
+  const cos = useApi(() => (enabled ? apiGet<{ companies: Company[] }>('/api/v1/knowledge/companies') : Promise.resolve({ companies: [] })));
+  const companies = cos.data?.companies ?? [];
   useEffect(() => { if (autoFocus) setTimeout(() => inputRef.current?.focus(), 40); }, [autoFocus]);
+  useEffect(() => {
+    if (companies.length && !companies.some((c) => c.company_id === company)) {
+      const best = companies.find((c) => c.documents > 0) ?? companies[0];
+      setCompany(best.company_id);
+    }
+  }, [companies, company]);
+  const companyName = companies.find((c) => c.company_id === company)?.name ?? company;
 
-  // Until step 7 connects POST /api/v1/faq/query, the demo matcher in lib/ask.ts stays hidden.
-  const enabled = liveFeatures.ask;
+  const pick = (id: string) => { setCompany(id); localStorage.setItem('ask-company', id); setAnswer(null); setError(null); };
 
-  const run = (q: string) => {
-    if (!enabled || !q.trim()) return;
+  const run = async (q: string) => {
+    if (!enabled || !q.trim() || !company || thinking) return;
     setText(q);
-    setAnswer(null);
+    setError(null);
     setThinking(true);
-    setTimeout(() => { setThinking(false); setAnswer(ask(q)); }, 450);
+    // keep the property search going while it's for the same company
+    const context = answer && answer.company_id === company ? answer.context : null;
+    try {
+      setAnswer(await ask(q, company, context));
+      setText('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message.replace(/^Backend returned \d+: /, '') : 'The assistant could not answer.');
+    } finally {
+      setThinking(false);
+    }
   };
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={(e) => { e.preventDefault(); run(text); }}
+      <form onSubmit={(e) => { e.preventDefault(); void run(text); }}
         className="group relative flex items-center gap-3 rounded-md border-[1.5px] border-line bg-card px-3 transition focus-within:border-forest focus-within:shadow-[0_0_0_4px_rgb(210_251_59_/_0.35)] dark:focus-within:border-lime">
         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-lime text-forest"><Sparkles className="h-4 w-4" /></span>
         <label htmlFor={compact ? 'ask-palette' : 'ask-inline'} className="sr-only">Ask UnitRally</label>
         <input id={compact ? 'ask-palette' : 'ask-inline'} ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off"
           disabled={!enabled}
-          placeholder={enabled ? 'Ask UnitRally… e.g. Which units have open maintenance?' : 'Ask UnitRally: coming soon'}
+          placeholder={enabled ? 'Ask what a tenant would ask… e.g. How much is the pet deposit?' : 'Ask UnitRally: coming soon'}
           className="min-h-[52px] min-w-0 flex-1 bg-transparent text-body-md text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed [&:focus-visible]:outline-none" />
         {!compact && enabled && <kbd className="hidden rounded border border-line bg-sunken px-1.5 py-0.5 text-label-sm text-muted sm:inline">Ctrl K</kbd>}
-        <button type="submit" disabled={!enabled} className="btn-primary min-h-[38px] disabled:cursor-not-allowed disabled:opacity-50">{thinking ? <span className="typing text-on-primary"><i /><i /><i /></span> : <>Ask <CornerDownLeft className="h-3.5 w-3.5 opacity-70" /></>}</button>
+        <button type="submit" disabled={!enabled || !company || thinking} className="btn-primary min-h-[38px] disabled:cursor-not-allowed disabled:opacity-50">{thinking ? <span className="typing text-on-primary"><i /><i /><i /></span> : <>Ask <CornerDownLeft className="h-3.5 w-3.5 opacity-70" /></>}</button>
       </form>
       {!enabled && (
         <p data-testid="ask-coming-soon" className="text-label-sm text-muted">
@@ -94,16 +107,23 @@ export function AskPanel({ autoFocus, onNavigate, compact }: { autoFocus?: boole
         </p>
       )}
       {enabled && <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-label-sm text-muted">Answer as a tenant of
+          <select value={company} onChange={(e) => pick(e.target.value)} className="rounded border border-line bg-card px-2 py-1 text-label-md text-ink" aria-label="Company">
+            {companies.map((c) => <option key={c.company_id} value={c.company_id}>{c.name}</option>)}
+          </select>
+        </label>
+        {cos.status === 'error' && <span className="text-label-sm text-bad">Couldn’t load companies: {cos.error}</span>}
         <span className="text-label-sm text-muted">Try:</span>
         {suggestions.map((s) => (
-          <button key={s} type="button" onClick={() => run(s)}
-            className="rounded-full border border-line bg-card px-3 py-1.5 text-label-md text-ink transition hover:-translate-y-px hover:border-forest hover:bg-lime/30 dark:hover:border-lime dark:hover:bg-lime/10">
+          <button key={s} type="button" onClick={() => void run(s)} disabled={!company || thinking}
+            className="rounded-full border border-line bg-card px-3 py-1.5 text-label-md text-ink transition hover:-translate-y-px hover:border-forest hover:bg-lime/30 disabled:opacity-50 dark:hover:border-lime dark:hover:bg-lime/10">
             {s}
           </button>
         ))}
       </div>}
+      {error && <p className="text-label-sm text-bad" role="alert" data-testid="ask-error">{error}</p>}
       <AnimatePresence mode="wait">
-        {answer && <AnswerCard key={answer.q + answer.text} a={answer} onClose={() => setAnswer(null)} onGo={onNavigate} />}
+        {answer && <AnswerCard key={answer.q + answer.text} a={answer} company={companyName} onClose={() => setAnswer(null)} />}
       </AnimatePresence>
     </div>
   );

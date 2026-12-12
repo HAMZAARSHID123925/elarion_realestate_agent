@@ -15,8 +15,8 @@ export const liveFeatures = {
   liveCallsBadge: false,
   /** "N AI agents online" card at the bottom of the sidebar (needs an agent-status endpoint). */
   agentsOnline: false,
-  /** Ask UnitRally answers and suggestions (step 7: POST /api/v1/faq/query). */
-  ask: false,
+  /** Ask UnitRally answers and suggestions. Live: POST /api/v1/faq/query (P6-8). */
+  ask: true,
   /** Signed-in user's name/initials in the top bar (JWT login, after step 3). */
   profile: false,
 } as const;

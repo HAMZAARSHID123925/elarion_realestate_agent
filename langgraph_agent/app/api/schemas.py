@@ -201,15 +201,7 @@ class RenewalReminderScanResponse(BaseModel):
 
 # ── FAQ & Master Pipeline ─────────────────────────────────────────────────────
 
-class FAQQueryRequest(BaseModel):
-    query: str = Field(description="Question regarding building policy or property search")
-    user_id: Optional[str] = Field(default="api_user", description="Identifier for session tracking")
-
-
-class FAQQueryResponse(BaseModel):
-    query: str
-    answer: str
-    user_id: str
+# FAQ request/response models live in app/api/routers/faq.py (P6-8).
 
 
 class PipelineMessageRequest(BaseModel):

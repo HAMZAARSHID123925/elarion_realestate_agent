@@ -30,7 +30,7 @@ export default function Overview() {
           {today()}{count !== undefined && ` · ${count} ${count === 1 ? 'property' : 'properties'}`}
         </p>
       </Reveal>
-      {/* Ask still uses the local demo matcher; wired to POST /api/v1/faq/query in step 7. */}
+      {/* Ask: live answers from POST /api/v1/faq/query (P6-8). */}
       <Reveal className="card p-4 sm:p-5"><AskPanel /></Reveal>
       <Reveal><LiveKpiRow metrics={metrics} overview={overview} /></Reveal>
       <Reveal className="grid grid-cols-1 gap-5 xl:grid-cols-12">
