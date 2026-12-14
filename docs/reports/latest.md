@@ -182,12 +182,24 @@
 
 You confirmed the message on the phone.
 
-#### Rent on +923245096264 (T-TEST-02, L-TEST-02): in progress
+#### Rent on +923245096264 (T-TEST-02, L-TEST-02): **PASS**
 
 | Step | What happened | Mode | Meta status |
 |---|---|---|---|
 | Tenant sends `hi` | Greeting: "Hello Test Tenant Two! I have verified your details for unit U-TEST-02…" | free text | sent, read |
-| Rent reminder (scan for L-TEST-02 only, dated 2026-12-29; reminder #27, before the due date) | "Hi Test, a reminder that your rent of PKR 42,000 for 2 Test Street, Lahore is due on 1 January 2027 (in 3 days). If you have already paid, reply "I paid" with the amount and reference so our team can confirm it." | free text (window open) | sent, delivered |
+| Rent reminder (scan for L-TEST-02 only, dated 2026-12-29; reminder #27, before the due date) | "Hi Test, a reminder that your rent of PKR 42,000 for 2 Test Street, Lahore is due on 1 January 2027 (in 3 days). If you have already paid, reply "I paid" with the amount and reference so our team can confirm it." | free text (window open) | sent, delivered, read |
+| Tenant replies `i paid 42000 by bank transfer ref TEST-1` | Claim **#106** recorded: PKR 42,000, bank transfer, reference TEST-1, CLAIMED on charge #212 (still DUE, nothing paid). Real Slack alert: "Payment claim #106: Test Tenant Two (T-TEST-02) says they paid PKR 42,000 by bank transfer, reference TEST-1". Reply: "Thanks, Test. I've recorded that you paid PKR 42,000 by bank transfer (reference TEST-1). Our team will check it and confirm. Until they do, your balance still shows PKR 42,000. I'll message you here once it's confirmed." | free text | sent, read |
+| You click **Confirm** on the Rent page | `POST /api/v1/rent/payments/106/decision` → 200. #106 **CONFIRMED**; charge #212 **PAID** (PKR 42,000). Tenant: "Hi Test, we have confirmed your payment of PKR 42,000. You have no rent outstanding. Thank you!" Logged in the conversation as a system note | free text (inside the window, so not the `rent_payment_update` template) | sent, delivered, read |
+
+### Summary of the live test
+
+- **Renewal and rent both PASS** with real WhatsApp messages, all inside the 24-hour window, so every send went as **free text**. No template was sent.
+- **Meta:** 9 bot messages, all reported **sent**, every one **delivered** or **read**, no error codes. Two webhook posts without Meta's signature (my checks) got 403.
+- **Slack:** three real alerts:
+  - "Workflow Error" from the failed first launch (not an app fault);
+  - renewal request #37;
+  - payment claim #106.
+- **Data:** everything on the dev branch. The main database was refused by the launcher's guard.
 
 ### Open items from the live test
 
