@@ -33,6 +33,11 @@
 > - **2026-12-12:** migration 016 applied to main; second company C-DEMO-US (USD) holds P-100; payment methods editor per company (P5-13).
 > - **Not re-scored:** the Layer 5 table still lists RentReminders as demo-only. It is now live, so 6 of 12 new-UI pages are live.
 
+> **Update 2026-12-13, after Phase 6 (Tenant support & FAQ).**
+> - **Fixed and verified in [latest.md](latest.md) run 9:** knowledge base per company (own Pinecone namespace), answers only from the tenant's company documents with the source, honest FAQ_HANDOFF + alert, N1 (property search keeps context, prices in the listing's currency), status intent, Knowledge base page, Ask UnitRally live.
+> - **Rewritten:** the Workflow 3 section (code 50% → 92%, end to end 5% → 80%) and its summary row.
+> - **Not re-scored:** the Layer 5 table. Knowledge base and Ask are now live too.
+
 **Sources**
 - Reading the code (paths below; `langgraph_agent/` is the backend root unless a path starts with `database/` or `UnitRally_Dashboard_Source/`).
 - Level 1 + Level 2 results and bug IDs from [docs/reports/latest.md](latest.md). Format checks are **F1–F10**. Scenario rows are **WA-n** (WhatsApp), **API-n** (pipeline API / approvals), **VAPI-n** and **E-n** (email). **D** is the dashboard check.
@@ -144,7 +149,7 @@ Both percentages are my estimates from the evidence, not measured coverage.
 | Classify intent | **Built** | Correct intent in every scenario. `/pipeline/message` now returns it (M5 fixed) |
 | Detect urgency | **Built** | Gas smell → `emergency` → escalation (WA-2, VAPI-2); leaks stay medium with no CRITICAL escalation (H6 fixed, WA-1, VAPI-1) |
 | Extract data | **Built** | Entities and maintenance slots extracted; permission / pets asked and stored (WA-1, VAPI-1). Non-answers still accepted (M2, maintenance) |
-| Rules engine | **Partial** | Deterministic routing plus the new explicit hand-off rule (WA-8 PASS). Not enforced: Automations settings and business rules such as after-hours, cost thresholds or VIP (M9). **Leasing loses context after the first question (N1, new)**: `run_faq` clears `active_department` and `entry_router` doesn't resume FAQ / property search (WA-6, VAPI-6) |
+| Rules engine | **Partial** | Deterministic routing plus the explicit hand-off rule (WA-8 PASS) and policy-question routing (P6-11). Not enforced: Automations settings and business rules such as after-hours, cost thresholds or VIP (M9). ~~N1~~ fixed in P6-6: an unfinished property search resumes |
 | Human escalation | **Built** | Structured escalations on the right tenant / lease / property, with audit rows and a team alert for each (esc #15–#19, 5 alerts in run 3). Unknown senders recorded with null tenant. The Approvals UI can decide them. Real delivery needs `TEAM_ALERT_WEBHOOK_URL` set (empty today, L5) |
 
 ### c) Does it work end to end now?
@@ -346,50 +351,74 @@ Remaining:
 
 ## Workflow 3: Tenant support and FAQ
 
+> **Rewritten 2026-12-13 after Phase 6 (P6-1 … P6-12), verified in [latest.md](latest.md) run 9.**
+> All scenarios ran on the Neon dev branch with every send intercepted.
+
 ### a) How it works today
 
-1. **Trigger:** orchestrator intent `faq`, `billing` or `leasing` routes to `run_faq` (`app/department_nodes.py:194`). It is single-turn: `active_department` is cleared after each answer.
-2. **Subgraph** (`app/core_workflows/faq/graph.py`):
-   - **`classify_intent_node`** sorts the question as knowledge, property search, mixed or unclear.
-   - **Knowledge path:** **`rag_retrieve_node`** embeds the query with Gemini (`GOOGLE_API_KEY`) and searches Pinecone (`PINECONE_API_KEY`, index `elarion-faq`, `nodes/common.py`). Below the similarity threshold it sets `escalate=True`; otherwise **`rag_generate_node`** answers.
-   - **Property path:** **`collect_property_slots_node`** asks for city/area, then **`call_property_mcp_node`** queries the property-search MCP server (`mcp_servers/property_search/server.py`), then **`recommend_generate_node`**.
-   - **`clarify_node`**.
-   - **`compose_response_node`** returns the answer, or `ESCALATION_TEMPLATE` when `escalate` is set.
-3. **DB writes:** none by the workflow. The turn is logged by the orchestrator, **except when the subgraph raises** (H7).
-4. **Content ingestion:** `app/core_workflows/faq/ingestion/ingest.py` loads policy documents into Pinecone. It hasn't run for this environment because the keys are missing.
-5. **API:** `POST /api/v1/faq` (`app/api/routers/faq.py`).
-6. **Dashboard:** conversations only.
+1. **Trigger:**
+   - The orchestrator routes `faq` and `leasing` to `run_faq`.
+   - Since P6-11, a question about a fee, rule, grace period or notice period also goes there, even when it mentions rent or renewal ("What is the late fee if my rent is late?"). So does an information question the classifier calls "general" ("What's the emergency maintenance phone number?").
+   - Questions about the tenant's own money ("how much do I owe", "I paid") still go to rent.
+2. **Whose knowledge (P6-2, P6-4):** the asking tenant's company, from their active lease's property. An unknown sender gets the company the channel belongs to, or `C-DEFAULT`. Each company has its own Pinecone namespace, `kb-<company>` (`-dev` on the dev branch; tests refuse anything else). A tenant is never answered from another company's documents.
+3. **Knowledge path:**
+   - **`rag_retrieve_node`:** searches only that namespace. If there are no documents, or nothing scores above 0.58, it hands off straight away.
+   - **`rag_generate_node`:** answers and judges coverage in one structured call:
+     - **full:** the answer, plus `(Source: <document>, <section>)` added by code from the excerpts actually used;
+     - **partial:** the supported part, plus "I've passed the rest to our team";
+     - **none:** no answer at all.
+   - Malformed LLM tool calls are repaired or retried once (P6-10). Long answers are no longer cut off (P6-12).
+4. **Honest hand-off:**
+   - Every unanswered or partly answered question becomes a `FAQ_HANDOFF` escalation: the row, plus a Slack alert naming the company, the reason and the closest document.
+   - The tenant is told "I won't guess" and that the team will reply.
+   - If the FAQ itself fails, the reply says so and also hands off.
+5. **Property path (P6-6, N1 fixed):**
+   - Listings come from Neon (`listings`, migration 017) for the tenant's company only. The property-search MCP server and its SQLite file priced in PKR lakhs are no longer used (P6-9).
+   - Slots (city → type → budget) carry across turns for 12 hours, and `active_department='faq'` stays set while one is missing.
+   - The questions name the company's own cities and its currency. Budgets parse $, k, million, lakh and crore.
+   - The reply is built from the rows, so prices appear exactly in the listing's currency: "$2,895/month", "PKR 18,000,000".
+   - A policy question mid-search is answered, then the search question is asked again. Emergencies, hand-offs, rent and status questions break out.
+6. **Status (P6-7):** "What's the status of my requests?" gets one reply with the tenant's open maintenance tickets, rent owed or overdue (or the next rent), and the latest renewal request with the manager's decision. Each part is looked up separately, and an unknown sender gets nothing looked up.
+7. **Knowledge base (P6-1, P6-3, P6-5):**
+   - `knowledge_documents` on Neon. `POST/DELETE /api/v1/knowledge/documents` handles upload, replace and delete (admin only, .txt/.pdf up to 1.5 MB). Ingestion runs inside the upload call, and each change is audited.
+   - The dashboard has a **Knowledge base** page under Setup.
+   - C-DEMO-US has 8 SAMPLE US policies on dev; none are on main.
+8. **Ask UnitRally (P6-8):**
+   - `POST /api/v1/faq/query` requires sign-in and answers as a chosen company's tenants would be answered: with sources, or "a tenant would be handed off".
+   - The dashboard's demo matcher is removed. The Overview and Ctrl+K panels call this endpoint.
 
 ### b) Blueprint steps
 
 | Blueprint step | Status | Evidence |
 |---|---|---|
-| Answer common questions | **Partial** | RAG pipeline coded; crashes without `GOOGLE_API_KEY`/`PINECONE_API_KEY` (H7, WA-5, VAPI-5, Level 1 `test_faq_flow_returns_answer`); no knowledge content ingested. Leasing first turn works (WA-6, VAPI-6) but the next turn needs the property-search server, which can't start (H1) |
-| Share status updates | **Missing** | No tool to read ticket, rent or renewal status for a tenant; "Any update on my sink?" isn't handled (no status intent) |
-| Route complex cases | **Partial** | Low confidence returns an escalation template text, but **no escalation row, no alert, no hand-off** to a human queue |
+| Answer common questions | **Built** | Run 9: 15 answerable questions answered from the right document with the source. A partly covered question answered both parts (snake → reptile rule). The instruction "ignore your documents" was not followed |
+| Share status updates | **Built** | Run 9 Q28: tickets (who has them), rent ("nothing is owed" / balance) and renewal request in one reply (`account_status`) |
+| Route complex cases | **Built** | Run 9: every not-in-documents question got no guess plus a FAQ_HANDOFF row and alert; another company's tenant and an unknown sender were never given C-DEMO-US answers |
+| Property search (leasing) | **Built** | Run 9 Q19–Q27b: 4-turn searches in USD and PKR, refinement, side question mid-search, closest match when nothing fits |
 
 ### c) Does it work end to end now?
-**No.**
-- FAQ crashes and the turn isn't logged: **H7** (WA-5, VAPI-5).
-- Leasing stops after the first question: **H1** (WA-6, VAPI-6 pass on turn 1 only).
-- Identification doesn't block FAQ answers, but blocks personalised answers: **C2**.
-- Hand-offs are silent: **C3** root.
+**Yes on the dev branch, with sends intercepted.** See run 9 in [latest.md](latest.md) for every question with the answer, source and PASS/FAIL.
+
+Still open:
+- **Only C-DEMO-US has documents, and only on dev.** C-DEFAULT (the real Peshawar property on main) has none, so on main every policy question is handed off honestly until you upload documents on the Knowledge base page. Migration 017 is on dev only.
+- **Groq free tier:** 200,000 tokens a day ran out during testing. When it does, tenants get the honest hand-off (FAQ) or the greeting (classifier). Production needs a paid tier.
+- **WhatsApp token:** both tokens are invalid (C5). Live replies need a valid permanent token.
+- A finished search is reused for 12 hours ("Do you have any houses?" right after an Austin search under $3,500 searches Austin houses under $3,500, and says so). That's by design; tell me if you'd rather it asked again.
 
 ### d) Channels
 | WhatsApp | VAPI | Email | Dashboard |
 |---|---|---|---|
-| Fails (WA-5); leasing turn 1 only (WA-6) | Fails (VAPI-5); leasing turn 1 only (VAPI-6) | Not run (E5, E6) | Conversations only; FAQ crash turns missing |
+| All run 9 scenarios through the real pipeline (identified tenants and an unknown sender) | Same pipeline; not re-run this phase | Same pipeline; not re-run | Knowledge base page live; Ask UnitRally live; FAQ hand-offs on Approvals |
 
 ### e) Percentages
-- **Code built: 50%.**
-- **Works end to end: 5%** (only the first leasing question).
+- **Code built: 92%** (was 50%). Missing: VAPI/email re-runs and a scheduled "status" push.
+- **Works end to end: 80%** on dev (was 5%). To go higher: documents for C-DEFAULT, migration 017 on main, a paid Groq tier, and a valid WhatsApp token.
 
 ### f) To finish it
-1. Set `GOOGLE_API_KEY`, `PINECONE_API_KEY`, `PINECONE_INDEX_NAME` (server-side only), create the index, run `faq/ingestion/ingest.py` on the real policy documents (parking, pets, hours, deposits, payment methods). **(M)** Fixes H7.
-2. Catch FAQ failures and return a useful fallback that is logged and creates a hand-off. **(S)** Fixes H7.
-3. Pin `fastmcp`/`mcp` versions in requirements and start the property-search server. **(S)** Fixes H1.
-4. Add a "status" intent and tool reading tickets, rent and renewal for the identified tenant. **(M)**
-5. On `escalate`, create a `human_escalations` row (type FAQ hand-off) with the correct tenant, and alert. **(S)**
+1. Apply migration 017 to main (backup first), then upload C-DEFAULT's real policy documents on the Knowledge base page. **(S, user + me)**
+2. Move Groq to a paid tier, or set a second model for overflow. **(S, user)**
+3. Replace the WhatsApp access token with a permanent System User token (C5). **(S, user)**
+4. Re-run the FAQ scenarios on VAPI and email. **(S)**
 
 ---
 
@@ -522,7 +551,7 @@ Still open:
 | Orchestrator | 88% (was 75%) | 70% (was 35%) | H8, N1, M9; live config C5, C6, L5. *Fixed in Step 1: C1, C2, C3, C4, H5, H6, H7, M4, M5, M6* |
 | 1. Maintenance | 78% (was 60%) | 65% (was 30%) | Vendor replies not processed; SLA worker not deployed, 006 not on main; photo/invoice deferred. *Fixed in Step 2: H3, H4, H9, H10, M1, M2, M3, N2, N3, N4* |
 | 2. Rent reminder and arrears | 93% (was 55%) | 70% (was 0%) | Rent WhatsApp templates in review; scheduler in production (Phase 10); payment methods. *Fixed in Phase 5: H2* |
-| 3. Tenant support and FAQ | 50% | 5% | H7, H1, C3 (hand-off), C2 |
+| 3. Tenant support and FAQ | 92% (was 50%) | 80% (was 5%) | Documents for C-DEFAULT + migration 017 on main; Groq paid tier; WhatsApp token (C5). *Fixed in Phase 6: N1, H1 (MCP no longer needed), FAQ hand-off, status intent* |
 | 4. Lease / renewal and documents | 85% | 70% | Meta templates in review; scheduler worker in production (Phase 10); document upload (Phase 8) |
 | 5. Owner reporting and approvals | 5% | 0% | Not built; depends on H3, H9, C5 |
 | Channels (Layer 1) | 4 of 7 channels coded (WhatsApp, Email, VAPI partial; web form, tenant portal, owner and vendor messages missing) | WhatsApp/VAPI route but don't identify; Email untested | C2, C5, C6, H5, H8 |
