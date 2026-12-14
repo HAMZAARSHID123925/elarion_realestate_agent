@@ -19,7 +19,6 @@ from fastapi.responses import PlainTextResponse, JSONResponse
 from app.pipeline import handle_request
 from app.checkpointer import close_checkpointer
 from app.core_workflows.maintenance.mcp_client import mcp_client as maintenance_mcp
-from app.core_workflows.faq.mcp_client import property_mcp_client as faq_mcp
 from app.core_workflows.rent_reminder.daily import rent_scheduler
 
 logging.basicConfig(level=logging.INFO)
@@ -57,25 +56,16 @@ def _validate_whatsapp_token_sync() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Both maintenance and FAQ flows call out to their MCP servers (ticket
-    # creation, property lookup) -- terminal.py connects these explicitly
-    # before its loop starts, but neither vapi_server.py nor this file did
-    # until now, which is why maintenance requests were failing with
-    # "MCP Client not connected" here. Connecting once at process startup
-    # (not per-request) matches how terminal.py does it.
-    logger.info("Connecting MCP clients (maintenance + FAQ)...")
+    # Maintenance calls its MCP server (ticket creation); connect it once at
+    # process startup, not per request. The FAQ searches listings on Neon
+    # since P6-6, so the property-search MCP server is not started (P6-13).
+    logger.info("Connecting maintenance MCP client...")
 
     try:
         await maintenance_mcp.connect()
         logger.info("Maintenance MCP client connected.")
     except Exception:
         logger.exception("Failed to connect maintenance MCP client -- full traceback above.")
-
-    try:
-        await faq_mcp.connect()
-        logger.info("FAQ MCP client connected.")
-    except Exception:
-        logger.exception("Failed to connect FAQ MCP client -- full traceback above.")
 
     # Validate WhatsApp access token early so expired tokens are caught
     # at startup rather than on the first failed reply send.
@@ -89,10 +79,9 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    logger.info("Shutting down -- stopping rent scheduler, disconnecting MCP clients and checkpointer...")
+    logger.info("Shutting down -- stopping rent scheduler, disconnecting the MCP client and checkpointer...")
     await rent_scheduler.stop()
     await maintenance_mcp.disconnect()
-    await faq_mcp.disconnect()
     await close_checkpointer()
 
 
