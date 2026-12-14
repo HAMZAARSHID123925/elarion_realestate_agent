@@ -20,9 +20,7 @@
 - **Scenario run:** **36 of 36 questions PASS** on the final code.
   - **Where:** the **Neon dev branch** (`.env.test`), through the real pipeline (`handle_request_detailed`, the same entry point as the WhatsApp server).
   - **Sends:** every outbound send was **intercepted**: 8 Slack alerts were recorded, not sent. Replies were returned, not sent. Only the LLM (Groq), the embeddings (Gemini) and Pinecone were real.
-- **Tests:**
-  - Every test file touched in this phase passed on the dev branch: knowledge store, API and schema; FAQ grounding; property-search context; listings; status; FAQ API; structured-call repair; policy routing; orchestrator, topic-switch, ticket-status and paused-thread routing; server startup.
-  - **The full backend suite was not completed.** Claude Code stopped it twice because the machine ran low on memory, so the run 8 total (654 passed) has not been re-measured.
+- **Tests:** full backend suite **754 passed, 2 skipped, 0 failed** (`langgraph_agent/tests`, 72 files, on the dev branch; was 654 in run 8). It ran as 4 separate processes (232 + 177 + 159 + 186 passed) after the machine ran low on memory twice.
 - **Dashboard:** type-checks and builds. Knowledge base page check 15/15, Ask UnitRally check 14/14 (both against a mocked API).
 - **Live template test (your step 3): not started.** Both WhatsApp access tokens are invalid. See [Live WhatsApp template test](#live-whatsapp-template-test).
 
