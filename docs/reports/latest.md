@@ -146,10 +146,53 @@
 - `OUTBOUND_ALLOWLIST` in `.env.test` holds exactly your two numbers.
 - Every reminder and outcome send goes through `dispatch_reminder` / `dispatch_whatsapp_template`, which apply it.
 
-**Graph API check: not possible.** Both access tokens are rejected by Meta:
-- **`.env`:** "The session is invalid because the user logged out."
-- **`.env.test`:** a different token, "Session has expired on Thursday, 10-Dec-26."
+**Graph API check (13 Dec): not possible.** Both access tokens were rejected by Meta (`.env`: "user logged out"; `.env.test`: "Session has expired on Thursday, 10-Dec-26").
 
-So I could not confirm the 5 templates are APPROVED in the test number's WhatsApp Business Account. No real send can work until a valid token is in place (open item **C5**).
+**14 Dec, new token:** a permanent System User token (`unitrally-bot`, never expires, `whatsapp_business_messaging` + `whatsapp_business_management`) is in `.env` and `.env.test`. **Token: OK.**
 
-**Your step 3 (renewal and rent template sends): not started.** It needs a valid token first.
+**Templates:**
+- The five templates were first created in a different WhatsApp Business Account, not the test number's. A number can only send its own account's templates.
+- They have been recreated in the Test Messaging Account (978092015235109, the account of +1 555-180-5225). On 14 Dec, `lease_renewal_reminder`, `rent_due_reminder` and `rent_overdue_reminder` were **PENDING**, with language `en` and variable counts matching the code. `lease_renewal_update` and `rent_payment_update` were **not yet in that account**.
+- So the live test ran **inside the 24-hour window, as free text**. A template send outside the window is still to do once the templates are APPROVED.
+
+### Live test on the dev branch, 14 Dec 2026
+
+**Setup:**
+- Core API (8080) and WhatsApp server (8003) on `.env.test`, with connections to the main database refused. ngrok on 8003, Callback URL unchanged (`https://pueblo-stellar-creme.ngrok-free.dev/whatsapp/webhook`).
+- Real WhatsApp sends allowed only to +923710151072 and +923245096264 (`OUTBOUND_ALLOWLIST`). Real Slack. Meta signature check on (unsigned posts get 403). Rent scheduler off.
+- Reminders triggered for one lease only (L-TEST-01 renewal, L-TEST-02 rent).
+- **Dev test data reset first:** the Phase 4–5 rows that would have blocked the reminders.
+  - L-TEST-01: renewal intent #1 and request #7 removed; expiry event #17 set back to pending.
+  - L-TEST-02: charge #212 set back to unpaid; its payment #57 and reminders #14–17 removed.
+
+**Setup problems on the way (my launcher, not the app):**
+- The first launch used Windows' default event loop, which the database driver can't use. The tenant's first `hi` got the apology reply, and a real Slack alert went out: "Workflow Error … unknown sender 923710151072". The escalation was not saved. Fixed by starting the servers on the Selector event loop, as `app/server.py` already does.
+- The WhatsApp server's own `__main__` has the same Windows problem; it is an open item (**P6-14**).
+- The servers were stopped twice by Claude Code when the machine ran low on memory, and restarted.
+- **P6-13** (`bdd0f294`) stopped the WhatsApp server from starting the unused property-search MCP server, which saves memory.
+
+#### Renewal on +923710151072 (T-TEST-01, L-TEST-01): **PASS**
+
+| Step | What happened | Mode | Meta status |
+|---|---|---|---|
+| Tenant sends `Hi` (opens the 24 h window) | Greeting: "Hello Test Tenant One! I have verified your details for unit U-TEST-01…" | free text | sent, delivered, read |
+| Renewal reminder (dispatch for L-TEST-01 only; reminder #7) | "Dear Test Tenant One, Your lease agreement for 1 Test Street, Lahore will conclude in 48 days on 31 January 2027… (current rent: PKR 55,000)…" | free text (window open) | sent, read |
+| Tenant replies `Yes` | Intent #13 YES, request **#37** PENDING. Real Slack alert: "Renewal request #37: Test Tenant One (T-TEST-01) wants to renew". Reply: "Thanks, Test. I've recorded that you'd like to renew your lease for 1 Test Street, Lahore (it ends on 31 January 2027), and your property manager has been notified…" | free text | sent, delivered, read |
+| You click **Approve renewal** on the dashboard (Approvals → Queue) | `POST /api/v1/approvals/renewals/37/decision` → 200; #37 APPROVED. Tenant: "Hi Test, an update on your lease renewal for 1 Test Street, Lahore: Your property manager has approved the renewal of your lease (the current lease ends on 31 January 2027). We'll send you the new lease agreement to sign. Please have these documents ready: Signed Renewal Lease Agreement, Government CNIC / National ID Copy. We'll tell you how to send them; documents can't be received in this chat yet. If you have any questions, just reply here." | free text | sent, delivered, read |
+
+You confirmed the message on the phone.
+
+#### Rent on +923245096264 (T-TEST-02, L-TEST-02): in progress
+
+| Step | What happened | Mode | Meta status |
+|---|---|---|---|
+| Tenant sends `hi` | Greeting: "Hello Test Tenant Two! I have verified your details for unit U-TEST-02…" | free text | sent, read |
+| Rent reminder (scan for L-TEST-02 only, dated 2026-12-29; reminder #27, before the due date) | "Hi Test, a reminder that your rent of PKR 42,000 for 2 Test Street, Lahore is due on 1 January 2027 (in 3 days). If you have already paid, reply "I paid" with the amount and reference so our team can confirm it." | free text (window open) | sent, delivered |
+
+### Open items from the live test
+
+- **Renewal document checklist is Pakistan-only.** The approval message always asks for "Government CNIC / National ID Copy". It should depend on the property's country: for US / UK properties, a driver's license, passport or other government photo ID.
+- **P6-14:** `python -m input_channels.whatsapp_server` on Windows starts on the Proactor event loop, so every database call fails. It should force the Selector loop as `app/server.py` does.
+- **Templates:** `lease_renewal_update` and `rent_payment_update` still need to be created in the Test Messaging Account. Then run one template send outside the 24-hour window.
+- **Same MCP clean-up as P6-13** for `input_channels/email_server.py`, `input_channels/gmail_service.py` and `elarion_cli.py`.
+- **Workflow Error escalation** in the dev Approvals queue: from the failed first launch, not saved as an escalation row. The alert was real; nothing to do in the app.
