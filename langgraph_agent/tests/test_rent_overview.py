@@ -7,6 +7,7 @@ import psycopg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from tests.auth_helpers import sign_in
 
 pytestmark = pytest.mark.skipif(os.environ.get("ELARION_TEST_BRANCH_GUARD") != "1", reason="needs the Neon dev branch")
 
@@ -33,7 +34,7 @@ def test_overview_lists_owing_claims_and_reminders():
     try:
         api = FastAPI()
         api.include_router(rent.router)
-        api.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="t", role="admin")
+        sign_in(api, AuthenticatedUser(key_identifier="t", role="admin"))
         r = TestClient(api).get("/api/v1/rent/overview")
         assert r.status_code == 200, r.text
         body = r.json()

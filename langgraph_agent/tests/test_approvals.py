@@ -240,6 +240,7 @@ async def test_one_unreadable_thread_does_not_hide_the_others():
 
 import app.api.routers.approvals as approvals_router  # noqa: E402
 from app.api.auth import AuthenticatedUser, require_auth  # noqa: E402
+from tests.auth_helpers import sign_in
 
 PENDING = {
     "thread_id": "whatsapp:+111", "interrupt_id": "abc", "channel": "whatsapp", "requester": "+111",
@@ -327,7 +328,7 @@ def api(monkeypatch):
     monkeypatch.setattr(approvals_router.renewal_decisions, "list_requests", no_renewals)
     app = FastAPI()
     app.include_router(approvals_router.router)
-    app.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="tester", role="admin")
+    sign_in(app, AuthenticatedUser(key_identifier="tester", role="admin"))
     client = TestClient(app)
 
     def set_fake(name, value):

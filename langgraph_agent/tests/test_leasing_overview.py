@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app import leasing_overview
 from app.api.auth import AuthenticatedUser, require_auth
 from app.api.routers import leasing as leasing_router
+from tests.auth_helpers import sign_in
 
 needs_dev = pytest.mark.skipif(os.environ.get("ELARION_TEST_BRANCH_GUARD") != "1",
                                reason="needs the Neon dev branch (.env.test)")
@@ -36,7 +37,7 @@ def test_endpoint(monkeypatch):
     monkeypatch.setattr(leasing_router.leasing_overview, "overview", fake)
     app = FastAPI()
     app.include_router(leasing_router.router)
-    app.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="t", role="admin")
+    sign_in(app, AuthenticatedUser(key_identifier="t", role="admin"))
     r = TestClient(app).get("/api/v1/leasing/overview")
     assert r.status_code == 200 and r.json()["counts"]["expiring"] == 0
 

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 import app  # noqa: F401  (installs the loader)
 from app.db_timestamps import install_utc_timestamps
+from tests.auth_helpers import sign_in
 
 needs_dev = pytest.mark.skipif(os.environ.get("ELARION_TEST_BRANCH_GUARD") != "1",
                                reason="needs the Neon dev branch (.env.test)")
@@ -65,7 +66,7 @@ def test_approvals_api_sends_times_with_an_offset(monkeypatch):
     monkeypatch.setattr(approvals, "maintenance_approval_service", NoPaused())
     api = FastAPI()
     api.include_router(approvals.router)
-    api.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="t", role="admin")
+    sign_in(api, AuthenticatedUser(key_identifier="t", role="admin"))
     body = TestClient(api).get("/api/v1/approvals").json()
     stamps = [v for item in body.get("escalations", []) + body.get("renewals", [])
               for k, v in item.items() if k.endswith("_at") and v]

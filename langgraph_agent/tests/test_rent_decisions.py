@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import rent as rent_router
 from app.core_workflows.rent_reminder import decisions
+from tests.auth_helpers import sign_in
 
 CTX = {"first_name": "Ali", "currency": "GBP", "amount": 900.0, "balance": 0.0, "place": "Flat 2"}
 
@@ -74,8 +75,7 @@ def world(monkeypatch):
     api = FastAPI()
     api.include_router(rent_router.router)
     admin = AuthenticatedUser(key_identifier="pytest", role="admin")
-    api.dependency_overrides[require_auth] = lambda: admin
-    api.dependency_overrides[require_admin] = lambda: admin
+    sign_in(api, admin)
     yield {"client": TestClient(api), "lease": lease, "tenant": tenant, "email": email, "charges": ids, "sent": sent,
            "url": url}
     with psycopg.connect(url) as c:

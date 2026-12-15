@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg
 import pytest
+from tests.auth_helpers import sign_in
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RENT_PATH = [*(ROOT / "app/core_workflows/rent_reminder").glob("*.py"), ROOT / "app/department_nodes.py",
@@ -61,7 +62,7 @@ def test_tenants_api_shows_ledger_rent():
     try:
         api = FastAPI()
         api.include_router(tenants.router)
-        api.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="t", role="admin")
+        sign_in(api, AuthenticatedUser(key_identifier="t", role="admin"))
         client = TestClient(api)
         overdue = client.get("/api/v1/tenants?overdue_only=true&ref_date=2026-12-11&limit=100")
         assert overdue.status_code == 200, overdue.text

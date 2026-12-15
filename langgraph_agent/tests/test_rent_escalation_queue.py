@@ -9,6 +9,7 @@ import psycopg
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from tests.auth_helpers import sign_in
 
 pytestmark = pytest.mark.skipif(os.environ.get("ELARION_TEST_BRANCH_GUARD") != "1",
                                 reason="needs the Neon dev branch (.env.test)")
@@ -49,7 +50,7 @@ async def test_rent_escalation_reaches_the_approvals_queue(monkeypatch):
         monkeypatch.setattr(approvals, "maintenance_approval_service", NoPaused())
         api = FastAPI()
         api.include_router(approvals.router)
-        api.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="t", role="admin")
+        sign_in(api, AuthenticatedUser(key_identifier="t", role="admin"))
         body = TestClient(api).get("/api/v1/approvals").json()
         item = next(e for e in body["escalations"] if e["escalation_id"] == escalation_id)
         assert item["escalation_reason"] == "RENT_OVERDUE"
