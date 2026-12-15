@@ -42,3 +42,8 @@ def test_plain_text_is_unchanged_and_errors_never_raise():
 def test_sentences_split_for_streaming():
     assert sentences("Hello there. Your rent is due. Thanks!") == ["Hello there.", "Your rent is due.", "Thanks!"]
     assert sentences("It costs 1,950 dollars. OK.") == ["It costs 1,950 dollars.", "OK."]
+
+
+def test_abbreviations_do_not_split_sentences():
+    text = "Please give your unit number (e.g. Unit 204), and the request. Thanks."
+    assert sentences(text) == ["Please give your unit number (e.g. Unit 204), and the request.", "Thanks."]

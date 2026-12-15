@@ -147,7 +147,16 @@ def to_speech(text: str) -> str:
         return text
 
 
+_NO_SPLIT_AFTER = re.compile(r"\b(?:e\.g|i\.e|etc|Mr|Mrs|Ms|Dr|St|No|approx|vs)\.$", re.IGNORECASE)
+
+
 def sentences(text: str) -> List[str]:
-    """Splits spoken text into sentences, so the first can be streamed at once."""
-    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", text.strip())
-    return [p for p in parts if p]
+    """Splits spoken text into sentences, so the first can be streamed at once.
+    Abbreviations ("e.g.", "Mr.", "No.") don't end a sentence."""
+    out: List[str] = []
+    for part in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9(])", text.strip()):
+        if out and _NO_SPLIT_AFTER.search(out[-1]):
+            out[-1] = f"{out[-1]} {part}"
+        elif part:
+            out.append(part)
+    return out
