@@ -342,6 +342,8 @@ class TurnResult:
     tenant_id: Optional[str]
     escalation_id: Optional[int]
     awaiting_approval: bool
+    escalation_reason: Optional[str] = None   # e.g. EMERGENCY, FAQ_HANDOFF, WORKFLOW_ERROR
+    emergency: bool = False                   # an emergency escalation was raised this turn (voice may transfer)
 
 
 async def handle_request(
@@ -450,4 +452,6 @@ async def handle_request_detailed(
         tenant_id=tenant_id,
         escalation_id=escalation_id,
         awaiting_approval=awaiting_approval,
+        escalation_reason=(escalation or {}).get("reason"),
+        emergency=is_emergency(escalation),
     )

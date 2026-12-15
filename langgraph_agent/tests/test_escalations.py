@@ -221,3 +221,33 @@ async def test_escalation_rows_on_dev_branch():
         await c.execute("DELETE FROM conversation_messages WHERE conversation_id=%s", (conv,))
         await c.execute("DELETE FROM conversations WHERE conversation_id=%s", (conv,))
         await c.commit()
+
+
+@pytest.mark.asyncio
+async def test_turn_result_reports_emergency_for_voice_transfer(monkeypatch):
+    """P7-3: handle_request_detailed tells the channel the turn was an emergency."""
+    import app.pipeline as pipeline
+    esc = make_escalation(EMERGENCY, "Emergency reported: gas", department="maintenance")
+
+    async def fake_invoke(*_a, **_k):
+        return {"final_response": "Emergency", "escalation": esc, "intent": "maintenance"}, {}
+
+    async def fake_raise(*a, **k):
+        return 7
+
+    class Repo:
+        async def record_turn_and_update_state(self, **kw):
+            pass
+
+    import database.conversation_repository as cr
+    monkeypatch.setattr(pipeline, "invoke_pipeline", fake_invoke)
+    monkeypatch.setattr(pipeline, "raise_escalation", fake_raise)
+    monkeypatch.setattr(cr, "conversation_repository", Repo())
+    t = await pipeline.handle_request_detailed("vapi", "+923710151072", "I smell gas")
+    assert t.emergency is True and t.escalation_reason == EMERGENCY and t.escalation_id == 7
+
+    async def plain(*_a, **_k):
+        return {"final_response": "Ticket created", "escalation": None}, {}
+    monkeypatch.setattr(pipeline, "invoke_pipeline", plain)
+    t = await pipeline.handle_request_detailed("vapi", "+923710151072", "sink drips")
+    assert t.emergency is False and t.escalation_reason is None

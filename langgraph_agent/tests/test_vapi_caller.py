@@ -4,23 +4,33 @@ import pytest
 from fastapi.testclient import TestClient
 
 import input_channels.vapi_server as vapi
+from app.pipeline import TurnResult
+
+SECRET = "test-vapi-secret"
+
+
+def turn(text="ok", emergency=False):
+    return TurnResult(final_response=text, intent=None, department=None, active_department=None,
+                      conversation_id="c", tenant_id=None, escalation_id=None, awaiting_approval=False,
+                      escalation_reason="EMERGENCY" if emergency else None, emergency=emergency)
 
 
 @pytest.fixture
 def captured(monkeypatch):
     calls = []
 
-    async def fake_handle_request(**kwargs):
+    async def fake_detailed(**kwargs):
         calls.append(kwargs)
-        return "ok"
+        return turn()
 
-    monkeypatch.setattr(vapi, "handle_request", fake_handle_request)
+    monkeypatch.setenv("VAPI_WEBHOOK_SECRET", SECRET)
+    monkeypatch.setattr(vapi, "handle_request_detailed", fake_detailed)
     return calls
 
 
 def _post(body):
-    with TestClient(vapi.app) as client:
-        return client.post("/vapi/chat/completions", json=body)
+    client = TestClient(vapi.app)  # no lifespan: no MCP subprocess
+    return client.post("/vapi/chat/completions", json=body, headers={"Authorization": f"Bearer {SECRET}"})
 
 
 def test_caller_number_is_user_id_and_call_id_is_thread(captured):
