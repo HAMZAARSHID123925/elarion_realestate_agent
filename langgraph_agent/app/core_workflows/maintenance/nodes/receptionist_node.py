@@ -75,12 +75,14 @@ async def receptionist_node(state: MaintenanceState) -> Dict[str, Any]:
         # Matches: "Unit 204", "unit204", "U-204", "Apt 4B", "#204", "apartment 12", etc.
         unit_match = re.search(
             r'\b(?:unit|apt|apartment|flat|house|u)[\s.\-#]*(\w+)\b'
-            r'|\b#(\d+\w*)\b',
+            r'|(?<!\w)#(\d+\w*)\b',
             raw_text, re.IGNORECASE
         )
         if unit_match:
             extracted = next((g for g in unit_match.groups() if g), None)
-            if extracted:
+            # P7-6: a unit number always has a digit. Without this, "Uh, there is a
+            # leak" gave unit 'h' ("U" + "h"), which matched a real tenant's unit.
+            if extracted and any(ch.isdigit() for ch in extracted):
                 property_unit = extracted.strip()
                 logger.info(f"Receptionist: Extracted unit from message text: {property_unit!r}")
 

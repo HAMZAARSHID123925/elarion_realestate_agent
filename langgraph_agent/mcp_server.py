@@ -154,6 +154,10 @@ async def lookup_tenant_by_unit(unit_id: str) -> str:
     import re
     clean_val = str(unit_id).strip()
     norm = re.sub(r'(?i)^(unit|apt|apartment|house|flat|u)[\s\-#]*', '', clean_val).strip()
+    # P7-6: exact match only (after dropping "Unit"/"Apt"/"U-"). The old substring
+    # match turned unit 'h' into "House 12" and identified a stranger as its tenant.
+    if not any(ch.isdigit() for ch in norm):
+        return json.dumps({"error": f"Unit {clean_val!r} not found"})
 
     db_pool = await get_pool()
     async with db_pool.connection() as conn:
@@ -163,16 +167,15 @@ async def lookup_tenant_by_unit(unit_id: str) -> str:
                 SELECT t.tenant_id, t.name, u.unit_id, u.property_id
                 FROM   units u
                 LEFT JOIN tenants t ON t.unit_id = u.unit_id
-                WHERE  u.unit_id ILIKE %s
-                   OR  u.unit_number ILIKE %s
-                   OR  u.unit_id ILIKE %s
-                   OR  u.unit_number ILIKE %s
-                   OR  %s ILIKE '%%' || u.unit_number || '%%'
-                   OR  %s ILIKE '%%' || u.unit_id || '%%'
+                WHERE  lower(u.unit_id) = lower(%s)
+                   OR  lower(u.unit_number) = lower(%s)
+                   OR  lower(regexp_replace(u.unit_id, '^U-', '', 'i')) = lower(%s)
+                   OR  lower(regexp_replace(u.unit_number,
+                             '^(unit|apt|apartment|house|flat)[[:space:]#.-]*', '', 'i')) = lower(%s)
                 ORDER BY t.tenant_id NULLS LAST
                 LIMIT 1
                 """,
-                (clean_val, clean_val, f"%{norm}%", f"%{norm}%", clean_val, clean_val),
+                (clean_val, clean_val, norm, norm),
             )
             row = await cur.fetchone()
 
