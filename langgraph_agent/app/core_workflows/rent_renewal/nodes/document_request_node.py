@@ -30,6 +30,7 @@ def document_request_node(state: RentRenewalState) -> Dict[str, Any]:
             property_address=property_address,
             missing_docs=missing_docs,
             lease_end_date=lease_end_date,
+            country=state.get("property_country"),
         )
     else:
         # Only reached when the database shows every required document on file.

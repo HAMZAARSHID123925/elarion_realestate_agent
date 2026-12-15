@@ -39,7 +39,7 @@ async def load_active_lease(tenant_id: str) -> Optional[Dict[str, Any]]:
                 """
                 SELECT l.lease_id, l.tenant_id, l.property_id, l.unit_id,
                        l.lease_start_date, l.lease_end_date, l.monthly_rent,
-                       p.address AS property_address, p.title AS property_title, p.city AS property_city,
+                       p.address AS property_address, p.title AS property_title, p.city AS property_city, p.country AS property_country,
                        t.phone_or_email AS tenant_contact, {currency} AS currency
                 FROM   leases l
                 LEFT JOIN properties p ON p.property_id = l.property_id
@@ -71,6 +71,7 @@ def lease_state(row: Dict[str, Any]) -> Dict[str, Any]:
         "lease_end_date": end.isoformat() if isinstance(end, date) else end,
         "monthly_rent": float(rent) if rent is not None else None,
         "property_address": address,
+        "property_country": row.get("property_country"),
         "tenant_contact": row.get("tenant_contact"),
         "currency": row.get("currency"),
     }

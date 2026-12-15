@@ -11,8 +11,10 @@ from fastapi.testclient import TestClient
 from app import renewal_decisions as rd
 from app.api.auth import AuthenticatedUser, require_auth
 from app.api.routers import approvals as approvals_router
+from tests.auth_helpers import sign_in
 
 REQ = {"notification_id": 5, "tenant_name": "Test Tenant One", "property_address": "1 Test Street, Lahore",
+       "property_country": "PK",
        "lease_end_date": "2027-01-31", "lease_id": "L-TEST-01", "tenant_id": "T-TEST-01",
        "channel": "whatsapp", "contact": "923710151072", "tenant_contact": "+923710151072"}
 
@@ -101,7 +103,7 @@ def api(monkeypatch):
     monkeypatch.setattr(approvals_router, "escalation_repository", Empty())
     app = FastAPI()
     app.include_router(approvals_router.router)
-    app.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="tester", role="admin")
+    sign_in(app, AuthenticatedUser(key_identifier="tester", role="admin"))
     return TestClient(app), calls
 
 

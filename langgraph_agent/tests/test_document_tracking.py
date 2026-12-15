@@ -110,7 +110,8 @@ class TestDocumentChecklistEngine:
         assert "Hamza Arshid" in msg
         assert "Apt 4B, Gulberg Heights" in msg
         assert "Signed Renewal Lease Agreement" in msg
-        assert "Government CNIC / National ID Copy" in msg
+        assert "Government-issued photo ID" in msg      # no country: P10-2 default
+        assert "CNIC" not in msg
         assert "2026-11-10" in msg
 
 
@@ -271,8 +272,10 @@ class TestDocumentTrackingNodes:
             "missing_documents": ["cnic_copy"],
             "logs": [],
         }
+        res = document_request_node({**state, "property_country": "PK"})
+        assert "CNIC copy (front and back)" in res["document_request_message"]
         res = document_request_node(state)
-        assert "Government CNIC" in res["document_request_message"]
+        assert "Government-issued photo ID" in res["document_request_message"]
         assert res["final_response"] == res["document_request_message"]
 
     def test_document_verification_node(self):

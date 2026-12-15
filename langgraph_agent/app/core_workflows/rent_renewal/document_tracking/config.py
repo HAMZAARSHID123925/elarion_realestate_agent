@@ -2,10 +2,17 @@
 Renewal Document Tracking Configuration — Phase 4, Workflow #4.
 
 Defines standard required document types, labels, and file upload rules.
+
+P10-2: the ID document depends on the property's country, like the emergency
+number: Pakistan -> CNIC, US/UK -> driver's license, passport or government ID,
+anything else or unknown -> a government-issued photo ID. The stored type stays
+"cnic_copy" so documents already on file still count.
 """
 import os
 import logging
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
+
+from app.utils.emergency_numbers import normalize_country
 
 logger = logging.getLogger(__name__)
 
@@ -17,8 +24,8 @@ DOCUMENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
         "mandatory": True,
     },
     "cnic_copy": {
-        "label": "Government CNIC / National ID Copy",
-        "description": "Front and back copy of the primary tenant's valid national identity card.",
+        "label": "Government-issued photo ID",
+        "description": "A copy of the primary tenant's valid government-issued photo ID.",
         "mandatory": True,
     },
     "proof_of_income": {
@@ -35,6 +42,27 @@ DOCUMENT_DEFINITIONS: Dict[str, Dict[str, Any]] = {
 
 DEFAULT_MANDATORY_DOCUMENTS = ["signed_lease_agreement", "cnic_copy"]
 
+ID_DOCUMENT_TYPE = "cnic_copy"
+_US_UK_ID = {
+    "label": "Driver's license, passport or government ID",
+    "description": "A copy of the primary tenant's valid driver's license, passport or other government photo ID.",
+}
+# ISO country code -> the ID document asked for there. Not listed -> the default above.
+ID_DOCUMENTS_BY_COUNTRY: Dict[str, Dict[str, str]] = {
+    "PK": {"label": "CNIC copy (front and back)",
+           "description": "Front and back copy of the primary tenant's valid CNIC (Computerized National Identity Card)."},
+    "US": _US_UK_ID,
+    "GB": _US_UK_ID,
+}
+
+
+def _definition(doc_type: str, country: Optional[str]) -> Optional[Dict[str, Any]]:
+    info = DOCUMENT_DEFINITIONS.get(doc_type)
+    if info and doc_type == ID_DOCUMENT_TYPE:
+        code = normalize_country(country)
+        info = {**info, **ID_DOCUMENTS_BY_COUNTRY.get(code or "", {})}
+    return info
+
 
 def get_required_document_types() -> List[str]:
     """
@@ -49,9 +77,14 @@ def get_required_document_types() -> List[str]:
     return list(DEFAULT_MANDATORY_DOCUMENTS)
 
 
-def get_document_label(doc_type: str) -> str:
-    """Returns human-readable label for a document type key."""
-    doc_info = DOCUMENT_DEFINITIONS.get(doc_type)
+def get_document_label(doc_type: str, country: Optional[str] = None) -> str:
+    """Human-readable label for a document type key, for a property in `country`."""
+    doc_info = _definition(doc_type, country)
     if doc_info:
         return doc_info["label"]
     return doc_type.replace("_", " ").title()
+
+
+def get_document_description(doc_type: str, country: Optional[str] = None) -> str:
+    doc_info = _definition(doc_type, country)
+    return doc_info["description"] if doc_info else ""

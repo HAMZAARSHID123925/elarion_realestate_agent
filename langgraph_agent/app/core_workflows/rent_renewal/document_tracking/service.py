@@ -80,6 +80,7 @@ async def generate_missing_documents_notification(
     property_address: str,
     lease_end_date: str = "",
     required_docs: Optional[List[str]] = None,
+    country: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """
     Evaluates missing documents and formats a request notification if any items are missing.
@@ -97,6 +98,7 @@ async def generate_missing_documents_notification(
         property_address=property_address,
         missing_docs=missing_docs,
         lease_end_date=lease_end_date,
+        country=country,
     )
 
     return {

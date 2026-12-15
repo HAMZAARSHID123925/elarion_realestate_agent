@@ -18,6 +18,7 @@ class RentRenewalState(TypedDict, total=False):
     request_channel: Optional[str]   # channel of the current tenant message (P4-4/P4-6)
     request_contact: Optional[str]   # sender address on that channel
     property_address: Optional[str]
+    property_country: Optional[str]   # P10-2: which ID document the renewal asks for
     lease_start_date: Optional[str]
     lease_end_date: Optional[str]
     days_to_expiry: Optional[int]

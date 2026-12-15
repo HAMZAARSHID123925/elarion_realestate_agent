@@ -58,7 +58,7 @@ _SELECT = """
            n.title, n.status, n.details, n.created_at, n.updated_at,
            t.name AS tenant_name, t.phone_or_email AS tenant_contact,
            l.lease_end_date, l.monthly_rent, l.unit_id,
-           COALESCE(p.address, p.title) AS property_address,
+           COALESCE(p.address, p.title) AS property_address, p.country AS property_country,
            COALESCE(p.currency, (SELECT co.currency FROM companies co
                      WHERE co.company_id = COALESCE(p.company_id, 'C-DEFAULT'))) AS currency
     FROM   manager_notifications n
@@ -85,6 +85,7 @@ def _item(row: Dict[str, Any]) -> Dict[str, Any]:
         "tenant_name": row.get("tenant_name") or d.get("tenant_name"),
         "property_id": row.get("property_id"),
         "property_address": row.get("property_address") or d.get("property_address"),
+        "property_country": row.get("property_country"),
         "unit_id": row.get("unit_id"),
         "lease_end_date": end.isoformat() if hasattr(end, "isoformat") else (end or d.get("lease_end_date")),
         "monthly_rent": float(rent) if rent is not None else d.get("current_monthly_rent"),
@@ -127,11 +128,11 @@ async def get_request(notification_id: int) -> Optional[Dict[str, Any]]:
 
 # ── Wording ──────────────────────────────────────────────────────────────────
 
-def _checklist() -> str:
+def _checklist(country: Optional[str] = None) -> str:
     from app.core_workflows.rent_renewal.document_tracking.config import (
         get_document_label, get_required_document_types,
     )
-    return ", ".join(get_document_label(d) for d in get_required_document_types())
+    return ", ".join(get_document_label(d, country) for d in get_required_document_types())
 
 
 def decision_update(decision: str, req: Dict[str, Any], note: Optional[str]) -> str:
@@ -140,7 +141,7 @@ def decision_update(decision: str, req: Dict[str, Any], note: Optional[str]) -> 
     ends = nice_date(req.get("lease_end_date"))
     if decision == "approve":
         text = (f"your property manager has approved the renewal of your lease (the current lease ends on {ends}). "
-                f"We'll send you the new lease agreement to sign. Please have these documents ready: {_checklist()}. "
+                f"We'll send you the new lease agreement to sign. Please have these documents ready: {_checklist(req.get('property_country'))}. "
                 "We'll tell you how to send them; documents can't be received in this chat yet.")
         return text + (f" Note from your property manager: {note}" if note else "")
     if decision == "request_info":

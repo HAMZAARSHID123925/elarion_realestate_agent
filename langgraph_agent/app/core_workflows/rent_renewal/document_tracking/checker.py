@@ -5,7 +5,7 @@ Pure deterministic functions to evaluate document checklists, calculate
 missing items, determine document status, and format missing document requests.
 No DB, no LLM, no side effects. Fully unit-testable.
 """
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional, Tuple
 from app.core_workflows.rent_renewal.document_tracking.config import get_document_label
 
 
@@ -84,13 +84,14 @@ def format_missing_documents_request(
     property_address: str,
     missing_docs: List[str],
     lease_end_date: str = "",
+    country: Optional[str] = None,
 ) -> str:
     """
     Renders a clear, polite natural language request for missing renewal documents.
     """
     bullet_points = []
     for doc_type in missing_docs:
-        label = get_document_label(doc_type)
+        label = get_document_label(doc_type, country)
         bullet_points.append(f"  • {label}")
 
     docs_list_text = "\n".join(bullet_points)
