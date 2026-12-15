@@ -12,6 +12,7 @@ from app.constants import (
 from typing import Dict, Any, Literal
 from pydantic import BaseModel, Field
 from langchain_groq import ChatGroq
+from app.utils.llm_cache import cached_llm
 
 from app.orchestrator.state import OrchestratorState
 from app.orchestrator.schemas import UnifiedResponse
@@ -36,7 +37,7 @@ PRIMARY_MODEL = "openai/gpt-oss-120b"
 FALLBACK_MODEL = "openai/gpt-oss-20b"
 
 def get_llm():
-    return ChatGroq(model=PRIMARY_MODEL, temperature=0, max_tokens=600)
+    return cached_llm(ChatGroq, model=PRIMARY_MODEL, temperature=0, max_tokens=600)
 
 
 # --- Deterministic intent keywords (used after the LLM AND when it fails) ---

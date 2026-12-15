@@ -18,6 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 from langchain_groq import ChatGroq
+from app.utils.llm_cache import cached_llm
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ def get_llm():
     # P6-12: the reasoning model spends part of max_tokens thinking; at 400 a longer
     # answer was cut off mid-sentence, its tool-call JSON broke and the tenant got
     # the "can't look that up" reply. Answers stay short through the prompt.
-    return ChatGroq(model=model_name, temperature=0, max_tokens=FAQ_MAX_TOKENS)
+    return cached_llm(ChatGroq, model=model_name, temperature=0, max_tokens=FAQ_MAX_TOKENS)
 
 
 # Reuse the same rate limiter as the rest of the orchestrator, so FAQ's Groq

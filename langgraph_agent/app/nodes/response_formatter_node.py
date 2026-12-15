@@ -3,6 +3,7 @@ import json
 import os
 from typing import Dict, Any
 from langchain_groq import ChatGroq
+from app.utils.llm_cache import cached_llm
 from langchain_core.messages import AIMessage
 from langchain_core.prompts import ChatPromptTemplate
 
@@ -58,7 +59,7 @@ def response_formatter_node(state: Dict[str, Any]) -> Dict[str, Any]:
         top_properties = properties[:3]
         
         model_name = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-        llm = ChatGroq(model=model_name, temperature=0, max_tokens=400)
+        llm = cached_llm(ChatGroq, model=model_name, temperature=0, max_tokens=400)
         
         system_prompt = """You are a professional, friendly real estate receptionist making a voice call.
 Your task is to take the JSON data about properties and read them naturally to the user.

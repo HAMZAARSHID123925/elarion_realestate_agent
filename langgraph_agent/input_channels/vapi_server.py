@@ -56,6 +56,20 @@ logger = logging.getLogger(__name__)
 
 
 
+def warm_llm_clients() -> None:
+    """P7-5: build the cached LLM clients now, so the first caller's turn does not
+    block the event loop for ~1.5 s while SSL contexts load. Never raises."""
+    try:
+        from app.orchestrator.nodes import get_llm as orchestrator_llm
+        from app.core_workflows.faq.nodes.common import get_llm as faq_llm
+        from app.core_workflows.maintenance.nodes.common import get_llm as maintenance_llm
+        for make in (orchestrator_llm, faq_llm, maintenance_llm):
+            make()
+        logger.info("LLM clients warmed.")
+    except Exception:
+        logger.warning("Could not warm LLM clients", exc_info=True)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Maintenance creates tickets through its MCP server: connect once at startup
@@ -69,6 +83,7 @@ async def lifespan(app: FastAPI):
         logger.exception("Failed to connect maintenance MCP client -- full traceback above.")
     if not _secret() and not _auth_disabled():
         logger.error("VAPI_WEBHOOK_SECRET is not set: every /vapi request will be refused.")
+    warm_llm_clients()
     yield
     await maintenance_mcp.disconnect()
     await close_checkpointer()
