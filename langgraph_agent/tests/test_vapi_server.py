@@ -36,6 +36,7 @@ def pipeline(monkeypatch):
     monkeypatch.delenv("ON_CALL_PHONE", raising=False)
     monkeypatch.delenv("OUTBOUND_ALLOWLIST", raising=False)
     monkeypatch.setattr(vapi, "handle_request_detailed", fake)
+    vapi._CALLS.clear()
     return p
 
 
@@ -214,3 +215,91 @@ def test_end_of_call_report_triggers_the_summary(pipeline, monkeypatch):
     c = TestClient(vapi.app)  # no lifespan: no MCP subprocess
     r = c.post("/vapi/webhook", json={"message": report}, headers=AUTH)
     assert r.status_code == 200 and seen and seen[0]["call"]["id"] == "call-9"
+
+
+# ── P7-7: repeated VAPI requests, one turn at a time per call ────────────────
+
+def _body(user_text, call_id="call-r", extra=()):
+    msgs = [{"role": "system", "content": "sys"}, {"role": "assistant", "content": "Hello"},
+            *extra, {"role": "user", "content": user_text}]
+    return {"stream": True, "messages": msgs, "call": {"id": call_id}}
+
+
+@pytest.mark.parametrize("prev,new,expected", [
+    ("There is a leak.", "There is a leak.", True),
+    ("There is a leak.", "there is a leak.  Hello?", True),
+    ("There is a leak.", "There is a leak. Hello? Are you there?", True),
+    ("Hi. Uh,", "Hi. Uh, there is a water leak in my kitchen.", False),
+    ("There is a leak.", "There is a leak. Also the toilet is blocked.", False),
+    ("Yes.", "No.", False),
+    (None, "Hello", False),
+])
+def test_is_repeat(prev, new, expected):
+    assert vapi.is_repeat(prev, new) is expected
+
+
+def test_repeated_request_reuses_the_answer(pipeline):
+    """Both requests in one event loop, as in the server (TestClient uses a loop per request)."""
+    import httpx
+    pipeline.reply = "May our technician enter your unit?"
+
+    async def both():
+        transport = httpx.ASGITransport(app=vapi.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+            a = await c.post("/vapi/chat/completions", json=_body("Water is leaking under my sink."), headers=AUTH)
+            b = await c.post("/vapi/chat/completions", json=_body("Water is leaking under my sink. Hello?"),
+                             headers=AUTH)
+            return a, b
+    r1, r2 = asyncio.run(both())
+    first, again = content(sse(r1)), content(sse(r2))
+    assert len(pipeline.calls) == 1
+    assert first == again == ["May our technician enter your unit? "]
+
+
+def test_longer_text_or_a_new_turn_runs_the_pipeline(pipeline):
+    post(_body("Hi. Uh,"))
+    post(_body("Hi. Uh, there is a water leak in my kitchen."))
+    post(_body("Yes.", extra=({"role": "user", "content": "x"}, {"role": "assistant", "content": "Enter?"})))
+    assert [c["raw_text"] for c in pipeline.calls] == [
+        "Hi. Uh,", "Hi. Uh, there is a water leak in my kitchen.", "Yes."]
+
+
+def test_same_text_on_a_later_turn_is_not_a_repeat(pipeline):
+    post(_body("Yes."))
+    post(_body("Yes.", extra=({"role": "user", "content": "x"}, {"role": "assistant", "content": "Pets?"})))
+    assert len(pipeline.calls) == 2
+
+
+def test_turns_of_one_call_never_overlap(monkeypatch, pipeline):
+    running, overlaps = {"n": 0}, []
+
+    async def slow(**kw):
+        running["n"] += 1
+        overlaps.append(running["n"])
+        await asyncio.sleep(0.05)
+        running["n"] -= 1
+        return turn("ok", False)
+    monkeypatch.setattr(vapi, "handle_request_detailed", slow)
+
+    async def main():
+        t1 = vapi.start_turn("call-o", "u", "first", 3)
+        t2 = vapi.start_turn("call-o", "u", "second thing entirely", 3)
+        t3 = vapi.start_turn("call-other", "u", "other call", 3)
+        await asyncio.gather(t1, t2, t3)
+    asyncio.run(main())
+    assert max(overlaps) == 2          # the other call may run alongside ...
+    vapi._CALLS.clear()
+
+    async def same_call_only():
+        await asyncio.gather(vapi.start_turn("call-o", "u", "a", 3), vapi.start_turn("call-o", "u", "b c d e", 5))
+    overlaps.clear()
+    asyncio.run(same_call_only())
+    assert max(overlaps) == 1          # ... but one call's turns run one after another
+
+
+def test_end_of_call_forgets_the_call(pipeline, monkeypatch):
+    monkeypatch.setattr(vapi, "_summarize", lambda report: asyncio.sleep(0))
+    post(_body("Water is leaking."))
+    assert "call-r" in vapi._CALLS
+    post({"message": {"type": "end-of-call-report", "call": {"id": "call-r"}}}, path="/vapi/webhook")
+    assert "call-r" not in vapi._CALLS

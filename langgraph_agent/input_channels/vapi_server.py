@@ -22,6 +22,12 @@ sentence. If the pipeline takes longer than VAPI_FILLER_AFTER_SECONDS a short
 filler ("One moment.") is spoken first. Each turn's timing is logged as
 [VAPI TIMING].
 
+Repeated requests (P7-7): VAPI may send a turn again (it re-sends when the caller
+says "Hello?" because nothing was heard yet, and fires early on a partial
+transcript). A request with the same message count whose user text equals the
+previous one, or only adds a few filler words, reuses that turn's answer instead
+of running the pipeline again. Turns of one call never run at the same time.
+
 Emergency transfer: when a turn raised an EMERGENCY escalation and ON_CALL_PHONE is
 set, the reply says the caller is being transferred and a transferCall tool call
 to ON_CALL_PHONE follows (the assistant must define a transferCall tool with that
@@ -32,10 +38,11 @@ import hmac
 import json
 import logging
 import os
+import re
 import sys
 import time
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 from contextlib import asynccontextmanager
 from typing import Any, Deque, Dict, List, Optional
 
@@ -93,7 +100,8 @@ app = FastAPI(title="ELARION VAPI Agent API", lifespan=lifespan)
 
 FALLBACK_REPLY = "I'm sorry, I couldn't complete that just now. A member of our team will call you back."
 NO_TEXT_REPLY = "Sorry, I didn't catch that. Could you say it again?"
-FILLERS = ("One moment.", "Let me check that.", "Okay, just a second.")
+FILLERS = ("One moment, let me check that for you.", "Okay, just a second while I look that up.",
+           "Let me check that for you, one moment.")
 TRANSFER_LINE = "I'm transferring you to our on-call team now. Please stay on the line."
 CALLBACK_LINE = "A member of the team will call you back right away."
 TIMINGS: Deque[Dict[str, Any]] = deque(maxlen=200)
@@ -197,6 +205,56 @@ async def _run_turn(user_id: str, user_text: str, call_id: str):
         channel_metadata={"session_id": call_id, "call_id": call_id}, thread_key=call_id)
 
 
+# ── P7-7: repeated requests and one turn at a time per call ─────────────────
+
+_CALLS: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+_MAX_CALLS = 500
+# Words a caller adds when nothing was heard yet ("..., hello? are you there?").
+_FILLER_EXTRA_RE = re.compile(
+    r"^(?:[\s,.!?-]*(?:hello|hi|hey|uh|um|are you there|can you hear me|anyone there)[\s,.!?-]*){0,3}$",
+    re.IGNORECASE)
+
+
+def _norm(text: str) -> str:
+    return " ".join((text or "").lower().split())
+
+
+def is_repeat(prev_text: Optional[str], new_text: str) -> bool:
+    """True when new_text is the previous turn again, plus at most a few filler words."""
+    prev, new = _norm(prev_text or ""), _norm(new_text)
+    if not prev or not new.startswith(prev):
+        return False
+    return bool(_FILLER_EXTRA_RE.match(new[len(prev):]))
+
+
+def _call_state(call_id: str) -> Dict[str, Any]:
+    state = _CALLS.get(call_id)
+    if state is None:
+        state = {"lock": asyncio.Lock(), "n": None, "text": None, "task": None}
+        _CALLS[call_id] = state
+        while len(_CALLS) > _MAX_CALLS:
+            _CALLS.popitem(last=False)
+    return state
+
+
+def start_turn(call_id: str, user_id: str, user_text: str, n_messages: int):
+    """The task answering this request: the previous turn's task when VAPI repeats
+    it, otherwise a new pipeline run that waits for the call's previous turn."""
+    state = _call_state(call_id)
+    prev = state["task"]
+    if prev is not None and state["n"] == n_messages and is_repeat(state["text"], user_text):
+        logger.info("[vapi] repeated request for call %s: reusing the previous turn's answer", call_id)
+        return prev
+
+    async def serialized():
+        async with state["lock"]:
+            return await _run_turn(user_id, user_text, call_id)
+
+    task = asyncio.create_task(serialized())
+    state.update(n=n_messages, text=user_text, task=task)
+    return task
+
+
 def _record_timing(entry: Dict[str, Any]) -> None:
     TIMINGS.append(entry)
     logger.info("[VAPI TIMING] call=%s first_text_ms=%s pipeline_ms=%s total_ms=%s filler=%s "
@@ -220,7 +278,7 @@ async def vapi_chat_completions(request: Request):
     logger.info("[vapi] turn: stream=%s messages=%d call_id=%s caller_identified=%s",
                 stream, len(messages), call_id, bool(caller))
 
-    task = asyncio.create_task(_run_turn(user_id, user_text, call_id)) if user_text else None
+    task = start_turn(call_id, user_id, user_text, len(messages)) if user_text else None
     cid, created = f"chatcmpl-{uuid.uuid4().hex[:12]}", int(time.time())
 
     async def outcome():
@@ -296,6 +354,7 @@ async def vapi_webhook(request: Request, background: BackgroundTasks):
     logger.info("[vapi] server message: type=%s call_id=%s ended_reason=%s", kind, call.get("id"),
                 message.get("endedReason"))
     if kind == "end-of-call-report":
+        _CALLS.pop(call.get("id"), None)
         background.add_task(_summarize, message)
         return JSONResponse({"status": "received"})
     if kind == "transfer-destination-request":
