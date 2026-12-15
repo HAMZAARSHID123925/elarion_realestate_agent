@@ -19,7 +19,7 @@ from app.api.schemas import (
     AutomationCreateRequest,
     AgentActivityResponse
 )
-from app.api.auth import require_auth, AuthenticatedUser
+from app.api.auth import AuthenticatedUser, require_admin, require_auth, require_coordinator
 from database.dashboard_repository import dashboard_repository
 from database.conversation_repository import conversation_repository
 from database.automation_repository import automation_repository
@@ -140,7 +140,7 @@ async def get_conversation_detail(
 )
 async def mark_conversation_reviewed(
     conversation_id: str,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_coordinator)
 ) -> Dict[str, Any]:
     try:
         ok = await conversation_repository.mark_reviewed(conversation_id)
@@ -213,7 +213,7 @@ async def get_automation_detail(
 async def update_automation(
     automation_id: str,
     payload: AutomationUpdateRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_admin)
 ) -> Dict[str, Any]:
     """
     Accepts a JSON body with optional fields:
@@ -269,7 +269,7 @@ async def update_automation(
 )
 async def create_automation(
     payload: AutomationCreateRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_admin)
 ) -> Dict[str, Any]:
     try:
         data = payload.model_dump(exclude_unset=True)
@@ -298,7 +298,7 @@ async def create_automation(
 )
 async def delete_automation(
     automation_id: str,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_admin)
 ) -> Dict[str, Any]:
     try:
         actor_name = getattr(user, "key_identifier", "property_manager") or "property_manager"

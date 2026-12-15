@@ -15,11 +15,11 @@ from app.api.routers import faq as fr
 
 
 def client(signed_in=True):
-    from app.api.auth import AuthenticatedUser, require_auth
+    from app.api.auth import AuthenticatedUser, require_coordinator
     api = FastAPI()
     api.include_router(fr.router)
-    if signed_in:
-        api.dependency_overrides[require_auth] = lambda: AuthenticatedUser(key_identifier="pytest", role="staff")
+    if signed_in:  # P10-1: Ask UnitRally needs the coordinator role
+        api.dependency_overrides[require_coordinator] = lambda: AuthenticatedUser(key_identifier="pytest", role="coordinator")
     return TestClient(api)
 
 

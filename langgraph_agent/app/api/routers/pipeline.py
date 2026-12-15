@@ -2,7 +2,9 @@
 Master Pipeline Ingestion Router — Phase 4 API Layer.
 """
 import logging
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Security, status
+
+from app.api.auth import AuthenticatedUser, require_admin_or_service
 
 from app.api.schemas import PipelineMessageRequest, PipelineMessageResponse
 from app.pipeline import invoke_pipeline
@@ -18,7 +20,10 @@ router = APIRouter(prefix="/api/v1/pipeline", tags=["Master Pipeline"])
     summary="Ingest Channel Message",
     description="Ingests a normalized user message into the master supervisor pipeline (Layer 2 Orchestrator -> Layer 3 Department Subgraph)."
 )
-async def process_pipeline_message(payload: PipelineMessageRequest) -> PipelineMessageResponse:
+async def process_pipeline_message(
+    payload: PipelineMessageRequest,
+    user: AuthenticatedUser = Security(require_admin_or_service),
+) -> PipelineMessageResponse:
     try:
         from app.pipeline import handle_request_detailed
         turn = await handle_request_detailed(

@@ -2,10 +2,17 @@
 API Authentication & Role-Based Access Control (RBAC) — Phase 6 Security.
 
 Supports API-Key authentication via `X-API-Key` or `Authorization: Bearer <key>`.
-Provides role-based access dependencies:
-  - `admin`: Full administrative access (job triggers, tenant holds, system config)
-  - `service`: Automation/integration access (workflow execution, pipeline messages, tickets)
-  - `read_only`: Inspection and querying access (tenants, properties, tickets listing)
+Dashboard roles (P10-1), lowest to highest; each includes the ones below it:
+  - `viewer`:      read only (every GET)
+  - `coordinator`: day-to-day work: tickets, escalations, maintenance approvals,
+                   conversation review, Ask UnitRally
+  - `manager`:     money and records: renewal/rent decisions, properties, tenants,
+                   running workflows
+  - `admin`:       settings, payment methods, knowledge base, automations, jobs,
+                   metrics, users
+Plus `service` for static API keys used by automation (workflows, tenant holds,
+pipeline messages); it never passes a dashboard role check unless a route allows it.
+The old `read_only` role is treated as `viewer`.
 """
 import os
 import logging
@@ -25,10 +32,22 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+ROLES = ("viewer", "coordinator", "manager", "admin")
+ROLE_RANK = {role: rank for rank, role in enumerate(ROLES, start=1)}
+SERVICE_ROLE = "service"
+_LEGACY_ROLES = {"read_only": "viewer"}
+
+
+def normalize_role(role: Optional[str]) -> str:
+    """Known dashboard role, 'service', or '' (no access)."""
+    role = _LEGACY_ROLES.get((role or "").strip().lower(), (role or "").strip().lower())
+    return role if role in ROLE_RANK or role == SERVICE_ROLE else ""
+
+
 @dataclass
 class AuthenticatedUser:
     key_identifier: str
-    role: str  # "admin", "service", "read_only"
+    role: str  # "viewer" | "coordinator" | "manager" | "admin" | "service"
 
 
 def is_auth_enabled() -> bool:
@@ -61,7 +80,7 @@ def _load_configured_keys() -> Dict[str, str]:
 
     _register("API_KEYS_ADMIN", "admin")
     _register("API_KEYS_SERVICE", "service")
-    _register("API_KEYS_READONLY", "read_only")
+    _register("API_KEYS_READONLY", "viewer")
 
     # Generic fallback API_KEY defaults to admin
     generic_key = os.getenv("API_KEY", "").strip()
@@ -103,7 +122,10 @@ async def get_current_user(
     from app.services.auth_service import auth_service
     payload = auth_service.verify_access_token(token)
     if payload and "sub" in payload and "role" in payload:
-        return AuthenticatedUser(key_identifier=payload["sub"], role=payload["role"])
+        role = normalize_role(payload["role"])
+        if role and role != SERVICE_ROLE:   # a login token can never carry the service role
+            return AuthenticatedUser(key_identifier=payload["sub"], role=role)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication token.")
 
     # 2. Fall back to static API keys (service to service)
     key_role_map = _load_configured_keys()
@@ -120,26 +142,35 @@ async def get_current_user(
     return AuthenticatedUser(key_identifier=masked_key, role=role)
 
 
-async def require_admin(user: AuthenticatedUser = Security(get_current_user)) -> AuthenticatedUser:
-    """Requires 'admin' role."""
-    if user.role != "admin":
+def require_role(min_role: str, allow_service: bool = False):
+    """Dependency: the user's role is min_role or higher (service keys only if allowed)."""
+    needed = ROLE_RANK[min_role]
+
+    async def check(user: AuthenticatedUser = Security(get_current_user)) -> AuthenticatedUser:
+        if user.role == SERVICE_ROLE and allow_service:
+            return user
+        if ROLE_RANK.get(user.role, 0) >= needed:
+            return user
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access forbidden: This action requires 'admin' role privileges."
+            detail=f"Access forbidden: this action needs the '{min_role}' role or higher.",
         )
-    return user
+    check.__name__ = f"require_{min_role}" + ("_or_service" if allow_service else "")
+    return check
 
 
-async def require_service_or_admin(user: AuthenticatedUser = Security(get_current_user)) -> AuthenticatedUser:
-    """Requires 'service' or 'admin' role."""
-    if user.role not in ("admin", "service"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access forbidden: This action requires 'service' or 'admin' role privileges."
-        )
-    return user
+require_viewer = require_role("viewer")
+require_coordinator = require_role("coordinator")
+require_manager = require_role("manager")
+require_admin = require_role("admin")
+require_manager_or_service = require_role("manager", allow_service=True)
+require_admin_or_service = require_role("admin", allow_service=True)
+# Kept for existing imports: workflows and tenant holds (automation or a manager).
+require_service_or_admin = require_manager_or_service
 
 
 async def require_auth(user: AuthenticatedUser = Security(get_current_user)) -> AuthenticatedUser:
-    """Requires any authenticated role."""
+    """Any authenticated caller: a dashboard user of any role, or a service key."""
+    if user.role not in ROLE_RANK and user.role != SERVICE_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access forbidden.")
     return user

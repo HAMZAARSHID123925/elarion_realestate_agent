@@ -13,5 +13,9 @@ import safety_guard  # noqa: E402
 
 safety_guard.install()
 
+# P10-1: .env.test switches dashboard login on for the live dev servers. Route tests
+# run with login off (an anonymous admin) unless a test switches it on itself.
+os.environ["ENABLE_API_AUTH"] = "false"
+
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())

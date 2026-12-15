@@ -12,7 +12,7 @@ from app.api.schemas import (
     TicketStatusLogResponse,
     TicketUpdateRequest,
 )
-from app.api.auth import require_auth, AuthenticatedUser
+from app.api.auth import AuthenticatedUser, require_auth, require_coordinator
 from app.constants import normalize_urgency
 from database.maintenance_repository import maintenance_repository
 from database.audit_repository import audit_repository
@@ -76,7 +76,7 @@ async def list_tickets(
 async def create_ticket(
     payload: TicketCreateRequest,
     request: Request,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_coordinator)
 ) -> TicketResponse:
     try:
         ticket = await maintenance_repository.create_ticket(
@@ -132,7 +132,7 @@ async def update_ticket(
     ticket_id: str,
     payload: TicketUpdateRequest,
     request: Request,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_coordinator)
 ) -> TicketDetailResponse:
     request_id = getattr(request.state, "request_id", None)
     try:

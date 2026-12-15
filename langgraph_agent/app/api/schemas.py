@@ -439,8 +439,15 @@ class UserResponse(BaseModel):
     email: str
     role: str
     active: bool
+    name: Optional[str] = None
+    auth_enabled: bool = True
     created_at: Optional[Any] = None
     updated_at: Optional[Any] = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 class LoginRequest(BaseModel):
     username: str

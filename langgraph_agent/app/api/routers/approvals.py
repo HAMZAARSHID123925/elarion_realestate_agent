@@ -21,7 +21,7 @@ from typing import List
 
 from fastapi import APIRouter, HTTPException, Query, Request, Security, status
 
-from app.api.auth import AuthenticatedUser, require_auth
+from app.api.auth import AuthenticatedUser, require_auth, require_coordinator, require_manager
 from app.api.schemas import (
     ApprovalAuditEntry,
     ApprovalsResponse,
@@ -111,7 +111,7 @@ async def list_approvals(user: AuthenticatedUser = Security(require_auth)) -> Ap
 async def decide_maintenance(
     payload: MaintenanceDecisionRequest,
     request: Request,
-    user: AuthenticatedUser = Security(require_auth),
+    user: AuthenticatedUser = Security(require_coordinator),
 ) -> MaintenanceDecisionResponse:
     try:
         result = await maintenance_approval_service.decide(payload.thread_id, payload.interrupt_id, payload.decision)
@@ -196,7 +196,7 @@ async def decide_renewal(
     notification_id: int,
     payload: RenewalDecisionRequest,
     request: Request,
-    user: AuthenticatedUser = Security(require_auth),
+    user: AuthenticatedUser = Security(require_manager),
 ) -> RenewalDecisionResponse:
     try:
         result = await renewal_decisions.decide(
@@ -220,7 +220,7 @@ async def decide_escalation(
     escalation_id: int,
     payload: EscalationDecisionRequest,
     request: Request,
-    user: AuthenticatedUser = Security(require_auth),
+    user: AuthenticatedUser = Security(require_coordinator),
 ) -> EscalationDecisionResponse:
     new_status = "RESOLVED" if payload.decision == "resolve" else "CLOSED"
     actor = _actor(user)

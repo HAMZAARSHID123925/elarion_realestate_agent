@@ -14,7 +14,7 @@ from app.api.schemas import (
     TenantCreateRequest,
     TenantUpdateRequest,
 )
-from app.api.auth import require_auth, require_service_or_admin, AuthenticatedUser
+from app.api.auth import AuthenticatedUser, require_auth, require_manager, require_service_or_admin
 from app.core_workflows.rent_reminder import ledger
 from database.tenant_repository import tenant_repository
 from database.audit_repository import audit_repository
@@ -124,7 +124,7 @@ async def get_tenant(
 )
 async def create_tenant(
     payload: TenantCreateRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_manager)
 ) -> TenantDetailResponse:
     try:
         tenant_id = await tenant_repository.create_tenant(payload.model_dump(exclude_unset=True))
@@ -147,7 +147,7 @@ async def create_tenant(
 async def update_tenant(
     tenant_id: str,
     payload: TenantUpdateRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_manager)
 ) -> TenantDetailResponse:
     try:
         updates = payload.model_dump(exclude_unset=True)

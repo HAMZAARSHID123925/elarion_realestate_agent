@@ -17,7 +17,7 @@ from app.api.schemas import (
     PropertyCreateRequest,
     PropertyUpdateRequest,
 )
-from app.api.auth import require_auth, AuthenticatedUser
+from app.api.auth import AuthenticatedUser, require_auth, require_manager
 from database.property_repository import property_repository
 
 logger = logging.getLogger(__name__)
@@ -201,7 +201,7 @@ async def get_property(
 )
 async def create_property(
     payload: PropertyCreateRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_manager)
 ) -> PropertyResponse:
     try:
         property_id = await property_repository.create_property(payload.model_dump(exclude_unset=True))
@@ -224,7 +224,7 @@ async def create_property(
 async def update_property(
     property_id: str,
     payload: PropertyUpdateRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_manager)
 ) -> PropertyResponse:
     try:
         updates = payload.model_dump(exclude_unset=True)
@@ -253,7 +253,7 @@ async def update_property(
 async def toggle_property_status(
     property_id: str,
     payload: dict,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_manager)
 ) -> PropertyResponse:
     try:
         new_status = payload.get("status", "Active")
@@ -278,7 +278,7 @@ async def toggle_property_status(
 )
 async def delete_property(
     property_id: str,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_manager)
 ) -> Dict[str, Any]:
     try:
         deleted = await property_repository.delete_property(property_id)

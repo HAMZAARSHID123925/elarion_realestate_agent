@@ -28,6 +28,8 @@ const ANSWERS = [
   page.on('pageerror', (e) => out.pageErrors.push(String(e)));
   await page.addInitScript(() => localStorage.removeItem('ask-company'));
   await page.route('**/api/v1/**', async (r) => {
+    // P10-1: the dashboard asks who is logged in first.
+    if (r.request().url().includes('/api/v1/auth/me')) return r.fulfill({ json: { user_id: 'USR-E2E', email: 'admin@example.test', name: 'E2E Admin', role: 'admin', active: true, auth_enabled: true } });
     const req = r.request(), p = new URL(req.url()).pathname;
     if (p.endsWith('/faq/query')) { out.asks.push(req.postDataJSON()); const a = ANSWERS[out.asks.length - 1]; return r.fulfill({ status: a.status, json: a.json }); }
     if (p.endsWith('/knowledge/companies')) return r.fulfill({ json: { companies, can_edit: true } });

@@ -15,17 +15,14 @@ export default defineConfig(({ mode }) => {
   if (leaked.length) {
     throw new Error(
       `Refusing to start: ${leaked.join(', ')} looks like a secret in a VITE_ variable, ` +
-        'which would ship to the browser. Use FASTAPI_API_KEY (dev proxy only) or the JWT login instead.',
+        'which would ship to the browser. Log in through the dashboard instead.',
     );
   }
 
   const target = (env.FASTAPI_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
-  const devApiKey = env.FASTAPI_API_KEY; // server-side (Node) only; added by the dev proxy
 
-  type ProxyReq = { setHeader: (k: string, v: string) => void; getHeader: (k: string) => unknown };
   type ProxyRes = { headersSent?: boolean; writeHead?: (code: number, headers: Record<string, string>) => void; end?: (body: string) => void };
   type Proxy = {
-    on(e: 'proxyReq', fn: (req: ProxyReq) => void): void;
     on(e: 'error', fn: (err: Error, req: unknown, res: ProxyRes) => void): void;
   };
 
@@ -40,11 +37,8 @@ export default defineConfig(({ mode }) => {
         res.writeHead(502, { 'Content-Type': 'application/json', 'X-Proxy-Error': 'backend-unreachable' });
         res.end(JSON.stringify({ detail: `FastAPI is not reachable at ${target} (${err.message})` }));
       });
-      if (!devApiKey) return;
-      proxy.on('proxyReq', (req) => {
-        // Never override a real user token once JWT login exists.
-        if (!req.getHeader('authorization')) req.setHeader('X-API-Key', devApiKey);
-      });
+      // P10-1: the proxy no longer adds an API key. Every request carries the logged-in
+      // user's token, so the role checks apply in development exactly as in production.
     },
   };
 

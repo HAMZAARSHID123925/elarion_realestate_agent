@@ -35,6 +35,8 @@ const FIX = {
   const page = await b.newPage({ viewport: { width: 1440, height: 1600 } });
   page.on('pageerror', (e) => out.pageErrors.push(String(e)));
   await page.route('**/api/v1/**', async (r) => {
+    // P10-1: the dashboard asks who is logged in first.
+    if (r.request().url().includes('/api/v1/auth/me')) return r.fulfill({ json: { user_id: 'USR-E2E', email: 'admin@example.test', name: 'E2E Admin', role: 'admin', active: true, auth_enabled: true } });
     const req = r.request(), url = req.url();
     if (url.includes('/api/v1/rent/overview')) return r.fulfill({ json: FIX });
     if (req.method() !== 'GET') {          // never reaches the backend

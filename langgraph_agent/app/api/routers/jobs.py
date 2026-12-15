@@ -11,7 +11,7 @@ from app.api.schemas import (
     DeadLetterRecordResponse,
     AlertRecordResponse,
 )
-from app.api.auth import require_admin, require_auth, AuthenticatedUser
+from app.api.auth import AuthenticatedUser, require_admin, require_auth
 from app.jobs.registry import JOB_REGISTRY, run_registered_job
 from app.jobs.runner import job_runner
 from app.jobs.locks import job_lock_manager

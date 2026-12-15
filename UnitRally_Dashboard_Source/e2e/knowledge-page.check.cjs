@@ -24,6 +24,8 @@ const STATE = {
   const page = await b.newPage({ viewport: { width: 1440, height: 1100 } });
   page.on('pageerror', (e) => out.pageErrors.push(String(e)));
   await page.route('**/api/v1/**', async (r) => {
+    // P10-1: the dashboard asks who is logged in first.
+    if (r.request().url().includes('/api/v1/auth/me')) return r.fulfill({ json: { user_id: 'USR-E2E', email: 'admin@example.test', name: 'E2E Admin', role: 'admin', active: true, auth_enabled: true } });
     const req = r.request(), url = new URL(req.url()), p = url.pathname;
     if (req.method() !== 'GET') {
       const body = req.method() === 'POST' ? req.postDataJSON() : null;

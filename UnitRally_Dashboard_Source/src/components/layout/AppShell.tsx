@@ -2,11 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { AlertTriangle, Bell, ChevronRight, FlaskConical, Grid2x2, Moon, Search, Sun, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { approvals, liveCalls, manager } from '@/data/mock';
-import { connectedRoutes, liveFeatures, placeholderUser } from '@/lib/features';
+import { approvals, liveCalls } from '@/data/mock';
+import { connectedRoutes, liveFeatures } from '@/lib/features';
 import { cn, playAlert } from '@/lib/utils';
 import { useStore } from '@/state/store';
-import { Avatar, LogoMark, Wordmark } from '@/components/ui';
+import { LogoMark, Wordmark } from '@/components/ui';
+import { ProfileMenu } from './ProfileMenu';
 import { CommandPalette } from './Ask';
 import { useApprovalCount } from '@/lib/api/approvalsCount';
 import { allItems, mobileTabs, nav, type NavItem } from './nav';
@@ -176,10 +177,7 @@ function TopBar() {
             </AnimatePresence>
           </button>
           <Notifications />
-          <Link to="/settings" className="hidden items-center gap-2 rounded-full border border-line bg-card py-1 pl-1 pr-3 transition hover:border-forest dark:hover:border-lime sm:flex" aria-label="Your profile">
-            <Avatar initials={liveFeatures.profile ? manager.initials : placeholderUser.initials} className="h-8 w-8" />
-            <span className="text-label-md">{liveFeatures.profile ? manager.short : placeholderUser.short}</span>
-          </Link>
+          <ProfileMenu />
         </div>
       </div>
     </header>

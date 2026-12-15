@@ -5,7 +5,7 @@ import logging
 from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query, status, Security
 from app.api.schemas import EscalationResponse, EscalationResolveRequest
-from app.api.auth import require_auth, AuthenticatedUser
+from app.api.auth import AuthenticatedUser, require_auth, require_coordinator
 from database.escalation_repository import escalation_repository
 
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ async def list_escalations(
 async def update_escalation(
     escalation_id: int,
     payload: EscalationResolveRequest,
-    user: AuthenticatedUser = Security(require_auth)
+    user: AuthenticatedUser = Security(require_coordinator)
 ) -> EscalationResponse:
     try:
         updates = payload.model_dump(exclude_unset=True)

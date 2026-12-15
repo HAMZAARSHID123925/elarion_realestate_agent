@@ -16,6 +16,26 @@ import Vendors from '@/pages/Vendors';
 import Reports from '@/pages/Reports';
 import Automations from '@/pages/Automations';
 import Settings from '@/pages/Settings';
+import Login from '@/pages/Login';
+import { AuthProvider, useAuth } from '@/lib/auth';
+
+/** P10-1: nothing of the dashboard is shown until the user is logged in. */
+function Gate() {
+  const { state, retry } = useAuth();
+  if (state.status === 'loading') {
+    return <div className="flex min-h-screen items-center justify-center bg-bg text-body-md text-muted" role="status">Loading…</div>;
+  }
+  if (state.status === 'error') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-bg px-4 text-center" role="alert">
+        <p className="text-body-md text-ink">{state.message}</p>
+        <button type="button" className="btn-primary" onClick={retry}>Retry</button>
+      </div>
+    );
+  }
+  if (state.status === 'signed-out') return <Login notice={state.reason} />;
+  return <Routed />;
+}
 
 function Routed() {
   const location = useLocation();
@@ -51,7 +71,9 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <HashRouter>
         <StoreProvider>
-          <Routed />
+          <AuthProvider>
+            <Gate />
+          </AuthProvider>
         </StoreProvider>
       </HashRouter>
     </MotionConfig>

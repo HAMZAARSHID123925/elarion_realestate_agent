@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Request, Security, status
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
-from app.api.auth import AuthenticatedUser, require_admin, require_auth
+from app.api.auth import AuthenticatedUser, require_admin, require_auth, require_manager
 from app.core_workflows.rent_reminder import decisions, ledger
 
 logger = logging.getLogger(__name__)
@@ -62,7 +62,7 @@ class Hold(BaseModel):
 
 @router.post("/payments/{payment_id}/decision", summary="Confirm or reject a tenant's payment claim")
 async def decide_claim(payment_id: int, body: ClaimDecision, request: Request,
-                       user: AuthenticatedUser = Security(require_auth)) -> Dict[str, Any]:
+                       user: AuthenticatedUser = Security(require_manager)) -> Dict[str, Any]:
     try:
         return await decisions.decide_claim(payment_id, body.decision, _actor(user), note=body.note,
                                             amount=body.amount if body.decision == "confirm" else None,
@@ -73,7 +73,7 @@ async def decide_claim(payment_id: int, body: ClaimDecision, request: Request,
 
 @router.post("/charges/{charge_id}/mark-paid", summary="Record a payment on a rent charge")
 async def mark_paid(charge_id: int, body: MarkPaid, request: Request,
-                    user: AuthenticatedUser = Security(require_auth)) -> Dict[str, Any]:
+                    user: AuthenticatedUser = Security(require_manager)) -> Dict[str, Any]:
     try:
         return await decisions.mark_paid(charge_id, _actor(user), amount=body.amount, method=body.method,
                                          reference=body.reference, paid_on=body.paid_on, note=body.note,
@@ -84,7 +84,7 @@ async def mark_paid(charge_id: int, body: MarkPaid, request: Request,
 
 @router.post("/charges/{charge_id}/hold", summary="Pause or resume rent reminders on a charge")
 async def hold(charge_id: int, body: Hold, request: Request,
-               user: AuthenticatedUser = Security(require_auth)) -> Dict[str, Any]:
+               user: AuthenticatedUser = Security(require_manager)) -> Dict[str, Any]:
     try:
         return await decisions.set_hold(charge_id, body.on_hold, _actor(user), reason=body.reason,
                                         request_id=getattr(request.state, "request_id", None))

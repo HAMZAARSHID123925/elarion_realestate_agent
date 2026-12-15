@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Security, status
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 
-from app.api.auth import AuthenticatedUser, require_auth
+from app.api.auth import AuthenticatedUser, require_coordinator
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ class AskAnswer(BaseModel):
 
 
 @router.post("/query", response_model=AskAnswer, summary="Ask a question as one company's tenants would")
-async def query_faq(body: AskBody, user: AuthenticatedUser = Security(require_auth)) -> AskAnswer:
+async def query_faq(body: AskBody, user: AuthenticatedUser = Security(require_coordinator)) -> AskAnswer:
     import app.department_nodes as dn
     from app.core_workflows.faq.graph import build_faq_graph
     from app.knowledge import store
