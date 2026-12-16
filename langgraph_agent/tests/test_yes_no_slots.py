@@ -79,6 +79,7 @@ async def test_bare_yes_does_not_answer_another_question(llm_says):
     llm_says({**FULL, P: None, PETS: None})
     st = _ask_state(P, "yes")
     st["missing_slots"] = ["urgency", P, PETS]
+    st["last_asked_slot"] = "urgency"       # the urgency question was the one asked (P11-15: active = last asked)
     st.pop("urgency")
     out = await icn.issue_collection_node(st)
     assert P not in out and PETS not in out

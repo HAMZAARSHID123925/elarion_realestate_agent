@@ -27,6 +27,40 @@ def _ask(slot: str, state: MaintenanceState, first: bool = False) -> str:
         return SLOT_PROMPTS.get(slot, f"Please provide {slot}.")
 
 
+def _seed(state: MaintenanceState) -> str:
+    return f"{state.get('user_id') or ''}:{conversation._first_tenant_text(state)}"
+
+
+def _with_request_ack(question: str, state: MaintenanceState, latest: str, first: bool) -> str:
+    """P11-14: a direct request ("I need a technician, can you confirm it?") is answered
+    first: "Yes, I'll put in a request for a plumber. Quick question first: ..."."""
+    if not conversation.direct_request(latest):
+        return question
+    lead = ""
+    if first:
+        lead = conversation.acknowledge(conversation._first_tenant_text(state), _seed(state),
+                                        conversation._first_name(state.get("tenant_identity"))) + " "
+        if question.startswith(lead):
+            question = question[len(lead):]
+    for thanks in ("Thanks. ", "Got it. ", "Okay, thanks. ", "Perfect. ", "Great. "):
+        if question.startswith(thanks):
+            question = question[len(thanks):]
+            break
+    if question.startswith("Quick check first: "):
+        question = question[len("Quick check first: "):]
+    return f"{lead}{conversation.request_ack(state)} Quick question first: {conversation.lower_first(question)}"
+
+
+def _recheck_and_next(state: MaintenanceState, kind: str, next_slot) -> str:
+    """P11-15: the skipped key question again, briefly, combined with the next one."""
+    line = conversation.recheck_line(kind)
+    if not next_slot:
+        return line
+    nxt = conversation.question_for(next_slot, state, _seed(state), first=False, plain=True)
+    nxt = nxt.replace("Last thing: ", "")
+    return f"{line} And {conversation.lower_first(nxt)}"
+
+
 async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
     """Checks mandatory slots and asks for the first missing one.
 
@@ -53,6 +87,17 @@ async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
     # Trigger ONLY if this slot was ALREADY asked on the previous turn and the user replied,
     # but extraction still left it missing. Never ask the exact same question twice!
     is_repeated_question = (last_asked == next_slot)
+
+    # P11-15: "is it still leaking?" was skipped: ask it again once, briefly, with the next question.
+    check = (state.get("pending_checks") or {}).get("urgency")
+    if next_slot == "urgency" and check and not check.get("reasked"):
+        remaining = [s for s in missing if s != "urgency"]
+        nxt = remaining[0] if remaining else None
+        pending = {**(state.get("pending_checks") or {}), "urgency": {**check, "reasked": True}}
+        question = _with_request_ack(_recheck_and_next(state, check.get("kind") or "general", nxt),
+                                     state, latest_human_msg, first=False)
+        logger.info("validation_node: urgency question skipped; re-asking it with '%s'", nxt)
+        return {"final_response": question, "last_asked_slot": nxt or "urgency", "pending_checks": pending}
 
     # M2: permission / pets need a clear yes or no. An unclear reply is asked
     # again (at most MAX_REASKS times), then stored as "unconfirmed".
@@ -133,7 +178,8 @@ async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
         return response_dict
 
     # Normal path: ask the user for the first missing slot
-    next_question = _ask(next_slot, state, first=conversation.is_first_reply(state))
+    first = conversation.is_first_reply(state)
+    next_question = _with_request_ack(_ask(next_slot, state, first=first), state, latest_human_msg, first)
     logger.info(f"validation_node: Asking for missing slot '{next_slot}'")
     return {
         "final_response": next_question,

@@ -44,7 +44,11 @@ async def issue_collection_node(state: MaintenanceState) -> Dict[str, Any]:
     }
 
     missing_slots = state.get("missing_slots", [])
-    active_question = missing_slots[0] if missing_slots else "None (collecting general info)"
+    # The question actually asked last turn (P11-15: after a combined re-ask that is not
+    # missing_slots[0]); otherwise the first missing slot, as before.
+    asked = state.get("last_asked_slot")
+    active_question = (asked if asked in missing_slots else missing_slots[0]) if missing_slots \
+        else "None (collecting general info)"
 
     prompt = f"""You are an AI extracting maintenance request details from a tenant conversation.
 Current Slots already collected:
@@ -144,11 +148,26 @@ Output ONLY the JSON object."""
 
         # P11-2: the urgency question is now "is it still leaking?" and the like;
         # its answer sets the urgency (conversation.urgency_from_check).
-        if active_question == "urgency" and latest_lower:
+        # P11-15: only an answer that actually addresses the question sets it. A skipped
+        # question is remembered (pending_checks), re-asked once together with the next
+        # question, and if skipped again the urgency errs on the safe (higher) side.
+        pending = dict(state.get("pending_checks") or {})
+        check = pending.get("urgency")
+        if latest_lower and not state.get("urgency") and (active_question == "urgency" or (check and check.get("reasked"))):
             from app.core_workflows.maintenance import conversation
             first_text = next((m.content for m in messages if getattr(m, "type", None) == "human"), latest_msg)
             kind = conversation.check_kind(updates.get("issue_category") or state.get("issue_category"), first_text)
-            updates["urgency"] = conversation.urgency_from_check(kind, latest_msg)
+            if conversation.answers_check(kind, latest_msg):
+                updates["urgency"] = conversation.urgency_from_check(kind, latest_msg)
+                pending.pop("urgency", None)
+            elif check and check.get("reasked"):
+                updates["urgency"] = conversation.CHECKS.get(kind, conversation.CHECKS["general"])[2]
+                logger.info("urgency question skipped twice; treated as %s", updates["urgency"])
+                pending.pop("urgency", None)
+            else:
+                updates.pop("urgency", None)
+                pending["urgency"] = {"kind": kind, "skipped": (check or {}).get("skipped", 0) + 1}
+            updates["pending_checks"] = pending
 
         # 4. Urgency heuristic
         # Canonical urgency labels (low/medium/high/emergency) -- LLM may say "High"/"urgent".
@@ -157,7 +176,7 @@ Output ONLY the JSON object."""
             if updates["urgency"] is None:
                 updates.pop("urgency")
 
-        if not updates.get("urgency") and not state.get("urgency"):
+        if not updates.get("urgency") and not state.get("urgency") and "urgency" not in (updates.get("pending_checks") or {}):
             if active_question == "urgency" or any(k in latest_lower for k in ["urgent", "urgency", "emergency", "priority"]):
                 if any(k in latest_lower for k in ["not urgent", "not too much urgent", "not really", "low", "minor", "cosmetic", "routine", "no rush", "whenever", "next week", "coming week", "no hurry", "casual", "take time"]):
                     updates["urgency"] = "low"

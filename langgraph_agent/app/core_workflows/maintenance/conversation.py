@@ -114,14 +114,65 @@ def urgency_from_check(kind: str, answer: str) -> str:
     return no_u
 
 
+_URGENT_WORDS = r"\b(urgent|emergency|asap|immediately|right now|flood\w*|no rush|not urgent|whenever|no hurry)\b"
+_HVAC_ANSWER = r"\b(stopped|completely|not working|dead|won'?t (turn|switch) on|weaker|weak|barely|a bit|works?)\b"
+
+
+def answers_check(kind: str, answer: str) -> bool:
+    """P11-15: does the reply actually answer CHECKS[kind]'s question? "okay i need a
+    technician, can you confirm it?" does not answer "is it still leaking?"."""
+    low = (answer or "").lower()
+    if re.search(_URGENT_WORDS, low):
+        return True
+    if kind == "hvac":
+        return bool(re.search(_HVAC_ANSWER, low) or re.search(r"^\s*(yes|yeah|yep|no|nope)\b", low))
+    if kind == "security":
+        return bool(re.search(r"\b(lock|locks|locked|secure|can'?t|cannot|won'?t)\b", low)
+                    or re.search(r"^\s*(yes|yeah|yep|no|nope)\b", low))
+    if kind == "leak" and re.search(r"\b(stopped|not anymore|turned (it )?off|shut (it )?off|no longer)\b", low):
+        return True
+    return bool(re.search(_STILL, low) or re.search(_NOT, low))
+
+
+def recheck_line(kind: str) -> str:
+    """The skipped key question, asked again briefly."""
+    question = CHECKS.get(kind, CHECKS["general"])[0]
+    return "Quick check first: " + question[0].lower() + question[1:]
+
+
+# P11-14: a direct request ("I need a technician", "can you confirm it?") is
+# answered before the next question.
+DIRECT_REQUEST_RE = re.compile(
+    r"\b(?:need|want|get|send|book|arrange|confirm|schedule)\b[\w\s,']{0,30}?\b(?:technician|tech|plumber|electrician|"
+    r"someone|somebody|repair\w*|handyman|engineer|fix\w*|visit|it)\b"
+    r"|\bcan (?:you|u) (?:confirm|book|send|arrange|fix|schedule|get)\b|\bplease (?:fix|send|repair|book|come)\b", re.I)
+TRADES = {"plumbing": "plumber", "leak": "plumber", "electrical": "electrician", "hvac": "technician",
+          "security": "locksmith", "general": "technician"}
+
+
+def direct_request(text: str) -> bool:
+    return bool(DIRECT_REQUEST_RE.search(text or ""))
+
+
+def request_ack(state: dict) -> str:
+    kind = check_kind(state.get("issue_category"), _first_tenant_text(state))
+    trade = TRADES.get(kind) or TRADES.get(state.get("issue_category") or "", "technician")
+    return f"Yes, I'll put in a request for a {trade}."
+
+
+def lower_first(text: str) -> str:
+    return text[:1].lower() + text[1:] if text else text
+
+
 # --- one question at a time, in a natural voice ---------------------------------
 
-def question_for(slot: str, state: dict, seed: str, first: bool) -> str:
-    """The message asking for `slot`; the first reply of a request starts with an acknowledgement."""
+def question_for(slot: str, state: dict, seed: str, first: bool, plain: bool = False) -> str:
+    """The message asking for `slot`; the first reply of a request starts with an acknowledgement.
+    plain=True: just the question (no acknowledgement, no "Thanks." lead-in), for combining."""
     voice = is_voice(state.get("channel"))
     text = _first_tenant_text(state)
     name = _first_name(state.get("tenant_identity"))
-    lead = acknowledge(text, seed, name) + " " if first else ""
+    lead = acknowledge(text, seed, name) + " " if first and not plain else ""
 
     if slot == "issue_category":
         q = ("What kind of problem is it: plumbing, electrical, heating or AC, an appliance, or something else?"
@@ -139,12 +190,12 @@ def question_for(slot: str, state: dict, seed: str, first: bool) -> str:
         q = pick(["Is it OK for the technician to let themselves in if you're not home?",
                   "If you're out when the technician comes, is it OK for them to let themselves in?"],
                  seed + ":perm")
-        if not first:
+        if not first and not plain:
             q = pick(["Thanks. ", "Got it. ", "Okay, thanks. "], seed + ":thanks1") + q
     elif slot == "pets_present":
         q = pick(["Last thing: are there any pets at home the technician should know about?",
                   "And are there any pets at home we should tell the technician about?"], seed + ":pets")
-        if not first:
+        if not first and not plain:
             q = pick(["Thanks. ", "Perfect. ", "Great. "], seed + ":thanks2") + q
     elif slot == "tenant_identity":
         q = "Could you tell me your full name, so I can log this for you?"
