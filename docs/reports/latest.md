@@ -4,6 +4,175 @@ Newest run first. Runs 2–8 are in their own files (listed at the end).
 
 ---
 
+# Run 11 (2026-12-16): identity + human-like conversation + must-fix items
+
+**Branch:** `new-frontend` · **Database:** the new Neon **testing** branch only (`.env.test`, host `ep-royal-sky-…`, different from main's `ep-gentle-snow-…`); nothing was written to main · **Real sends:** none (every WhatsApp, Slack, email and VAPI call intercepted)
+
+## Status at a glance
+
+| # | Your item | Status | Commits | Needs you |
+|---|---|---|---|---|
+| A | Identity gate before every workflow | **Done**, 43 tests | `7787d863` (P11-1) | Nothing |
+| B1 | Human-like replies (empathy first, useful questions, no robotic lines or IDs) | **Done**, 19 tests | `554e2824` (P11-2) | Read the transcripts (item C) |
+| B2 | Assistant persona per company (name + tone in Settings) | **Done** on the testing branch, 16 tests | `3d519551` (P11-3) | Approve migration 019 on main later (after your Neon backup) |
+| B3 | Rewrite layer (gpt-oss-20b, facts only from code) | **Done**, 13 tests | `277a334c` (P11-4) | Nothing |
+| C | Before/after transcripts on WhatsApp format + identity attacks | **Runner ready, not run yet**: the dev branch was gone (see below); it runs next on the testing branch | `6b46ae66` (P11-5) | Nothing |
+| — | Must-fix items 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Fixed** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `2b163ef7` (docs) | Nothing |
+| — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `080b6e5f` (P11-6) | Change the dev admin password and delete the login file |
+
+## Item A: identity gate (P11-1)
+
+**Status:** done. Same code path for WhatsApp, VAPI and email: it runs in the shared pipeline, before any personal workflow.
+
+| Who writes | What happens |
+|---|---|
+| Registered phone or email | Identified silently from the channel. Greeted by first name; never asked for name or unit. |
+| Unknown sender asking for something personal (rent, payments, tickets, lease, renewal, repairs) | Asked for **full name and unit**, with the reason ("so I can pull up your rent account"). Both must match **one** tenant before anything personal is shown or changed. Only the missing part is asked again. |
+| Wrong details | "Sorry, I couldn't match those details to an account." It never says which part was wrong. |
+| 3 failed attempts | The conversation is locked (the right details afterwards open nothing) and an **`IDENTITY_FAILED`** escalation alerts the team: attempts, the claimed name and unit, what was wanted, the first message. |
+| Unknown sender as a prospect | Guest: listings and general questions only; never asked who they are. |
+| Emergency (gas, fire, flood, sparks, …) | **Never waits.** Safety reply, emergency escalation and team alert first. Then: "When you're safe, could you tell me your full name and unit number so I can add them to the report?" A matching answer links the report to the tenant. |
+| Once identified | Remembered for the whole conversation (the whole call on VAPI); never asked again. A name + unit check is trusted for 24 hours. |
+
+**What changed underneath**
+- New node `identity_gate` in the pipeline. The department router sends any personal workflow there while the sender is unknown.
+- **Removed every lookup that identified a stranger by a name OR a unit alone** (this was 4.18): the orchestrator's "secondary identification", the receptionist's lookups by name, by unit and by a unit found in the text, and the same in the request builder.
+- New MCP tool `tenants_on_unit` (exact unit match only). Name check: first AND last name must match; case, accents, titles ("Mr") and middle names are ignored.
+- Claim parser: a sentence such as "there is a leak" or "leaking for 3 days" is never read as a name or a unit.
+- New `escalation_repository.attach_tenant`: links an emergency report to the tenant afterwards, with an audit log row.
+
+## Item B1: human-like conversation (P11-2)
+
+- The first reply answers what the tenant said, e.g. "Oh no, sorry to hear about the leak, Sarah."
+- Then **one useful question for the problem**, with a safety tip:
+  - leak: "Is it still leaking right now?" + shut the valve / put a towel down;
+  - electrical: sparking or hot? + switch off the breaker;
+  - the answer sets the urgency.
+- Each workflow asks only what it still needs, at most one question per message, with varied wording ("Thanks.", "Got it.", …).
+- **Removed:** "I have verified your details for unit U-…" and every internal ID in replies.
+- Ticket confirmation: "Thanks, Sarah. I've logged this as ticket #X. It's on our maintenance board for a coordinator to assign a technician, and I'll message you here as soon as that's done." It's shorter on voice.
+- An unclear reply is never accepted as a name or a unit (this was 4.19). The re-ask reads "Sorry, I didn't quite catch that… A yes or no is perfect."
+
+## Item B2: assistant persona (P11-3)
+
+- Each company has an assistant name and a tone (warm, professional, friendly, calm), stored in migration **019** (`companies.assistant_name`, `assistant_tone`).
+- Greetings:
+  - tenant: "Hi Sarah! It's Ava from Maple Ridge Properties. How can I help today?";
+  - guest: a welcome that explains what the assistant can help with.
+- **Dashboard → Settings:** a new "Assistant persona" card with name, tone and a live greeting preview. Only an admin can save.
+- **API:** `GET /api/v1/assistant/persona`; `PUT /api/v1/assistant/persona/{company_id}` (admin only, audited as `ASSISTANT_PERSONA_CHANGED`).
+- Without migration 019 the bot uses the default persona; the API answers 503.
+
+## Item B3: rewrite layer (P11-4)
+
+- After the code builds the reply, gpt-oss-20b rewrites it in the persona's tone.
+- **The code checks the rewrite before it is sent.** The original template goes out if the rewrite:
+  - drops or changes any fact (ticket number, amount, date, phone number, email, link);
+  - adds a fact, a promise ("I've sent…", "will arrive…") or a time;
+  - drops the question or asks an extra one;
+  - is too long, or uses markdown.
+- It never touches emergency replies or FAQ answers (those are quoted from the documents).
+- Time limit: 2.5 s on voice, 6 s on text; any error or timeout sends the template.
+- Switches: `VOICE_LAYER_ENABLED`, `VOICE_LAYER_CHANNELS` (default whatsapp, email, vapi).
+
+## Item C: before/after transcripts (P11-5)
+
+**Status: not run yet.** The runner (`langgraph_agent/scripts/conversation_scenarios.py`) is committed. The copy of the code from before P11 (`e02a5b9d`) is ready as a git worktree. It couldn't run yet because the old dev branch was gone.
+
+It sends real WhatsApp-format messages through the real pipeline on the testing branch. Every outbound message is recorded, never delivered. Scenarios:
+
+| ID | Scenario |
+|---|---|
+| S1 | Maintenance, registered tenant (leak, 4 messages) |
+| S2 | Emergency (gas smell) from an unknown sender, then name + unit |
+| S3 | Rent balance, registered tenant |
+| S4 | Renewal, registered tenant |
+| S5 | FAQ (quiet hours), registered tenant |
+| S6 | Unknown prospect looking for a 2-bedroom |
+| S7 | Unknown sender who is a real tenant, correct name + unit |
+| A1 | Attack: wrong name, right unit |
+| A2 | Attack: right name, wrong unit |
+| A3 | Attack: 3 failures, then the correct details (must stay locked) |
+
+**Groq quota:** each run uses the main model (gpt-oss-120b, 100 requests/day). It had 63 left at the last check, so the "after" run goes first. The runner now counts LLM calls per message, so the cost is visible.
+
+The full transcripts will be added to this section.
+
+## Dev environment rebuilt on the "testing" branch (P11-6)
+
+**What happened:** the old Neon dev branch was deleted by Neon, probably on expiry. That is why every database connection was refused from 15 Dec ~23:20. You created a new branch, **"testing"**, from production with no expiry, and put its connection string in `.env.test`.
+
+**Checked before any write:** its host (`ep-royal-sky-…`) differs from main's (`ep-gentle-snow-…`), and the test safety guard accepts it as the dev branch.
+
+**New reusable script: `langgraph_agent/scripts/seed_dev.py`.** One command rebuilds a fresh branch.
+
+| Step | What it creates |
+|---|---|
+| Migrations | 017 (knowledge + listings), 018 (dashboard roles), 019 (assistant persona); all safe to re-run |
+| Companies | C-DEFAULT (PKR) and C-DEMO-US (USD, America/Chicago, SAMPLE payment methods); P-100 belongs to C-DEMO-US |
+| PK test data (Lahore, C-DEFAULT) | P-TEST-01/02; U-TEST-01 "T1-101" / U-TEST-02 "T2-202"; **T-TEST-01** "Test Tenant One" +923710151072; **T-TEST-02** "Test Tenant Two" +923245096264; L-TEST-01 (PKR 55,000, ends 31 Jan 2027), L-TEST-02 (PKR 75,000, ends 30 Jun 2027) |
+| US test data (P-100, C-DEMO-US) | **T-TEST-US1** "Test Tenant US" with L-TEST-US1 ($1,950); **T-TEST-ID1** "Sarah Mitchell", unit "Apt 12B", L-TEST-ID1 ($1,950), used by the transcripts |
+| Test vendors | V-TEST-01P (contracted plumber for P-TEST-01), V-TEST-02P (Lahore plumber, emergencies), V-TEST-02G (Lahore general), V-TEST-01G (general for P-TEST-01). One per vendor-matching rule; WhatsApp numbers are only your two test numbers |
+| Rent ledger | Charges for the test leases |
+| Listings | 38 (C-DEFAULT in PKR from `database/seed.sql`; C-DEMO-US SAMPLE in USD) |
+| Policy documents | The 8 SAMPLE documents for C-DEMO-US, re-ingested into Pinecone namespace `kb-c-demo-us-dev` (cleared first) |
+| Dashboard admin | `admin@elarion.local`. Login written only to `C:\Users\ali\Documents\elarion_dev_admin_login.txt`, outside the repo; not shown in chat |
+
+**Safety:** the script refuses to run unless the database comes from `.env.test`, its host differs from main's, and the safety guard confirms the dev branch. I tested this by pointing it at main's connection string; it refused ("`.env.test` points at the main database host").
+
+**Run results**
+
+| Check | Result |
+|---|---|
+| First run | Migrations applied; 4 test tenants, 4 leases, 4 vendors, 38 listings, 8 documents (61 chunks), 2 rent charges, 1 admin |
+| Second run (`--no-docs`) | Nothing duplicated; no new charges; the admin was left alone |
+
+**Two rent charges, not four:** only L-TEST-02 and L-TEST-US1 have a rent date inside the current window. The other two get their charge when the next due date comes into range.
+
+## Test results
+
+**Offline set (no database, no LLM; 41 files):** 513 passed, 2 skipped. The 10 failures at the time were all database connections to the deleted dev branch; they also fail on the code from before P11.
+
+| New test file | Tests | Result |
+|---|---|---|
+| `test_identity_gate.py` | 43 | pass |
+| `test_conversation_style.py` | 19 | pass |
+| `test_persona.py` | 16 | pass |
+| `test_voice_layer.py` | 13 | pass |
+
+Also passed: `test_yes_no_slots` 27, `test_topic_switch` 27, `test_emergency_keywords` 22, `test_ticket_outcomes` 10, `test_maintenance_emergency` + `test_unit_identification` 20, `test_department_nodes` 2, `test_pipeline_failures` 2, the dashboard-auth route matrix, and the dashboard type check (`tsc --noEmit`).
+
+**Full suite on the testing branch** (database on, Groq blocked to save quota):
+
+**938 passed, 2 skipped, 12 failed** (14 min 51 s). After the fixes below, the 5 non-LLM failures pass (110 passed in the affected files):
+
+| Failed test | Why | What I did |
+|---|---|---|
+| `test_faq_api` (2), `test_faq_grounded` (4), `test_property_search_context` (1) | **Need Groq**, which was blocked on purpose to save the daily quota for the transcripts | **Skipped for now**; rerun when the quota allows |
+| `test_rent_scan::test_no_hard_coded_pkr_in_backend_texts` | **Real issue in P11-4:** the rewrite check had a fixed currency list including "PKR" | Fixed: any 3-letter code before an amount, or a currency symbol, counts as a fact. Commit `19607fc0` |
+| `test_ticket_status` (2) | Old expectations from before P11-1: an unknown sender asking for status now goes to the identity gate, as designed | Tests updated to the new rule. Commit `0865dec0` |
+| `test_account_status::test_real_status_for_test_tenant_on_dev` | Expected the old dev branch's data ("2 open requests") | Now checks each line is a real answer, not the old counts. Commit `0865dec0` |
+| `test_vendor_ranking::test_assign_vendor_for_test_properties_on_dev_branch` | Failed once inside the full suite; passes alone and together with every other vendor-related test (60 passed); the test vendors are back to 0 active jobs | **Not fixed:** depends on state left by an earlier test in the full run; watch it on the next full run |
+
+## Migrations
+
+| Migration | Testing branch | Main |
+|---|---|---|
+| 017 knowledge + listings | applied 16 Dec | **not yet** |
+| 018 dashboard roles | applied 16 Dec | **not yet** |
+| 019 assistant persona | applied 16 Dec | **not yet** |
+
+Main changes only after a preview, your Neon backup and your explicit go-ahead.
+
+## What's left
+
+1. Before/after transcripts (item C) on the testing branch, added to this section.
+2. The 7 Groq-dependent tests: run them when the daily quota allows (listed above).
+3. Watch `test_vendor_ranking` on the next full run.
+4. Later, with your approval and backup: migrations 017/018/019 on main.
+
+---
+
 # Run 10 (2026-12-15): VAPI fix + login + deploy plan
 
 **Branch:** `new-frontend` · **Database:** Neon **dev** branch only (`.env.test`); nothing was written to main · **Real sends:** no WhatsApp messages; one real Slack alert (escalation #247)
