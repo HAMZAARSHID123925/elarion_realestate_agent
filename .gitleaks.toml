@@ -1,0 +1,26 @@
+# Secret scanning for this repository (run by .githooks/pre-commit and .pre-commit-config.yaml).
+# Default gitleaks rules + database URLs with a password, which the defaults miss.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "database-url-with-password"
+description = "Database connection string with an embedded password"
+regex = '''(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s/@'"]+:([^@\s'"]{6,})@[^\s'"/]+'''
+secretGroup = 1
+keywords = ["postgres", "mysql", "mongodb", "redis"]
+
+[allowlist]
+description = "Placeholders and fake values used in docs and tests"
+regexes = [
+  '''USER:PASSWORD@HOST''',
+  '''://u:p@''',
+  '''://user:pass(word)?@''',
+  '''sentinel:pw@sentinel-host\.invalid''',
+  '''test:synthetic@ep-test\.example''',
+  '''your_[a-z0-9_]+''',
+]
+paths = [
+  '''(^|/)\.gitleaks\.toml$''',
+]

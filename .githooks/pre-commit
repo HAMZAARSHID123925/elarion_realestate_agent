@@ -1,0 +1,35 @@
+#!/bin/sh
+# Blocks commits that contain secrets. Enabled per clone with:
+#   git config core.hooksPath .githooks
+# Needs gitleaks (https://github.com/gitleaks/gitleaks; Windows: winget install Gitleaks.Gitleaks).
+
+ROOT=$(git rev-parse --show-toplevel)
+
+GL=$(command -v gitleaks 2>/dev/null)
+if [ -z "$GL" ]; then
+  for c in "$LOCALAPPDATA/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_Microsoft.Winget.Source_8wekyb3d8bbwe/gitleaks.exe" \
+           "$HOME/AppData/Local/Microsoft/WinGet/Packages/Gitleaks.Gitleaks_Microsoft.Winget.Source_8wekyb3d8bbwe/gitleaks.exe"; do
+    [ -x "$c" ] && GL="$c" && break
+  done
+fi
+if [ -z "$GL" ]; then
+  echo "pre-commit: gitleaks is not installed, so the commit is blocked." >&2
+  echo "  Install it (Windows: winget install Gitleaks.Gitleaks) and commit again." >&2
+  exit 1
+fi
+
+"$GL" git --staged --redact --no-banner --config "$ROOT/.gitleaks.toml" "$ROOT" || {
+  echo "pre-commit: gitleaks found a secret in the staged changes (shown redacted above). Commit blocked." >&2
+  exit 1
+}
+
+PY=""
+for c in "$ROOT/elarion_realestate/Scripts/python.exe" python3 python; do
+  if command -v "$c" >/dev/null 2>&1 || [ -x "$c" ]; then PY="$c"; break; fi
+done
+if [ -z "$PY" ]; then
+  echo "pre-commit: no Python found for scripts/check_secrets.py. Commit blocked." >&2
+  exit 1
+fi
+"$PY" "$ROOT/scripts/check_secrets.py" || exit 1
+exit 0
