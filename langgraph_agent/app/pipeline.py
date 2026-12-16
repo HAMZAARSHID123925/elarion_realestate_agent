@@ -420,6 +420,22 @@ async def handle_request_detailed(
     else:
         final_resp = result.get("final_response") or "I'm sorry, something went wrong. Please try again."
 
+    # P11-13: "no, I have a maintenance issue" closes what the misread previous
+    # message created (a hand-off or ticket), and the reply says so in one line.
+    try:
+        from app import intent_correction
+        if intent_correction.is_correction(raw_text):
+            prof = result.get("user_profile") or {}
+            closed = await intent_correction.close_misread(
+                conversation_id=conversation_id_for(channel, user_id),
+                current_department=result.get("handled_by"), tenant_text=raw_text,
+                tenant_id=prof.get("user_id") if prof.get("status") == "known" else None)
+            ack = intent_correction.acknowledgement(closed)
+            if ack:
+                final_resp = f"{ack} {final_resp}"
+    except Exception as e:
+        logger.warning("intent correction check skipped: %s", e)
+
     # P11-4: the voice layer rewrites the reply naturally; facts stay the template's.
     try:
         from app import voice_layer
