@@ -1,0 +1,9 @@
+# Findings reviewed and confirmed NOT to be secrets (2026-12-16). One fingerprint per line.
+# SHA-256 hashes of SQL files / prose in the unit-rally docs:
+ca0af52ceeb3bfa3c105458ad02425644e263c1c:new-frontend/unit-rally/docs/02-management/security/f2-v3-executor-package.json:generic-api-key:5
+ca0af52ceeb3bfa3c105458ad02425644e263c1c:new-frontend/unit-rally/docs/02-management/DEVELOPMENT_TRACKER.md:generic-api-key:2447
+ca0af52ceeb3bfa3c105458ad02425644e263c1c:new-frontend/unit-rally/docs/02-management/DEVELOPMENT_TRACKER.md:generic-api-key:2798
+ca0af52ceeb3bfa3c105458ad02425644e263c1c:new-frontend/unit-rally/docs/02-management/DEVELOPMENT_TRACKER.md:generic-api-key:2944
+# Old hard-coded JWT_SECRET_KEY default in an early commit; removed from the code since,
+# not used by any .env, and the current code never falls back to a fixed key:
+8bc024509640fde6707c653b70b140c82c415cc4:langgraph_agent/app/services/auth_service.py:generic-api-key:11

@@ -13,7 +13,10 @@ keywords = ["postgres", "mysql", "mongodb", "redis"]
 
 [allowlist]
 description = "Placeholders and fake values used in docs and tests"
+regexTarget = "line"
 regexes = [
+  '''@ep-(example|test)[a-z0-9.-]*\.(example\.)?neon\.tech''',
+  '''://owner:[^@]*@host/''',
   '''USER:PASSWORD@HOST''',
   '''://u:p@''',
   '''://user:pass(word)?@''',
