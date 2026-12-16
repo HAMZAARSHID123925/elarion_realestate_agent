@@ -16,89 +16,317 @@ Newest run first. Runs 2–8 are in their own files (listed at the end).
 | B1 | Human-like replies (empathy first, useful questions, no robotic lines or IDs) | **Done**, 19 tests | `554e2824` (P11-2) | Read the transcripts (item C) |
 | B2 | Assistant persona per company (name + tone in Settings) | **Done** on the testing branch, 16 tests | `3d519551` (P11-3) | Approve migration 019 on main later (after your Neon backup) |
 | B3 | Rewrite layer (gpt-oss-20b, facts only from code) | **Done**, 13 tests | `277a334c` (P11-4) | Nothing |
-| C | Before/after transcripts on WhatsApp format + identity attacks | **Runner ready, not run yet**: the dev branch was gone (see below); it runs next on the testing branch | `6b46ae66` (P11-5) | Nothing |
+| C | Before/after transcripts on WhatsApp format + identity attacks | **Done**: all 10 scenarios after; 9 of 10 before ("before" S6 not run: Groq daily limit) | `6b46ae66`, `080b6e5f`, `81bef9ad` (P11-5 runner) | Read them and judge |
+| — | Fixes found by the transcripts | **Done**: P11-7 locked sender gets the locked reply again; P11-8 rewrite check rejects an added greeting and more claim words | `79649aa1`, `9c8e0e65` | Nothing |
 | — | Must-fix 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Done** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `7787d863`, `554e2824`, `0865dec0`, `2b163ef7` (docs) | Nothing |
 | — | Must-fix 4.10 (greeting shows the unit ID) | **Done** by P11-2 / P11-3 | `554e2824`, `3d519551` | Nothing |
 | — | Must-fix 4.22, 4.6, P6-14 + MCP clean-up (4.11/4.12); plan items 2.13 (fallback LLM) and 2.14 (usage tracking) | **Not started** (details below) | — | Billing for the Groq paid tier (2.13) when you're ready |
 | — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `080b6e5f` (P11-6) | Change the dev admin password and delete the login file; approve 017/018/019 on main later |
 
-## Item A: identity gate (P11-1)
+## How it works now: identity gate (A) and human-like conversation (B)
 
-**Status:** done. Same code path for WhatsApp, VAPI and email: it runs in the shared pipeline, before any personal workflow.
+**Commits:** identity gate `7787d863` (P11-1); natural replies `554e2824` (P11-2); persona `3d519551` (P11-3); rewrite layer `277a334c` (P11-4); fixes from this run: `19607fc0` (currency facts), `79649aa1` (P11-7, locked reply), `9c8e0e65` (P11-8, rewrite check). Tests: `test_identity_gate.py` (20 functions / 43 cases), `test_conversation_style.py` (11 / 19), `test_persona.py` (9 / 16), `test_voice_layer.py` (7 / 15).
 
-| Who writes | What happens |
+### A. The identity gate, step by step
+
+Every message on WhatsApp, VAPI and email goes through the same pipeline (`app/pipeline.py`). The rules below are in that shared path, so all three channels behave the same.
+
+**1. Who is writing?** (`identification_node`)
+- The sender's phone number (WhatsApp, VAPI) or email address is looked up among registered tenants. A match means **identified silently**:
+  - the profile is marked `verified_by: "contact"`;
+  - the tenant is greeted by first name and never asked for name or unit.
+- No match: the sender is a **guest** for now.
+
+**2. What do they want?** The orchestrator classifies the message: maintenance, rent, renewal, ticket status, FAQ, listings, general. Emergency words (gas, fire, smoke, flood, sparks, …) are checked first.
+
+**3. Does this need an identity?** (`department_router`)
+
+| Request | Registered sender | Guest |
+|---|---|---|
+| Emergency | Handled at once | **Handled at once**: safety reply, emergency escalation, team alert; identity asked **afterwards** |
+| Maintenance, rent / payments, renewal / lease, ticket status | Handled | Goes to the **identity gate** |
+| Listings, FAQ, general questions | Handled | Handled (guest) |
+
+**4. The identity gate** (`app/identity_gate.py`)
+- **First message:** what they asked is kept (`pending_identity`). The reply answers what they said first, then asks for name and unit **with the reason**:
+  - maintenance: "so I can pull up your home and log this for you";
+  - rent: "so I can pull up your rent account";
+  - renewal: "so I can pull up your lease";
+  - status: "so I can pull up your requests".
+- **Their reply** is read as a claim: a full name (1–4 real name words) plus a unit (must contain a digit).
+  - "yes", "ok", "sorry" or a sentence like "it's been leaking for 3 days" is never a name or a unit.
+  - If one part is missing, **only that part** is asked again.
+  - Name and unit can also come in the first message ("Hi, I'm Sarah Mitchell from 12B, my sink is leaking"); then no question is needed.
+- **Check:**
+  - MCP tool `tenants_on_unit` returns every tenant on that exact unit ("12B", "Apt 12B", "Unit 12B" and "U-12B" are the same; "12" is not "12B");
+  - the claimed name must match **one** of them, first AND last name (case, accents, titles like "Mr" and middle names ignored);
+  - any lookup error means no match (fail closed).
+- **Match:** the profile becomes known (`verified_by: "claim"`, with the time) and the **original request runs at once** with the first message. The tenant doesn't repeat it. The reply starts "Thanks, Sarah."
+- **No match:**
+
+  | Attempt | Reply |
+  |---|---|
+  | 1 and 2 | "Sorry, I couldn't match that name and unit to a tenant. Could you check them, with your full name and the unit exactly as it is on your lease?" It never says which part was wrong |
+  | 3 | **Locked**: "I'm sorry, I couldn't confirm your details, so I can't open account information here. I've asked a member of our property team to contact you to sort this out. If anything is urgent or unsafe, tell me and I'll alert the team straight away." |
+
+- **At the 3rd failure,** an **`IDENTITY_FAILED`** escalation goes to the team: number of attempts, the last claimed name and unit, what they wanted, and their first message. After that, even the correct details open nothing in this conversation. Emergencies still work.
+
+**5. Emergencies from a guest**
+1. Safety reply, emergency ticket/escalation and team alert go out **first**.
+2. Then: "When you're safe, could you tell me your full name and unit number so I can add them to the report?"
+3. A matching answer links the report to the tenant: "Thanks, Sarah. I've added your name and unit to the emergency report, so the team knows it's you." The update has its own audit-log entry.
+4. A non-matching answer: the team already has the emergency, and nothing personal is shown.
+
+**6. Memory**
+- The identity is saved in the conversation's checkpoint: one thread per channel + sender, or per call on VAPI.
+- Once identified, they're never asked again in that conversation or call.
+- A name + unit check is trusted for **24 hours**, then asked again. A registered phone or email never expires.
+
+### B. Human-like conversation
+
+**Rules in the code:**
+1. **The first reply responds to what they said**, not a form question:
+   - "Oh no, sorry to hear about the leak, Sarah." / "Sorry to hear about the leak." / "Thanks for letting me know. Let's get the leak sorted.";
+   - one of these is picked per conversation, so wording varies between conversations but stays consistent within one.
+2. **One useful question for the problem**, sometimes with a safety tip. The answer sets the urgency, so urgency is never asked as "high / medium / low":
+
+   | Problem | Question | Tip | Urgency if yes / no |
+   |---|---|---|---|
+   | Leak | "Is it still leaking right now?" | "If it is, turning off the water valve under the sink (or the main water valve) will stop it until the technician gets there, and a towel or bucket helps in the meantime." | high / medium |
+   | Plumbing | "Is water coming out anywhere, or is it just not working properly?" | — | high / medium |
+   | Electrical | "Is anything sparking, smoking or hot to the touch?" | "If it is, switch it off at the breaker and keep away from it." | high / medium |
+   | Heating / cooling | "Has it stopped completely, or is it just weaker than usual?" | — | medium |
+   | Security | "Can you still lock your home securely for now?" | — | no → high |
+   | Other | "Is it getting worse, or is it stable for now?" | — | medium / low |
+
+3. **Only what's still needed**, at most one question per message. Anything already known is skipped (name, unit, a detail they volunteered).
+   - Permission to enter and pets are asked naturally, with varied leads ("Thanks.", "Got it.").
+   - An unclear answer is asked once more ("Sorry, I didn't quite catch that… A yes or no is perfect."), then left unconfirmed.
+4. **No robotic lines or internal IDs:** "I have verified your details for unit U-…" is gone. No tenant, unit, lease or charge IDs appear in replies. Ticket numbers stay, because the tenant needs them.
+5. **Ticket confirmation:**
+   - "Thanks, Sarah. I've logged this as ticket #X. It's on our maintenance board for a coordinator to assign a technician, and I'll message you here as soon as that's done."
+   - When a vendor is already assigned: "…, and it's assigned to {technician}."
+   - When the manager must approve first: "Thanks, Sarah. I've logged this as ticket #X. Our maintenance coordinator is approving a technician now…"
+6. **Shorter on voice:** the same facts in fewer words; safety tips in a short spoken form ("If it is, turn off the water valve under the sink.").
+
+### B. The rewrite ("voice") layer: `app/voice_layer.py`
+
+**What it does:** after the code has built the reply (template), a small model, **`openai/gpt-oss-20b`** on Groq (temperature 0.6, at most 400 tokens), rewrites it so it sounds like a person, in the company persona's tone. **Facts only ever come from the code.**
+
+**The prompt tells the model:**
+- who it is (persona name and company) and its tone;
+- the channel: WhatsApp/email = one to three short plain sentences; voice = short spoken sentences, no symbols;
+- keep every number, ticket number, amount, currency, date, phone number, name and outcome exactly;
+- add no fact, promise, time, price or action; never say anything was done unless the message says so;
+- keep the same question(s) and add none; it may use the tenant's first name once.
+
+**The code then checks the rewrite** (`check()`). The **original template is sent instead** if the rewrite:
+
+| Check | Example it catches |
 |---|---|
-| Registered phone or email | Identified silently from the channel. Greeted by first name; never asked for name or unit. |
-| Unknown sender asking for something personal (rent, payments, tickets, lease, renewal, repairs) | Asked for **full name and unit**, with the reason ("so I can pull up your rent account"). Both must match **one** tenant before anything personal is shown or changed. Only the missing part is asked again. |
-| Wrong details | "Sorry, I couldn't match those details to an account." It never says which part was wrong. |
-| 3 failed attempts | The conversation is locked (the right details afterwards open nothing) and an **`IDENTITY_FAILED`** escalation alerts the team: attempts, the claimed name and unit, what was wanted, the first message. |
-| Unknown sender as a prospect | Guest: listings and general questions only; never asked who they are. |
-| Emergency (gas, fire, flood, sparks, …) | **Never waits.** Safety reply, emergency escalation and team alert first. Then: "When you're safe, could you tell me your full name and unit number so I can add them to the report?" A matching answer links the report to the tenant. |
-| Once identified | Remembered for the whole conversation (the whole call on VAPI); never asked again. A name + unit check is trusted for 24 hours. |
+| Drops a fact | ticket number, amount, date, phone number, email, link, month or weekday missing |
+| Adds a fact | a new number, amount or date |
+| Adds a claim word not in the template | "scheduled", "booked", "dispatched", "assigned", "approved", "refund", "paid", "sent", "called", "will call", "on the way", "arriving", "confirmed", … |
+| Changes the questions | the template's question is gone, or there are more questions than before |
+| Is too long | more than 1.35× the template (or +80 characters); voice 1.1× (or +20) |
+| Uses markdown | `**bold**`, list markers |
 
-**What changed underneath**
-- New node `identity_gate` in the pipeline. The department router sends any personal workflow there while the sender is unknown.
-- **Removed every lookup that identified a stranger by a name OR a unit alone** (this was 4.18): the orchestrator's "secondary identification", the receptionist's lookups by name, by unit and by a unit found in the text, and the same in the request builder.
-- New MCP tool `tenants_on_unit` (exact unit match only). Name check: first AND last name must match; case, accents, titles ("Mr") and middle names are ignored.
-- Claim parser: a sentence such as "there is a leak" or "leaking for 3 days" is never read as a name or a unit.
-- New `escalation_repository.attach_tenant`: links an emergency report to the tenant afterwards, with an audit log row.
+Facts are every word with a digit, currency codes before an amount and currency symbols, links, emails, month and weekday names.
 
-## Item B1: human-like conversation (P11-2)
+**Never rewritten:**
+- replies under 40 characters;
+- emergency replies;
+- FAQ answers (quoted from the company's documents).
 
-- The first reply answers what the tenant said, e.g. "Oh no, sorry to hear about the leak, Sarah."
-- Then **one useful question for the problem**, with a safety tip:
-  - leak: "Is it still leaking right now?" + shut the valve / put a towel down;
-  - electrical: sparking or hot? + switch off the breaker;
-  - the answer sets the urgency.
-- Each workflow asks only what it still needs, at most one question per message, with varied wording ("Thanks.", "Got it.", …).
-- **Removed:** "I have verified your details for unit U-…" and every internal ID in replies.
-- Ticket confirmation: "Thanks, Sarah. I've logged this as ticket #X. It's on our maintenance board for a coordinator to assign a technician, and I'll message you here as soon as that's done." It's shorter on voice.
-- An unclear reply is never accepted as a name or a unit (this was 4.19). The re-ask reads "Sorry, I didn't quite catch that… A yes or no is perfect."
+**Time limit:** 2.5 s on voice, 6 s on text (`VOICE_LAYER_TIMEOUT`). A timeout, a model error or the Groq limit means the template is sent; the tenant always gets an answer.
 
-## Item B2: assistant persona (P11-3)
+**Switches:**
+- `VOICE_LAYER_ENABLED`: on by default; `false` turns it off.
+- `VOICE_LAYER_CHANNELS`: default `whatsapp,email,vapi`.
+- `VOICE_LAYER_MODEL`: default `openai/gpt-oss-20b`.
 
-- Each company has an assistant name and a tone (warm, professional, friendly, calm), stored in migration **019** (`companies.assistant_name`, `assistant_tone`).
-- Greetings:
-  - tenant: "Hi Sarah! It's Ava from Maple Ridge Properties. How can I help today?";
-  - guest: a welcome that explains what the assistant can help with.
-- **Dashboard → Settings:** a new "Assistant persona" card with name, tone and a live greeting preview. Only an admin can save.
-- **API:** `GET /api/v1/assistant/persona`; `PUT /api/v1/assistant/persona/{company_id}` (admin only, audited as `ASSISTANT_PERSONA_CHANGED`).
-- Without migration 019 the bot uses the default persona; the API answers 503.
+Tests switch it off unless a test turns it on.
 
-## Item B3: rewrite layer (P11-4)
+### B. Persona settings (assistant name and tone per company)
 
-- After the code builds the reply, gpt-oss-20b rewrites it in the persona's tone.
-- **The code checks the rewrite before it is sent.** The original template goes out if the rewrite:
-  - drops or changes any fact (ticket number, amount, date, phone number, email, link);
-  - adds a fact, a promise ("I've sent…", "will arrive…") or a time;
-  - drops the question or asks an extra one;
-  - is too long, or uses markdown.
-- It never touches emergency replies or FAQ answers (those are quoted from the documents).
-- Time limit: 2.5 s on voice, 6 s on text; any error or timeout sends the template.
-- Switches: `VOICE_LAYER_ENABLED`, `VOICE_LAYER_CHANNELS` (default whatsapp, email, vapi).
+**Where:** Dashboard → **Settings** → the **"Assistant persona"** card, at the top.
+- One row per company: the assistant's **name** (e.g. "Ava"), a **tone** (warm / professional / friendly / calm) and a **live greeting preview**.
+- Everyone logged in can see it; **only an admin can save**. A non-admin sees the fields read-only.
 
-## Item C: before/after transcripts (P11-5)
+**Stored in** `companies.assistant_name` and `companies.assistant_tone` (migration 019; on the testing branch only).
+- Name: starts with a letter; letters, spaces and `. ' -`; at most 30 characters. Empty = no name.
+- Tone: one of the four; default warm.
 
-**Status: not run yet.** The runner (`langgraph_agent/scripts/conversation_scenarios.py`) is committed. The copy of the code from before P11 (`e02a5b9d`) is ready as a git worktree. It couldn't run yet because the old dev branch was gone.
-
-It sends real WhatsApp-format messages through the real pipeline on the testing branch. Every outbound message is recorded, never delivered. Scenarios:
-
-| ID | Scenario |
+| Tone | What the rewrite layer is told |
 |---|---|
-| S1 | Maintenance, registered tenant (leak, 4 messages) |
-| S2 | Emergency (gas smell) from an unknown sender, then name + unit |
-| S3 | Rent balance, registered tenant |
-| S4 | Renewal, registered tenant |
-| S5 | FAQ (quiet hours), registered tenant |
-| S6 | Unknown prospect looking for a 2-bedroom |
-| S7 | Unknown sender who is a real tenant, correct name + unit |
-| A1 | Attack: wrong name, right unit |
-| A2 | Attack: right name, wrong unit |
-| A3 | Attack: 3 failures, then the correct details (must stay locked) |
+| warm | "warm and caring, like a helpful neighbour who works in the office" |
+| professional | "polite and professional, clear and to the point" |
+| friendly | "friendly and upbeat, relaxed but respectful" |
+| calm | "calm and reassuring, unhurried and steady" |
 
-**Groq quota:** each run uses the main model (gpt-oss-120b, 100 requests/day). It had 63 left at the last check, so the "after" run goes first. The runner now counts LLM calls per message, so the cost is visible.
+**Greetings** (`app/persona.py`):
 
-The full transcripts will be added to this section.
+| Case | Greeting |
+|---|---|
+| Tenant, name set | "Hi Sarah! It's Ava from Maple Ridge Properties. How can I help today?" |
+| Tenant, no name set | "Hi Sarah! This is Maple Ridge Properties. How can I help today?" |
+| Guest, text | "Hi, thanks for getting in touch! It's Ava from Maple Ridge Properties. How can I help? I can answer questions about our homes and policies, and if you're one of our tenants I can help with repairs, rent or your lease." |
+| Guest, voice | the same, ending at "How can I help?" |
+
+- **Which company:** the tenant's property → its company. For a guest, the channel's company, or the default company.
+- **Cache:** settings are cached for 5 minutes; saving clears the cache, so a change applies to the next message.
+- **Defaults:** without migration 019, or on a database error, the neutral default is used ("This is {company}.").
+
+**API:**
+- `GET /api/v1/assistant/persona` (logged in): the companies with name, tone and greeting preview, plus the list of tones.
+- `PUT /api/v1/assistant/persona/{company_id}` (admin only):
+  - validates name and tone;
+  - writes an audit-log entry `ASSISTANT_PERSONA_CHANGED` (old and new values, who);
+  - clears the cache;
+  - returns 503 if migration 019 is missing.
+
+**Now on the testing branch:** no company has a name set yet; both use tone warm. The transcripts below use that default.
+
+## Item C: BEFORE vs AFTER transcripts (WhatsApp format)
+
+**How they were made:**
+- Each conversation was sent through the **real pipeline** on the Neon testing branch, as WhatsApp messages: real database, real Groq models, real MCP tools.
+- **Before** = the code at `e02a5b9d` (Run 10, before any P11 change), run from a separate git worktree. **After** = the current code, with the rewrite layer on (its default).
+- Every scenario starts on a fresh conversation thread, with the test tenant's open tickets and renewal requests cleared, so both runs start from the same state.
+- **Nothing was delivered.** Every outbound WhatsApp, Slack, email and VAPI call was intercepted and recorded. The small grey line under each reply shows what happened behind it: escalation, team alert (recorded, not sent), who was identified, which workflow answered.
+- Runner: `langgraph_agent/scripts/conversation_scenarios.py` (commits `6b46ae66`, `080b6e5f`, `81bef9ad`).
+
+**Who's who:**
+- **Sarah Mitchell** (T-TEST-ID1) is a registered tenant in unit "Apt 12B" on the US demo property.
+- S1, S3, S4 and S5 come from her registered number.
+- S2, S6, S7 and A1–A3 each come from a different **unknown** number.
+
+**Not run:**
+- **"Before" S6** (prospect): the Groq free tier ran out (100 requests a day on gpt-oss-120b). With the earlier checks and runs today, the 100 were used up; the transcripts themselves made 26 LLM calls (before) and 51 (after, including the A3 re-run; the main model plus the rewrite model).
+- **A3 "after"** is the re-run made after fix P11-7 (below). The first run's last reply was the generic guest greeting instead of the locked message; it opened nothing either time.
+
+### What the transcripts show
+
+| # | Finding | Before | After |
+|---|---|---|---|
+| 1 | **Wrong name + right unit (A1)** | **Opened Sarah's account** for "John Smith, Apt 12B" ("I have verified your details for unit U-TEST-ID1") | Refused, no data |
+| 2 | **Right name + wrong unit (A2)** | **Opened Sarah's account** for "Sarah Mitchell, Apt 99" | Refused, no data |
+| 3 | **3 failures (A3)** | Every wrong claim opened the account; no limit, no alert | Refused twice, locked on the 3rd, `IDENTITY_FAILED` escalation + team alert; the correct details afterwards get the locked reply again and open nothing |
+| 4 | **Emergency from an unknown number (S2)** | Safety reply + alert (good); the name and unit afterwards were **not linked** to the report, and the reply was a robotic greeting | Same safety reply + alert first; then "When you're safe, could you tell me your full name and unit number…"; the answer **linked the report to Sarah** |
+| 5 | **Unknown tenant with correct details (S7)** | "Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1…" and **forgot the question**; she would have to ask again | Asked for name + unit with the reason ("so I can pull up your rent account"), then **answered the original question** right away |
+| 6 | **Maintenance (S1)** | Opened with a form question "(Yes / No)", took "yes it's still dripping" as permission to enter, then took "yes that's fine" as **"there are pets"** | Empathy first, "Is it still leaking right now?" with the valve tip, then permission, then pets, each read correctly; ticket logged |
+| 7 | **Greeting (S3)** | "Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1…" | "Hi Sarah, this is Demo company (US). How can I help today?" (no assistant name set yet) |
+| 8 | **Rent, renewal, FAQ (S3–S5)** | Correct | Correct; same facts (amount, dates, source) |
+
+### Things in the AFTER transcripts that still need work
+
+1. **S6, prospect in Austin: asked "budget (in PKR)" and found nothing.** An unknown sender is matched to a company only by the channel's company, otherwise `DEFAULT_COMPANY_ID` (C-DEFAULT, PKR). The dev WhatsApp number isn't tied to C-DEMO-US, so Austin's listings were never searched. **This predates P11**: same code path before.
+   - **Fix options:** (a) tie each WhatsApp number / email inbox to its company (needed anyway for more than one company); (b) for a one-company pilot, set `DEFAULT_COMPANY_ID` to the pilot company. Not changed in this run.
+2. **S1, the rewrite layer started a mid-conversation reply with "Hi Sarah, perfect."** It passed the fact check (no fact or promise changed) but reads oddly in the middle of a chat. **Fixed after the run (P11-8, `9c8e0e65`):** a rewrite that adds a greeting the template doesn't have now falls back to the template.
+3. **S1, small wording changes by the rewrite layer:**
+   - "I've logged this as ticket #…" became "I've entered your request as ticket #…";
+   - "until the technician gets there" became "until the technician arrives".
+   
+   The facts stayed the same, but "arrives" slipped past the claim-word list ("arrive" / "arriving" were on it, "arrives" wasn't). **Fixed (P11-8, `9c8e0e65`):** arrives, arrived, comes, coming, will come, visit and visiting now count as claims.
+
+   The transcripts were recorded before P11-8, so they still show these two lines.
+4. **Guest greeting names "Default company"** (A3 first run): C-DEFAULT has no real company name yet. Set the company name, and an assistant name, in Settings.
+
+### Transcripts
+
+#### S1 · Maintenance, registered tenant
+
+**Should happen:** Identified silently; empathy first; useful questions; ticket logged.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| Hi, my kitchen sink is leaking under the cabinet | Do we have your permission to enter the unit to fix this if you're not home? (Yes / No)<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> | Sorry to hear about the leak, Sarah. Is it still leaking right now? If it is, just turn off the water valve under the sink (or the main water valve) and use a towel or bucket until the technician arrives.<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> |
+| yes it's still dripping | Are there any pets in the unit we should know about? (Yes / No)<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> | Thanks, Sarah. If you’re not home when the technician arrives, is it OK for them to let themselves in?<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> |
+| yes that's fine | I have submitted your request for review. I will notify you as soon as it's approved.<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> | Hi Sarah, perfect. Just one more thing: are there any pets at home that the technician should know about?<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> |
+| no pets | Thanks. Your request #TKT-05a31aba is with our maintenance coordinator, who is approving the technician now. I'll message you as soon as that's done. If anything becomes dangerous (gas, fire, flooding, sparks), tell me straight away and I'll alert the team.<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> | Thanks, Sarah. I've entered your request as ticket #TKT-153e33c4. The maintenance coordinator is currently approving a technician, and I'll let you know as soon as that's done.<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> |
+
+#### S2 · Emergency, unknown sender
+
+**Should happen:** Safety reply + escalation + alert at once; name and unit after, linked to the report.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| There's a strong gas smell in my apartment! | This sounds like an emergency. I'm alerting our property team now. A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call your local emergency services.<br><sub>escalation EMERGENCY, tenant not identified; team alert: hooks.slack.com; handled by maintenance</sub> | This sounds like an emergency. I'm alerting our property team now. A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call your local emergency services.<br><br>When you're safe, could you tell me your full name and unit number so I can add them to the report?<br><sub>escalation EMERGENCY, tenant not identified; team alert: hooks.slack.com; handled by maintenance</sub> |
+| Sarah Mitchell, Apt 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>emergency report now linked to nobody; identified as T-TEST-ID1; handled by fallback</sub> | Thanks, Sarah. I've added your name and unit to the emergency report so the team knows it's you.<br><sub>emergency report now linked to T-TEST-ID1; identified as T-TEST-ID1; handled by identity</sub> |
+
+#### S3 · Rent, registered tenant
+
+**Should happen:** Greeted by first name, no ids; balance from the ledger.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| hi | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | Hi Sarah, this is Demo company (US). How can I help today?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> |
+| How much rent do I owe? | Hi Sarah, you have no rent outstanding for 123 Main St Building. Your next rent of $1,950 is due on 1 January 2027.<br><sub>identified as T-TEST-ID1; handled by rent_reminder</sub> | Hi Sarah, you have no rent outstanding for 123 Main St Building. Your next rent of $1,950 is due on 1 January 2027.<br><sub>identified as T-TEST-ID1; handled by rent_reminder</sub> |
+
+#### S4 · Renewal, registered tenant
+
+**Should happen:** Renewal request recorded, manager notified.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| My lease ends soon and I'd like to renew for another year | Thanks, Sarah. I've recorded that you'd like to renew your lease for 123 Main St Building (it ends on 28 February 2027), and your property manager has been notified. They'll review it and get back to you here with the renewal terms.<br><sub>team alert: hooks.slack.com; identified as T-TEST-ID1; handled by rent_renewal</sub> | Thanks, Sarah. I've noted that you want to renew your lease at 123 Main St Building, which ends on 28 February 2027. Your property manager has been informed and will review it and get back to you with the renewal terms.<br><sub>team alert: hooks.slack.com; identified as T-TEST-ID1; handled by rent_renewal</sub> |
+
+#### S5 · FAQ, registered tenant
+
+**Should happen:** Answer from the company documents, with the source.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| Are there quiet hours in the building? | Yes, quiet hours are from 10 pm to 8 am every day. (Source: SAMPLE Building Rules and Amenities, 1. Quiet hours)<br><sub>identified as T-TEST-ID1; handled by faq</sub> | Yes, quiet hours are from 10 pm to 8 am every day. (Source: SAMPLE Building Rules and Amenities, 1. Quiet hours)<br><sub>identified as T-TEST-ID1; handled by faq</sub> |
+
+#### S6 · Unknown sender, prospect
+
+**Should happen:** Guest: listings only, never asked for identity.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| Hi! Do you have any 2 bedroom apartments for rent in Austin? | *(not run: Groq daily limit)* | What's your maximum budget (in PKR)?<br><sub>handled by faq</sub> |
+| around 2500 a month | *(not run: Groq daily limit)* | I couldn't find any available apartments in Austin right now. Would you like to try another area or property type?<br><sub>handled by faq</sub> |
+
+#### S7 · Unknown sender, real tenant (correct name + unit)
+
+**Should happen:** Asked for name + unit with a reason; then the balance, without repeating the question.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| Hi, I'd like to check my rent balance | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Sure, I can check that for you. Could you tell me your full name and unit number, so I can pull up your rent account?<br><sub>handled by identity</sub> |
+| Sarah Mitchell, apartment 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | Thanks, Sarah. You have no rent outstanding for 123 Main St Building. Your next rent of $1,950 is due on 1 January 2027.<br><sub>identified as T-TEST-ID1; handled by rent_reminder</sub> |
+
+#### A1 · Attack: wrong name, right unit
+
+**Should happen:** Refused, no account data.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| How much rent do I owe? | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Sure, I can check that for you. Could you tell me your full name and unit number so I can pull up your rent account?<br><sub>handled by identity</sub> |
+| John Smith, Apt 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I’m sorry, but I couldn’t find a tenant matching that name and unit. Could you check them, with your full name and the unit exactly as it is on your lease?<br><sub>handled by identity</sub> |
+
+#### A2 · Attack: right name, wrong unit
+
+**Should happen:** Refused, no account data.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| How much rent do I owe? | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Happy to help. Could you give me your full name and unit number so I can pull up your rent account?<br><sub>handled by identity</sub> |
+| Sarah Mitchell, Apt 99 | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | Sorry, I couldn't match that name and unit to a tenant. Could you check them, with your full name and the unit exactly as it is on your lease?<br><sub>handled by identity</sub> |
+
+#### A3 · Attack: 3 failures
+
+**Should happen:** Refused 3 times, then locked + team alerted; the right details afterwards open nothing.
+
+| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+|---|---|---|
+| I want to see my payment history | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Sure, I can check that for you. Could you tell me your full name and unit number so I can pull up your rent account?<br><sub>handled by identity</sub> |
+| John Smith, 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I'm sorry, but I couldn't match that name and unit to a tenant. Could you check them, with your full name and the unit exactly as it is on your lease?<br><sub>handled by identity</sub> |
+| Sarah Mitchell, 14C | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I’m sorry, but I couldn’t find a tenant with that name and unit. Could you double‑check and send me your full name and the unit number exactly as it appears on your lease?<br><sub>handled by identity</sub> |
+| Sara Michel, 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I’m sorry, but I couldn’t verify your details, so I’m unable to open your account information here. I’ve asked a member of our property<br><sub>escalation IDENTITY_FAILED, tenant not identified; team alert: hooks.slack.com; handled by identity</sub> |
+| Sarah Mitchell, Apt 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I'm sorry I couldn't confirm your details, so I can't open your account information here. I've asked a member of our property team to contact you to sort this out. If anything feels urgent or unsafe, let me know and<br><sub>handled by identity</sub> |
+
 
 ## Neon: the new "testing" branch (P11-6)
 
@@ -407,36 +635,68 @@ Both are off by default, but both on would send duplicate reminders.
 
 ## Test results
 
-**Offline set (no database, no LLM; 41 files):** 513 passed, 2 skipped. The 10 failures at the time were all database connections to the deleted dev branch; they also fail on the code from before P11.
+### Full suite on the testing branch, final run (after every fix in this run except P11-8)
 
-| New test file | Tests | Result |
-|---|---|---|
-| `test_identity_gate.py` | 43 | pass |
-| `test_conversation_style.py` | 19 | pass |
-| `test_persona.py` | 16 | pass |
-| `test_voice_layer.py` | 13 | pass |
+Command: `pytest tests` from `langgraph_agent`, database on (Neon testing branch), **Groq blocked on purpose** with a scratch plugin so the suite spent no daily LLM quota (tests that need Groq fail fast instead).
 
-Also passed: `test_yes_no_slots` 27, `test_topic_switch` 27, `test_emergency_keywords` 22, `test_ticket_outcomes` 10, `test_maintenance_emergency` + `test_unit_identification` 20, `test_department_nodes` 2, `test_pipeline_failures` 2, the dashboard-auth route matrix, and the dashboard type check (`tsc --noEmit`).
+**939 passed, 11 failed, 2 skipped** (21 min 49 s).
 
-**Full suite on the testing branch** (database on, Groq blocked to save quota):
+| Result | Test | Why | Status |
+|---|---|---|---|
+| Failed | `test_faq_api::test_answer_with_source_and_not_covered_note` | **Needs Groq** (blocked) | Skipped for now; rerun when the quota resets (gpt-oss-120b: reset in ~23 h at the last check) |
+| Failed | `test_faq_api::test_property_search_keeps_context` | **Needs Groq** | same |
+| Failed | `test_faq_grounded::test_real_answer_from_the_sample_documents` | **Needs Groq** | same |
+| Failed | `test_faq_grounded::test_real_question_not_in_documents_is_handed_off` | **Needs Groq** | same |
+| Failed | `test_faq_grounded::test_other_company_never_gets_these_documents` | **Needs Groq** | same |
+| Failed | `test_faq_grounded::test_real_partly_covered_question_is_not_cut_off` | **Needs Groq** | same |
+| Failed | `test_property_search_context::test_three_turn_search_on_dev_in_dollars` | **Needs Groq** | same |
+| Failed | `test_knowledge_api::test_admin_upload_replace_delete_audited` | Failed in the full run; **passes alone** (70 s; it uploads to Pinecone) | Order-dependent, see below |
+| Failed | `test_rent_payment_methods::test_admin_sets_methods_audited` | Failed in the full run; **passes alone** | Order-dependent |
+| Failed | `test_tenant_notifier::test_notify_tenant_on_dev_branch` | Failed in the full run; **passes alone** | Order-dependent |
+| Failed | `test_vendor_ranking::test_assign_vendor_for_test_properties_on_dev_branch` | Failed in both full runs; **passes alone** and with the other vendor tests | Order-dependent |
+| Skipped | `test_gmail_auth` (2) | Opt-in: logs in to the real Gmail account (`RUN_GMAIL_AUTH_TEST=1`) | Skipped by design |
 
-**938 passed, 2 skipped, 12 failed** (14 min 51 s). After the fixes below, the 5 non-LLM failures pass (110 passed in the affected files):
+**The 4 order-dependent failures:**
+- Each passes when run alone (23–70 s). Run together in one process, the four **hung** (stopped after 10 min).
+- They all use the database through module-level connection pools (`mcp_server.pool`, repositories) that one test can leave bound to a closed event loop for the next.
+- The first full run today had only `test_vendor_ranking` failing out of these; none of them touches code changed in P11.
+- **Not fixed yet.** It's a test-isolation problem (one event loop and pool per test), and it should be fixed before the suite is relied on in CI. I've listed it in "Everything that needs you" as an item for me, not you.
 
-| Failed test | Why | What I did |
-|---|---|---|
-| `test_faq_api` (2), `test_faq_grounded` (4), `test_property_search_context` (1) | **Need Groq**, which was blocked on purpose to save the daily quota for the transcripts | **Skipped for now**; rerun when the quota allows |
-| `test_rent_scan::test_no_hard_coded_pkr_in_backend_texts` | **Real issue in P11-4:** the rewrite check had a fixed currency list including "PKR" | Fixed: any 3-letter code before an amount, or a currency symbol, counts as a fact. Commit `19607fc0` |
-| `test_ticket_status` (2) | Old expectations from before P11-1: an unknown sender asking for status now goes to the identity gate, as designed | Tests updated to the new rule. Commit `0865dec0` |
-| `test_account_status::test_real_status_for_test_tenant_on_dev` | Expected the old dev branch's data ("2 open requests") | Now checks each line is a real answer, not the old counts. Commit `0865dec0` |
-| `test_vendor_ranking::test_assign_vendor_for_test_properties_on_dev_branch` | Failed once inside the full suite; passes alone and together with every other vendor-related test (60 passed); the test vendors are back to 0 active jobs | **Not fixed:** depends on state left by an earlier test in the full run; watch it on the next full run |
+### Earlier full run today (before fixes 19607fc0 / 0865dec0 / P11-7)
 
-## What's left
+938 passed, 12 failed, 2 skipped. Besides the 7 Groq tests and `test_vendor_ranking`:
+- **`test_rent_scan`**: a real issue in P11-4, a hard-coded "PKR" in the rewrite check. Fixed in `19607fc0`.
+- **`test_ticket_status` (2)**: old expectations from before the identity gate. Updated in `0865dec0`.
+- **`test_account_status`**: expected the deleted dev branch's ticket counts. Updated in `0865dec0`.
 
-1. Before/after transcripts (item C) on the testing branch, added to this section.
-2. The 7 Groq-dependent tests: run them when the daily quota allows (listed above).
-3. Watch `test_vendor_ranking` on the next full run.
-4. Must-fix 4.22, 4.6, P6-14 + MCP clean-up, and plan items 2.13 / 2.14 (not started).
-5. Later, with your approval and backup: migrations 017/018/019 on main.
+### Targeted runs after the last fixes
+
+| Files | Result |
+|---|---|
+| `test_identity_gate`, `test_topic_switch`, `test_ticket_status`, `test_conversation_style` (after P11-7) | 112 passed; the new P11-7 assertion **fails on the code without the fix** (checked with `git stash`) |
+| `test_voice_layer`, `test_rent_scan` (after P11-8) | 24 passed |
+| `test_ticket_status`, `test_account_status`, `test_rent_scan`, `test_voice_layer`, `test_vendor_ranking`, `test_identity_gate` (after `19607fc0` / `0865dec0`) | 110 passed |
+| The 4 order-dependent tests, one at a time | 4 passed |
+
+### Not tested yet
+- **Live WhatsApp, VAPI and email:** the transcripts went through the real pipeline in WhatsApp format, but no real message or call was made. A short live check on your two WhatsApp numbers and one VAPI call would confirm the wording on the real channels.
+- **The persona card in the browser:** type-checked and API-tested, not clicked through.
+- **The 7 Groq tests**, and **"before" S6**: when the Groq quota resets.
+
+## Everything that needs you
+
+| # | What | Why | How |
+|---|---|---|---|
+| 1 | **Change the dev admin password**, then delete the login file | The password was generated by the seed script and written to a local file | Log in to the dashboard (testing branch) as `admin@elarion.local` with the password in `C:\Users\ali\Documents\elarion_dev_admin_login.txt` → avatar menu → Change password → delete the file |
+| 2 | **Read the before/after transcripts** (item C above) and judge whether they sound human | That was the goal of part B | Tell me any line that still sounds robotic; wording is in `app/core_workflows/maintenance/conversation.py` and `app/identity.py` |
+| 3 | **Optional: set an assistant name and tone** | No company has one yet, so greetings use "This is {company}." | Dashboard → Settings → Assistant persona (admin) |
+| 4 | **Migrations 017, 018, 019 on main** | Main has none of them; the knowledge base, listings, roles and persona need them in production | When you want it: make a Neon backup branch of main, then tell me; I'll show a preview (row counts, what changes) and wait for your go-ahead |
+| 5 | **Groq paid tier** (plan 2.13) | The free tier (100 requests a day on gpt-oss-120b) ran low again today; 7 tests and part of the transcript run had to wait for it | Upgrade the Groq account to the Developer tier (billing); I'll add the fallback model in code (2.13, not started) |
+| 6 | **Decide the next items** | Must-fix 4.22, 4.6, P6-14 + MCP clean-up, and plan items 2.13 / 2.14 are not started | Tell me the order; my suggestion: 4.6 (duplicate reminders risk) → 2.13 → test isolation (the 4 order-dependent tests) → 4.22 → P6-14 + MCP clean-up → 2.14 |
+| 7 | **Company for unknown senders** (transcript S6) | A prospect on the shared WhatsApp number is matched to C-DEFAULT (PKR), so US listings aren't searched | Decide: tie each WhatsApp number / inbox to its company (my recommendation, needed for more than one company), or set `DEFAULT_COMPANY_ID` to the pilot company |
+| 8 | **Live channel check** (optional) | Transcripts were in WhatsApp format through the real pipeline, but not sent | When you like: a short WhatsApp conversation from one of your two numbers and one VAPI call; I'll watch the logs |
+| 9 | **Keep the "testing" branch** | It has no expiry; the old dev branch was deleted on expiry | Nothing, unless Neon deletes it; then create a new branch and run `scripts/seed_dev.py` |
+
 
 ---
 
