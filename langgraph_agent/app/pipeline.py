@@ -419,6 +419,15 @@ async def handle_request_detailed(
     else:
         final_resp = result.get("final_response") or "I'm sorry, something went wrong. Please try again."
 
+    # P11-4: the voice layer rewrites the reply naturally; facts stay the template's.
+    try:
+        from app import voice_layer
+        final_resp = await voice_layer.polish(
+            final_resp, channel=channel, profile=result.get("user_profile"), channel_metadata=channel_metadata,
+            department=result.get("handled_by"), escalation=result.get("escalation"))
+    except Exception as e:
+        logger.warning("voice layer skipped: %s", e)
+
     # M6: full-length deterministic id per (channel, normalized contact).
     conv_id = conversation_id_for(channel, user_id)
 
