@@ -44,12 +44,21 @@ mcp = FastMCP("MaintenanceServer")
 
 # ── DB helper: Async Connection Pool ──────────────────────────────────
 pool = None
+_pool_loop = None   # the event loop the pool was opened on
 
 async def get_pool():
-    global pool
+    """One pool per event loop. A pool opened on a loop that has since closed (an earlier
+    asyncio.run, e.g. one test after another) can't be used, so a new one is opened."""
+    global pool, _pool_loop
+    loop = asyncio.get_running_loop()
+    if pool is not None and _pool_loop is not loop:
+        if _pool_loop is not None and not _pool_loop.is_closed():
+            print("mcp_server: pool belongs to another running loop; opening a new one", file=sys.stderr)
+        pool = None
     if pool is None:
         pool = AsyncConnectionPool(conninfo=DATABASE_URL, min_size=1, max_size=5, open=False)
         await pool.open()
+        _pool_loop = loop
     return pool
 
 
