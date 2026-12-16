@@ -17,8 +17,10 @@ Newest run first. Runs 2–8 are in their own files (listed at the end).
 | B2 | Assistant persona per company (name + tone in Settings) | **Done** on the testing branch, 16 tests | `3d519551` (P11-3) | Approve migration 019 on main later (after your Neon backup) |
 | B3 | Rewrite layer (gpt-oss-20b, facts only from code) | **Done**, 13 tests | `277a334c` (P11-4) | Nothing |
 | C | Before/after transcripts on WhatsApp format + identity attacks | **Runner ready, not run yet**: the dev branch was gone (see below); it runs next on the testing branch | `6b46ae66` (P11-5) | Nothing |
-| — | Must-fix items 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Fixed** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `2b163ef7` (docs) | Nothing |
-| — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `080b6e5f` (P11-6) | Change the dev admin password and delete the login file |
+| — | Must-fix 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Done** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `7787d863`, `554e2824`, `0865dec0`, `2b163ef7` (docs) | Nothing |
+| — | Must-fix 4.10 (greeting shows the unit ID) | **Done** by P11-2 / P11-3 | `554e2824`, `3d519551` | Nothing |
+| — | Must-fix 4.22, 4.6, P6-14 + MCP clean-up (4.11/4.12); plan items 2.13 (fallback LLM) and 2.14 (usage tracking) | **Not started** (details below) | — | Billing for the Groq paid tier (2.13) when you're ready |
+| — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `080b6e5f` (P11-6) | Change the dev admin password and delete the login file; approve 017/018/019 on main later |
 
 ## Item A: identity gate (P11-1)
 
@@ -98,36 +100,310 @@ It sends real WhatsApp-format messages through the real pipeline on the testing 
 
 The full transcripts will be added to this section.
 
-## Dev environment rebuilt on the "testing" branch (P11-6)
+## Neon: the new "testing" branch (P11-6)
 
-**What happened:** the old Neon dev branch was deleted by Neon, probably on expiry. That is why every database connection was refused from 15 Dec ~23:20. You created a new branch, **"testing"**, from production with no expiry, and put its connection string in `.env.test`.
+### What happened to the old dev branch
 
-**Checked before any write:** its host (`ep-royal-sky-…`) differs from main's (`ep-gentle-snow-…`), and the test safety guard accepts it as the dev branch.
+- From 15 Dec around 23:20, every connection to the old dev branch (`ep-icy-night-…`) failed with `password authentication failed for user 'neondb_owner'`.
+- `.env.test` hadn't changed since 04:00 that day. The cause: Neon had deleted the branch, probably because it expired.
+- You created a new branch, **"testing"**, from production, **with no expiry**, and put its connection string in `langgraph_agent/.env.test` (`DATABASE_URL`).
 
-**New reusable script: `langgraph_agent/scripts/seed_dev.py`.** One command rebuilds a fresh branch.
-
-| Step | What it creates |
-|---|---|
-| Migrations | 017 (knowledge + listings), 018 (dashboard roles), 019 (assistant persona); all safe to re-run |
-| Companies | C-DEFAULT (PKR) and C-DEMO-US (USD, America/Chicago, SAMPLE payment methods); P-100 belongs to C-DEMO-US |
-| PK test data (Lahore, C-DEFAULT) | P-TEST-01/02; U-TEST-01 "T1-101" / U-TEST-02 "T2-202"; **T-TEST-01** "Test Tenant One" +923710151072; **T-TEST-02** "Test Tenant Two" +923245096264; L-TEST-01 (PKR 55,000, ends 31 Jan 2027), L-TEST-02 (PKR 75,000, ends 30 Jun 2027) |
-| US test data (P-100, C-DEMO-US) | **T-TEST-US1** "Test Tenant US" with L-TEST-US1 ($1,950); **T-TEST-ID1** "Sarah Mitchell", unit "Apt 12B", L-TEST-ID1 ($1,950), used by the transcripts |
-| Test vendors | V-TEST-01P (contracted plumber for P-TEST-01), V-TEST-02P (Lahore plumber, emergencies), V-TEST-02G (Lahore general), V-TEST-01G (general for P-TEST-01). One per vendor-matching rule; WhatsApp numbers are only your two test numbers |
-| Rent ledger | Charges for the test leases |
-| Listings | 38 (C-DEFAULT in PKR from `database/seed.sql`; C-DEMO-US SAMPLE in USD) |
-| Policy documents | The 8 SAMPLE documents for C-DEMO-US, re-ingested into Pinecone namespace `kb-c-demo-us-dev` (cleared first) |
-| Dashboard admin | `admin@elarion.local`. Login written only to `C:\Users\ali\Documents\elarion_dev_admin_login.txt`, outside the repo; not shown in chat |
-
-**Safety:** the script refuses to run unless the database comes from `.env.test`, its host differs from main's, and the safety guard confirms the dev branch. I tested this by pointing it at main's connection string; it refused ("`.env.test` points at the main database host").
-
-**Run results**
+### Checks before anything was written
 
 | Check | Result |
 |---|---|
-| First run | Migrations applied; 4 test tenants, 4 leases, 4 vendors, 38 listings, 8 documents (61 chunks), 2 rent charges, 1 admin |
-| Second run (`--no-docs`) | Nothing duplicated; no new charges; the admin was left alone |
+| Host in `.env.test` | `ep-royal-sky-bie2n6es-pooler.c-5.ap-southeast-1.aws.neon.tech`, database `neondb` |
+| Host in `.env` (main) | `ep-gentle-snow-bi47g85a-pooler.c-5.ap-southeast-1.aws.neon.tech` |
+| Different hosts? | **Yes** |
+| Test safety guard (`tests/safety_guard.py`) | Accepts it as the dev branch (`ELARION_TEST_BRANCH_GUARD=1`) |
+| What the branch held before seeding (a copy of production) | 2 tenants, 2 units, 2 properties, 7 leases, 6 vendors, 2 companies, 2 users; `knowledge_documents` and `listings` **missing** (migration 017 isn't on production) |
 
-**Two rent charges, not four:** only L-TEST-02 and L-TEST-US1 have a rent date inside the current window. The other two get their charge when the next due date comes into range.
+### Migrations applied to the testing branch (16 Dec)
+
+All three run through `seed_dev.py`, never through `database/migrations/run_migration.py`, which loads `.env` (main). All three are safe to re-run.
+
+**017_knowledge_and_listings.sql** (Phase 6). Creates two empty tables and changes no existing row.
+- **`knowledge_documents`**: one row per policy document a company uploads.
+  - Columns: doc_id, company_id → companies, title, filename, content_type, size_bytes, sha256, namespace, version, chunk_count, status (INGESTING / READY / FAILED), error, content, uploaded_by, created_at, updated_at.
+  - Unique on (company_id, lower(filename)).
+  - Pinecone vector ids are `doc<id>-v<version>-<n>`, so a replaced or deleted document's vectors can be removed exactly.
+- **`listings`**: properties offered for rent or sale, per company.
+  - Columns: listing_id, company_id, property_id, title, city, area, property_type, listing_type (rent / sale), price ≥ 0, currency (NULL = the company's), bedrooms, bathrooms, area_sqft, is_furnished, has_parking, pets_allowed, description, contact_name, contact_phone, is_available, timestamps.
+  - Index on (company_id, lower(city)).
+
+**018_dashboard_roles.sql** (P10-1)
+1. Adds `users.name` and `users.last_login_at`.
+2. Roles become admin / manager / coordinator / viewer. 'read_only' and any other value become 'viewer'; role is NOT NULL, default 'viewer', with a check constraint.
+3. Deactivates the two users seeded by migration 007, because their password hash is published in the repository.
+- **Result on the testing branch:**
+
+  | User | Role | Status |
+  |---|---|---|
+  | `USR-ADMIN1` admin@elarion.com | admin | deactivated |
+  | `USR-MGR1` manager@elarion.com | read_only → viewer | deactivated |
+
+**019_assistant_persona.sql** (P11-3)
+- Adds `companies.assistant_name` (TEXT, NULL allowed). Check: starts with a letter; then letters, spaces and `. ' -`; at most 30 characters.
+- Adds `companies.assistant_tone` (TEXT, NOT NULL, default 'warm'). Check: warm / professional / friendly / calm.
+- **Result:** both companies have no name yet and tone 'warm'. The bot uses the neutral default greeting until a name is set in Settings.
+
+| Migration | Testing branch | Main |
+|---|---|---|
+| 017 knowledge + listings | applied 16 Dec | **not applied** |
+| 018 dashboard roles | applied 16 Dec | **not applied** |
+| 019 assistant persona | applied 16 Dec | **not applied** |
+
+Main changes only after a preview, your Neon backup and your explicit go-ahead.
+
+### The seed script: `langgraph_agent/scripts/seed_dev.py` (commit `080b6e5f`)
+
+**How to run:**
+```
+cd langgraph_agent
+../elarion_realestate/Scripts/python.exe scripts/seed_dev.py
+```
+**Options:**
+- `--no-migrate`: skip migrations 017/018/019.
+- `--no-docs`: skip the SAMPLE documents, so no Gemini or Pinecone calls.
+- `--admin-out <file>`: where the dev admin login goes (default `C:\Users\ali\Documents\elarion_dev_admin_login.txt`).
+- `--reset-admin`: give the dev admin a new password.
+
+**Refuses to run on main.** All three conditions must hold, or the script stops before connecting:
+1. `DATABASE_URL` comes from `.env.test`.
+2. Its host differs from the host in `.env` (main).
+3. The test safety guard confirms the dev branch, and the connected host is still not main's.
+
+Tested: when `.env.test` pointed at main's connection string, it stopped with "Refusing: .env.test points at the main database host."
+
+**Safe to run again:**
+- Every row is an upsert on its id; existing test rows are reset to the values below.
+- Production rows copied into the branch aren't changed, except that P-100 gets company C-DEMO-US and currency USD.
+
+### What it created on the testing branch
+
+**Companies**
+
+| Company | Name | Currency | Time zone | Payment methods |
+|---|---|---|---|---|
+| C-DEFAULT | Default company | PKR | Asia/Karachi | none |
+| C-DEMO-US | Demo company (US) | USD | America/Chicago | 2, both marked SAMPLE: "Online portal (sample)" (not a real portal) and "Bank transfer (sample)" (not a real account) |
+
+**Properties**
+
+| Property | Title | Address | City / country | Company | Currency |
+|---|---|---|---|---|---|
+| P-TEST-01 | Test Property One | 1 Test Street, Lahore | Lahore, PK | C-DEFAULT | PKR |
+| P-TEST-02 | Test Property Two | 2 Test Street, Lahore | Lahore, PK | C-DEFAULT | PKR |
+| P-100 (existing) | Demo Property (US) | unchanged | Austin, US | C-DEMO-US | USD (set by the script) |
+
+**Units**
+
+| Unit | Property | Unit number |
+|---|---|---|
+| U-TEST-01 | P-TEST-01 | T1-101 |
+| U-TEST-02 | P-TEST-02 | T2-202 |
+| U-TEST-US1 | P-100 | Apt 7C (test) |
+| U-TEST-ID1 | P-100 | Apt 12B |
+
+**Tenants**
+
+| Tenant | Name | Phone | Unit | Rent | Joined |
+|---|---|---|---|---|---|
+| T-TEST-01 | Test Tenant One | +923710151072 (your number) | U-TEST-01 | PKR 55,000 | 1 Feb 2026 |
+| T-TEST-02 | Test Tenant Two | +923245096264 (your number) | U-TEST-02 | PKR 75,000 | 15 Jan 2026 |
+| T-TEST-US1 | Test Tenant US | +15125550101 (fake US test number) | U-TEST-US1 | $1,950 | 12 Jun 2026 |
+| T-TEST-ID1 | Sarah Mitchell | +15125550111 (fake US test number) | U-TEST-ID1 | $1,950 | 1 Mar 2026 |
+
+T-TEST-ID1 is the tenant used in the transcripts and identity attacks.
+
+**Leases** (all active)
+
+| Lease | Tenant | Start | End | Monthly rent |
+|---|---|---|---|---|
+| L-TEST-01 | T-TEST-01 | 1 Feb 2026 | 31 Jan 2027 (within 90 days, so it shows in the renewal list) | PKR 55,000 |
+| L-TEST-02 | T-TEST-02 | 15 Jan 2026 | 30 Jun 2027 | PKR 75,000 |
+| L-TEST-US1 | T-TEST-US1 | 12 Jun 2026 | 11 Jun 2027 | $1,950 |
+| L-TEST-ID1 | T-TEST-ID1 | 1 Mar 2026 | 28 Feb 2027 | $1,950 |
+
+**Test vendors.** Each one matches a different vendor-matching rule. All have capacity 5 and 0 active jobs, and their WhatsApp numbers are only your two test numbers.
+
+| Vendor | Name | Trade | Serves | Contracted | Emergencies | Rule it tests |
+|---|---|---|---|---|---|---|
+| V-TEST-01P | Test Plumbing One | plumbing | P-TEST-01 | yes, for P-TEST-01 | yes | CONTRACTED |
+| V-TEST-02P | Test Plumbing Lahore | plumbing | Lahore | no | yes | LOCATION_BASED (emergency) |
+| V-TEST-02G | Test General Lahore | general | Lahore | no | no | LOCATION_BASED (general) |
+| V-TEST-01G | Test Handyman One | general | P-TEST-01 | no | no | FALLBACK_POOL |
+
+**Rent charges** (rent ledger)
+
+| Charge | Lease | Company | Due | Amount | Status |
+|---|---|---|---|---|---|
+| 1 | L-TEST-02 | C-DEFAULT | 15 Dec 2026 | PKR 75,000 | DUE |
+| 2 | L-TEST-US1 | C-DEMO-US | 12 Dec 2026 | $1,950 | DUE |
+
+L-TEST-01 and L-TEST-ID1 (due on the 1st) have no current charge, because their next due date (1 Jan 2027) isn't inside the ledger's window yet. They get their charge when it is.
+
+**Listings: 38**
+
+| Company | Type | Currency | Count | Price range |
+|---|---|---|---|---|
+| C-DEFAULT | sale | company currency (PKR) | 28 | PKR 3,000,000 – 60,000,000 (from `database/seed.sql`) |
+| C-DEMO-US | rent | USD | 10 | $1,295 – $3,600 a month, each marked "SAMPLE listing … for demonstration only" |
+
+**SAMPLE policy documents for C-DEMO-US: 8 documents, 55 chunks, all READY.**
+- Pinecone namespace **`kb-c-demo-us-dev`**, cleared first; the code refuses any non-dev namespace while on the dev branch.
+- Text embedded with the Google key already in `.env.test`.
+
+| Document | File | Chunks |
+|---|---|---|
+| SAMPLE Building Rules and Amenities | building_rules_and_amenities.txt | 10 |
+| SAMPLE Lease Renewal and Notice Policy | lease_renewal_and_notice.txt | 6 |
+| SAMPLE Move-In and Move-Out Policy | move_in_and_move_out.txt | 8 |
+| SAMPLE Office Hours and Emergency Contacts | office_hours_and_emergency_contacts.txt | 6 |
+| SAMPLE Parking and Guest Policy | parking_and_guests.txt | 7 |
+| SAMPLE Pet Policy | pets.txt | 6 |
+| SAMPLE Rent Payment and Late Fee Policy | rent_payment_and_late_fees.txt | 6 |
+| SAMPLE Security Deposit Policy | security_deposit.txt | 6 |
+
+**Dashboard admin**
+- User `USR-05000AF5`, `admin@elarion.local`, name "Dev Admin", role admin, active. It's the only active user on the branch.
+- The password is random and is **not in this report or the chat**. The login was written only to **`C:\Users\ali\Documents\elarion_dev_admin_login.txt`**, outside the repository.
+- Please change the password after logging in (avatar menu → Change password), then delete that file.
+
+**Production data copied into the branch** (left alone):
+- tenants T-100 and T-101;
+- leases L-001 to L-007;
+- vendors V-100 to V-105;
+- property P-054DDC0C.
+
+### Run results
+
+| Run | Output |
+|---|---|
+| First run | Migrations 017, 018, 019 applied; 2 test properties, 4 units, 4 tenants, 4 leases, 4 vendors; companies set; 38 listings; 2 rent charges created; namespace cleared; 8 documents ingested; admin created. Counts afterwards: test tenants 4, test leases 4, test vendors 4, listings 38, C-DEMO-US documents 8, rent charges 2, active admins 1 |
+| Second run (`--no-docs`) | Same counts; rent charges `created: []`; "dev admin admin@elarion.local already exists"; nothing duplicated |
+| Pointed at main (test) | Refused before connecting |
+
+## Must-fix items and plan items 2.13 / 2.14
+
+Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 (deployment work).
+
+| Item | What it is | Status | Commits | Tests |
+|---|---|---|---|---|
+| **4.18** | Identity by unit number or name alone | **Done** | `7787d863` (P11-1), `0865dec0` (tests) | 20 test functions (43 cases) in `test_identity_gate.py`; `test_unit_identification.py` (4); `test_ticket_status.py` updated |
+| **4.19** | "Yes" accepted as a name | **Done** | `7787d863` (P11-1), `554e2824` (P11-2) | `test_identity_gate.py` (parser cases); `test_yes_no_slots.py` (8 functions, 27 cases); `test_conversation_style.py` |
+| **4.10** | Greeting shows the unit ID ("unit U-TEST-01") | **Done** (fixed as part of P11-2) | `554e2824` (P11-2), `3d519551` (P11-3) | `test_conversation_style.py::test_greeting_for_a_known_tenant_has_no_internal_ids`; robotic-phrase list checked in every style test; `test_persona.py::test_greetings` |
+| **4.22** | `lookup_property` matches units by substring | **Not started** | — | — |
+| **4.6** | One scheduler only (jobs in two processes) | **Not started** | — | — |
+| **P6-14** (4.11) + MCP clean-up (4.12) | WhatsApp server's `__main__` uses the wrong event loop on Windows; old MCP start-up still in the email server, Gmail service and CLI | **Not started** | — | — |
+| **2.13** | Fallback LLM when Groq fails or hits its limit | **Not started** (only the earlier P7-5 client reuse exists) | — | — |
+| **2.14** | Per-company usage tracking | **Not started** | — | — |
+
+### 4.18: identity by unit number (done)
+
+**The problem (from the plan):** an unknown caller or email sender who said "Unit 204" was treated as that unit's tenant and could see or change their data. A name alone did the same.
+
+**What changed (P11-1, `7787d863`):**
+- **Removed every lookup that identified a stranger by one detail:**
+  - the orchestrator's "secondary identification" block in `classify_and_extract` (name OR unit lookup);
+  - in the maintenance receptionist (`receptionist_node.py`), the lookups by name, by unit and by a unit found anywhere in the message. Only the registered phone/email lookup remains;
+  - the same name/unit lookups in `request_builder_node.py`.
+- **New identity gate** (`app/identity.py`, `app/identity_gate.py`, a new `identity_gate` node in `app/pipeline.py`):
+  - the department router sends any personal workflow (maintenance, rent, renewal, ticket status) there while the sender is unknown;
+  - full name AND unit must match exactly one tenant;
+  - the first and last name must both match; case, accents, titles and middle names are ignored;
+  - the unit must match exactly, through the new MCP tool `tenants_on_unit` (with or without the "U-", "Unit" or "Apt" prefix);
+  - on a database error it fails closed (no match).
+- **Wrong details:** one neutral reply that never says which part was wrong.
+- **3 failures:** the conversation is locked, and an `IDENTITY_FAILED` escalation alerts the team (attempts, claimed name and unit, what was wanted, the first message).
+- **Emergencies never wait:** safety reply, emergency escalation and alert first; name and unit afterwards. A match links the report to the tenant (`escalation_repository.attach_tenant`, with an audit row).
+- **Memory:** once identified, it is remembered for the conversation (and the call). A name + unit check is trusted for 24 hours. A registered phone or email never expires.
+
+**Tests:**
+- `tests/test_identity_gate.py`: 20 test functions, 43 cases with the parametrised ones. They cover:
+  - the parser, the name rules, exact verification and fail-closed;
+  - expiry; silent identification of a registered contact;
+  - no personal workflow without a claim, with the first message kept and answered after a correct claim;
+  - a claim inside the first message; asking only for the missing part;
+  - wrong name / wrong unit refused without saying which; 3 failures lock and alert;
+  - guests; emergencies (never waiting, identity afterwards linked to the report, no question for a known tenant);
+  - the same rules on WhatsApp, VAPI and email; maintenance no longer identifying anyone by name or unit.
+- `tests/test_unit_identification.py`: a unit in the message no longer identifies anyone (4 tests).
+- `tests/test_ticket_status.py` (`0865dec0`): an unknown sender asking for status goes to the identity gate.
+
+**Still to show:** the real conversations (identity attacks A1–A3 in item C) on the testing branch.
+
+### 4.19: "Yes" accepted as a name (done)
+
+**The problem:** when the bot asked for a missing detail and the reply couldn't be extracted, the whole reply (e.g. "Yes") was taken as the tenant's name or unit.
+
+**What changed:**
+- **P11-1 (`7787d863`):** the claim parser takes a name only as 1–4 real name words, never yes/no/ok/sorry/thanks or a sentence. A unit needs a digit; a bare unit is accepted only in a short reply that isn't a sentence ("leaking for 3 days" is not unit 3).
+- **P11-2 (`554e2824`):** in `validation_node.py`, the maintenance workflow never auto-accepts `tenant_identity` or `property_unit` from the last message. Unclear yes/no answers are asked again, worded naturally ("Sorry, I didn't quite catch that… A yes or no is perfect."); after two tries the slot is left unconfirmed rather than guessed.
+
+**Tests:**
+- `test_identity_gate.py::test_parse_claim_reply` and `test_first_message_is_parsed_strictly`.
+- `test_yes_no_slots.py`: 8 functions / 27 cases, e.g. `test_bare_yes_does_not_answer_another_question`, `test_unit_number_is_not_a_permission_answer`, `test_reask_twice_then_unconfirmed`.
+
+### 4.10: greeting shows the unit ID (done)
+
+**The problem (Run 9 Q14):** the greeting said "I have verified your details for unit U-TEST-01", which is an internal ID.
+
+**What changed:**
+- **P11-2 (`554e2824`):** the greeting in `app/orchestrator/nodes.py` was removed. No reply shows tenant, unit, lease or charge IDs.
+- **P11-3 (`3d519551`):** greetings come from `app/persona.py`, e.g. "Hi Sarah! It's Ava from Maple Ridge Properties. How can I help today?" They use the first name only.
+- The escalation details for the team still contain the claimed unit; that is internal, not shown to the tenant.
+
+**Tests:**
+- `test_conversation_style.py::test_greeting_for_a_known_tenant_has_no_internal_ids` asserts that "verified" and "U-" are absent.
+- Every style test checks the reply against a list of robotic phrases and IDs ("I have verified", "unit U-", "U-ID", "T-ID", "Could you please provide", …).
+- `test_persona.py::test_greetings` and `test_greeting_node_uses_the_tenants_company_persona`.
+
+### 4.22: `lookup_property` substring match (not started)
+
+**Current code** (`mcp_server.py`, `lookup_property`): it still matches with `ILIKE` and with "the text contains the unit number / unit id" (`%s ILIKE '%%' || u.unit_number || '%%'`), the same pattern P7-6 removed from the tenant lookup. Its only caller passes an already-resolved unit id (`escalation_node.py`), so nothing is wrong in practice today.
+
+**Planned fix:** an exact match on unit_id, or on the normalised unit number, like `tenants_on_unit`, plus a regression test.
+
+### 4.6: one scheduler only (not started)
+
+**Current code:** jobs can still start in two processes:
+- the core API (`app/server.py`, when `ENABLE_BACKGROUND_SCHEDULER=true`) runs `app/jobs/scheduler.py`: lease expiry, renewal reminders, rent reminders, SLA monitor;
+- the daily rent scan (`app/core_workflows/rent_reminder/daily.py`, when `RENT_SCHEDULER_ENABLED=1`) can run inside another process.
+
+Both are off by default, but both on would send duplicate reminders.
+
+**Planned fix (plan item 2.9):** a single `worker` entry point that runs `app/jobs/scheduler.py` with all jobs; remove the in-process rent scan switch; a test that only one entry point starts jobs.
+
+### P6-14 + MCP clean-up (4.11 / 4.12) (not started)
+
+**Current code:**
+- `input_channels/whatsapp_server.py`'s `__main__` calls `uvicorn.run` without the Windows Selector event loop that `app/server.py` sets. Run on Windows as `python -m input_channels.whatsapp_server`, every database call fails. No effect on Linux hosting, or when the WhatsApp routes are mounted in the core API.
+- The same MCP clean-up as P6-13, i.e. no longer starting the property-search MCP server, is still to do in `input_channels/email_server.py`, `input_channels/gmail_service.py` and `elarion_cli.py` (its `connect_mcp` still connects the FAQ `property_mcp_client`).
+
+**Planned fix:** set the Selector policy in `whatsapp_server.py`'s `__main__`; remove the property-search MCP start-up from the three files; tests like the ones for P6-9 / P6-13.
+
+### 2.13: fallback LLM (not started)
+
+**Current code:** every LLM call is a `ChatGroq` client, reused through `app/utils/llm_cache.py` (P7-5), with no fallback. The orchestrator defines `FALLBACK_MODEL = "openai/gpt-oss-20b"`, but nothing uses it. When Groq hits its daily limit:
+- the orchestrator falls back to keywords;
+- the other workflows use their fixed replies.
+
+**This run:** gpt-oss-120b was down to 63 of 100 requests after the morning's work. That's why the full test suite ran with Groq blocked, and 7 Groq tests are still to run.
+
+**Planned fix (from the plan):** `.with_fallbacks()` in one place (`llm_cache.py` / `get_llm()`); Groq's smaller model first, then Gemini Flash (the Google key is already used for embeddings); timeouts and one retry; a test that forces a Groq error. Moving Groq to the paid Developer tier is your step (billing).
+
+### 2.14: per-company usage tracking (not started)
+
+**Current code:** no `usage_events` table, no recording.
+
+**Planned fix (from the plan):**
+- **New table `usage_events`:** company, kind, quantity, unit, cost estimate, time.
+- **What gets recorded:**
+  - LLM tokens from every call's `usage_metadata`, through a LangChain callback tagged with the tenant's company;
+  - VAPI minutes and cost from the end-of-call report we already receive;
+  - each WhatsApp send, with Meta's pricing flags from the status webhooks.
+- **Dashboard:** a usage card per company per month, and a Slack alert when a company passes a monthly cap.
 
 ## Test results
 
@@ -154,22 +430,13 @@ Also passed: `test_yes_no_slots` 27, `test_topic_switch` 27, `test_emergency_key
 | `test_account_status::test_real_status_for_test_tenant_on_dev` | Expected the old dev branch's data ("2 open requests") | Now checks each line is a real answer, not the old counts. Commit `0865dec0` |
 | `test_vendor_ranking::test_assign_vendor_for_test_properties_on_dev_branch` | Failed once inside the full suite; passes alone and together with every other vendor-related test (60 passed); the test vendors are back to 0 active jobs | **Not fixed:** depends on state left by an earlier test in the full run; watch it on the next full run |
 
-## Migrations
-
-| Migration | Testing branch | Main |
-|---|---|---|
-| 017 knowledge + listings | applied 16 Dec | **not yet** |
-| 018 dashboard roles | applied 16 Dec | **not yet** |
-| 019 assistant persona | applied 16 Dec | **not yet** |
-
-Main changes only after a preview, your Neon backup and your explicit go-ahead.
-
 ## What's left
 
 1. Before/after transcripts (item C) on the testing branch, added to this section.
 2. The 7 Groq-dependent tests: run them when the daily quota allows (listed above).
 3. Watch `test_vendor_ranking` on the next full run.
-4. Later, with your approval and backup: migrations 017/018/019 on main.
+4. Must-fix 4.22, 4.6, P6-14 + MCP clean-up, and plan items 2.13 / 2.14 (not started).
+5. Later, with your approval and backup: migrations 017/018/019 on main.
 
 ---
 
