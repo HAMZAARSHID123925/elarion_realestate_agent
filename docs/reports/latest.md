@@ -18,6 +18,7 @@ Newest run first. Runs 2–8 are in their own files (listed at the end).
 | B3 | Rewrite layer (gpt-oss-20b, facts only from code) | **Done**, 13 tests | `277a334c` (P11-4) | Nothing |
 | C | Before/after transcripts on WhatsApp format + identity attacks | **Done**: all 10 scenarios after; 9 of 10 before ("before" S6 not run: Groq daily limit) | `6b46ae66`, `080b6e5f`, `81bef9ad` (P11-5 runner) | Read them and judge |
 | — | Fixes found by the transcripts | **Done**: P11-7 locked sender gets the locked reply again; P11-8 rewrite check rejects an added greeting and more claim words | `79649aa1`, `9c8e0e65` | Nothing |
+| — | Fixes found by the full test suite | **Done**: P11-9 audit entries no longer silently lost on a slow database connection; P11-10 MCP pool per event loop | `53775966`, `bf0cfd1d` | Nothing |
 | — | Must-fix 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Done** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `7787d863`, `554e2824`, `0865dec0`, `2b163ef7` (docs) | Nothing |
 | — | Must-fix 4.10 (greeting shows the unit ID) | **Done** by P11-2 / P11-3 | `554e2824`, `3d519551` | Nothing |
 | — | Must-fix 4.22, 4.6, P6-14 + MCP clean-up (4.11/4.12); plan items 2.13 (fallback LLM) and 2.14 (usage tracking) | **Not started** (details below) | — | Billing for the Groq paid tier (2.13) when you're ready |
@@ -635,36 +636,37 @@ Both are off by default, but both on would send duplicate reminders.
 
 ## Test results
 
-### Full suite on the testing branch, final run (after every fix in this run except P11-8)
+### Full suite on the testing branch, final run (after every fix in this run, P11-1 … P11-10)
 
 Command: `pytest tests` from `langgraph_agent`, database on (Neon testing branch), **Groq blocked on purpose** with a scratch plugin so the suite spent no daily LLM quota (tests that need Groq fail fast instead).
 
-**939 passed, 11 failed, 2 skipped** (21 min 49 s).
+**949 passed, 7 failed, 2 skipped** (10 min 36 s). **All 7 failures need Groq; there are no other failures.**
 
 | Result | Test | Why | Status |
 |---|---|---|---|
-| Failed | `test_faq_api::test_answer_with_source_and_not_covered_note` | **Needs Groq** (blocked) | Skipped for now; rerun when the quota resets (gpt-oss-120b: reset in ~23 h at the last check) |
+| Failed | `test_faq_api::test_answer_with_source_and_not_covered_note` | **Needs Groq** (blocked) | To rerun when the quota resets (gpt-oss-120b had 5 of 100 left; reset in about 23 h at the last check) |
 | Failed | `test_faq_api::test_property_search_keeps_context` | **Needs Groq** | same |
 | Failed | `test_faq_grounded::test_real_answer_from_the_sample_documents` | **Needs Groq** | same |
 | Failed | `test_faq_grounded::test_real_question_not_in_documents_is_handed_off` | **Needs Groq** | same |
 | Failed | `test_faq_grounded::test_other_company_never_gets_these_documents` | **Needs Groq** | same |
 | Failed | `test_faq_grounded::test_real_partly_covered_question_is_not_cut_off` | **Needs Groq** | same |
 | Failed | `test_property_search_context::test_three_turn_search_on_dev_in_dollars` | **Needs Groq** | same |
-| Failed | `test_knowledge_api::test_admin_upload_replace_delete_audited` | Failed in the full run; **passes alone** (70 s; it uploads to Pinecone) | Order-dependent, see below |
-| Failed | `test_rent_payment_methods::test_admin_sets_methods_audited` | Failed in the full run; **passes alone** | Order-dependent |
-| Failed | `test_tenant_notifier::test_notify_tenant_on_dev_branch` | Failed in the full run; **passes alone** | Order-dependent |
-| Failed | `test_vendor_ranking::test_assign_vendor_for_test_properties_on_dev_branch` | Failed in both full runs; **passes alone** and with the other vendor tests | Order-dependent |
 | Skipped | `test_gmail_auth` (2) | Opt-in: logs in to the real Gmail account (`RUN_GMAIL_AUTH_TEST=1`) | Skipped by design |
 
-**The 4 order-dependent failures:**
-- Each passes when run alone (23–70 s). Run together in one process, the four **hung** (stopped after 10 min).
-- They all use the database through module-level connection pools (`mcp_server.pool`, repositories) that one test can leave bound to a closed event loop for the next.
-- The first full run today had only `test_vendor_ranking` failing out of these; none of them touches code changed in P11.
-- **Not fixed yet.** It's a test-isolation problem (one event loop and pool per test), and it should be fixed before the suite is relied on in CI. I've listed it in "Everything that needs you" as an item for me, not you.
+### The 4 "order-dependent" failures: found and fixed
 
-### Earlier full run today (before fixes 19607fc0 / 0865dec0 / P11-7)
+An earlier full run had 4 tests that failed only in the full suite. Both causes were real code problems:
 
-938 passed, 12 failed, 2 skipped. Besides the 7 Groq tests and `test_vendor_ranking`:
+| Fix | Commit | Problem | Change | Test |
+|---|---|---|---|---|
+| **P11-9** | `53775966` | **Audit entries were silently lost.** The audit log gave the database only **2 seconds** to connect, then kept the entry in memory (lost on restart) with only a warning. A Neon connection from Pakistan to Singapore can take longer under load. This made `test_knowledge_api` and `test_rent_payment_methods` fail (audit row missing), and **it affects production audit logs too** | `AUDIT_DB_TIMEOUT` (default **10 s**); an entry that still can't be saved is logged as an **error** with its action and actor | `test_audit_timeout.py` (3); fails on the old code |
+| **P11-10** | `bf0cfd1d` | The MCP server's database pool was reused after the event loop it was opened on had closed ("Event loop is closed"). This made `test_vendor_ranking` (and probably `test_tenant_notifier`) fail in the full suite. The running server has a single loop, so there it couldn't happen | One pool per event loop | `test_mcp_pool_loop.py` (1); fails on the old code. All 14 test files that use the MCP server: 168 passed |
+
+With both fixes the full suite runs in **11 minutes instead of 22**: tests no longer wait on dropped connections.
+
+### Earlier full runs today
+
+Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq + the 4 order-dependent ones above). Run 3 (after P11-9): 947 passed, 8 failed (7 Groq + `test_vendor_ranking`). In run 1, besides the 7 Groq tests and `test_vendor_ranking`:
 - **`test_rent_scan`**: a real issue in P11-4, a hard-coded "PKR" in the rewrite check. Fixed in `19607fc0`.
 - **`test_ticket_status` (2)**: old expectations from before the identity gate. Updated in `0865dec0`.
 - **`test_account_status`**: expected the deleted dev branch's ticket counts. Updated in `0865dec0`.
@@ -677,6 +679,8 @@ Command: `pytest tests` from `langgraph_agent`, database on (Neon testing branch
 | `test_voice_layer`, `test_rent_scan` (after P11-8) | 24 passed |
 | `test_ticket_status`, `test_account_status`, `test_rent_scan`, `test_voice_layer`, `test_vendor_ranking`, `test_identity_gate` (after `19607fc0` / `0865dec0`) | 110 passed |
 | The 4 order-dependent tests, one at a time | 4 passed |
+| The 4 test files together after P11-9 (plus `test_audit_timeout`) | 34 passed |
+| All 14 files that use `mcp_server` after P11-10 | 168 passed |
 
 ### Not tested yet
 - **Live WhatsApp, VAPI and email:** the transcripts went through the real pipeline in WhatsApp format, but no real message or call was made. A short live check on your two WhatsApp numbers and one VAPI call would confirm the wording on the real channels.
@@ -692,7 +696,7 @@ Command: `pytest tests` from `langgraph_agent`, database on (Neon testing branch
 | 3 | **Optional: set an assistant name and tone** | No company has one yet, so greetings use "This is {company}." | Dashboard → Settings → Assistant persona (admin) |
 | 4 | **Migrations 017, 018, 019 on main** | Main has none of them; the knowledge base, listings, roles and persona need them in production | When you want it: make a Neon backup branch of main, then tell me; I'll show a preview (row counts, what changes) and wait for your go-ahead |
 | 5 | **Groq paid tier** (plan 2.13) | The free tier (100 requests a day on gpt-oss-120b) ran low again today; 7 tests and part of the transcript run had to wait for it | Upgrade the Groq account to the Developer tier (billing); I'll add the fallback model in code (2.13, not started) |
-| 6 | **Decide the next items** | Must-fix 4.22, 4.6, P6-14 + MCP clean-up, and plan items 2.13 / 2.14 are not started | Tell me the order; my suggestion: 4.6 (duplicate reminders risk) → 2.13 → test isolation (the 4 order-dependent tests) → 4.22 → P6-14 + MCP clean-up → 2.14 |
+| 6 | **Decide the next items** | Must-fix 4.22, 4.6, P6-14 + MCP clean-up, and plan items 2.13 / 2.14 are not started | Tell me the order; my suggestion: 4.6 (duplicate reminders risk) → 2.13 → 4.22 → P6-14 + MCP clean-up → 2.14 |
 | 7 | **Company for unknown senders** (transcript S6) | A prospect on the shared WhatsApp number is matched to C-DEFAULT (PKR), so US listings aren't searched | Decide: tie each WhatsApp number / inbox to its company (my recommendation, needed for more than one company), or set `DEFAULT_COMPANY_ID` to the pilot company |
 | 8 | **Live channel check** (optional) | Transcripts were in WhatsApp format through the real pipeline, but not sent | When you like: a short WhatsApp conversation from one of your two numbers and one VAPI call; I'll watch the logs |
 | 9 | **Keep the "testing" branch** | It has no expiry; the old dev branch was deleted on expiry | Nothing, unless Neon deletes it; then create a new branch and run `scripts/seed_dev.py` |
