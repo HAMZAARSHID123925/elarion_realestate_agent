@@ -118,13 +118,15 @@ def test_run_faq_resets_turn_keys_and_hands_off_with_details(monkeypatch):
     monkeypatch.setattr(dn, "_get_faq_graph", get_graph)
     monkeypatch.setattr(dn, "faq_context", ctx)
     state = {"request": _req("Can I keep a snake?"),
-             "department_result": {"faq_turn": True, "user_query": "How much is the pet deposit?"}}
+             # P11-12: the tenant was already asked to rephrase once, so this miss goes to staff
+             "department_result": {"faq_turn": True, "user_query": "How much is the pet deposit?", "rephrase_asked": True}}
     out = run(dn.run_faq(state, {}))
     sent = g.inputs[0]
     assert sent["knowledge_answer"] is None and sent["recommendation_text"] is None and sent["sources"] == []
     assert sent["company_id"] == "C-DEMO-US" and sent["previous_question"] == "How much is the pet deposit?"
     esc = out["escalation"]
     assert esc["reason"] == "FAQ_HANDOFF" and "Demo company (US)" in esc["summary"]
+    assert "(asked first as: How much is the pet deposit?)" in esc["summary"]
     assert esc["details"]["company_id"] == "C-DEMO-US" and esc["details"]["coverage"] == "none"
     assert esc["details"]["closest_document"].startswith("SAMPLE Pet Policy / 2. Pet fees")
     assert out["department_result"]["faq_turn"] is True and out["active_department"] is None

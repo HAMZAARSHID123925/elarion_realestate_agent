@@ -328,8 +328,30 @@ def faq_previous_question(state: PipelineState, text: str) -> Optional[str]:
     return None
 
 
+# P11-12: a real question the documents don't cover gets one request to rephrase;
+# only a second miss goes to staff. No documents at all -> straight to staff
+# (rephrasing can't help).
+REPHRASE_COVERAGE = ("not_found", "none")
+REPHRASE_REPLY = ("I couldn't find that in our documents. Could you put it another way, or tell me a bit more "
+                  "about what you need?")
+
+
 async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
     request = state["request"]
+    prev_faq = state.get("department_result") or {}
+    from app.core_workflows.faq.topic_only import open_question, topic_only
+    topic = topic_only(request.raw_text)
+    if topic is not None:
+        # "I have some questions about policy": nothing to search; ask what it is.
+        search = prev_faq.get("property_search") if prev_faq.get("faq_turn") else None
+        return {
+            "active_department": "faq" if (search and search.get("open")) else None,
+            "department_result": {"faq_turn": True, "awaiting_question": True, "topic": topic,
+                                  "property_search": search},
+            "final_response": open_question(topic),
+            "escalation": None,
+            "handled_by": "faq",
+        }
     try:
         sub_graph = await _get_faq_graph()
         ctx = await faq_context(state)
@@ -361,7 +383,12 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
 
     final_response = result.get("final_response") or "Let me get back to you on that shortly."
     escalation = None
-    if result.get("escalate"):
+    rephrase_asked = False
+    earlier_question = prev_faq.get("user_query") if prev_faq.get("rephrase_asked") else None
+    if result.get("escalate") and result.get("coverage") in REPHRASE_COVERAGE and not earlier_question:
+        # first miss on a real question: ask once to rephrase instead of handing off
+        final_response, rephrase_asked = REPHRASE_REPLY, True
+    elif result.get("escalate"):
         company = ctx.get("company_name") or ctx.get("company_id")
         why = {"no_documents": "no policy documents on file", "not_found": "nothing relevant in the documents",
                "none": "the documents don't answer it", "partial": "only partly answered by the documents",
@@ -370,11 +397,14 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
         chunks = result.get("rag_context") or []
         closest = (f"{chunks[0]['source']}" + (f" / {chunks[0]['section']}" if chunks[0].get("section") else "")
                    + f" (score {chunks[0]['score']:.2f})") if chunks else None
+        asked = (f"{request.raw_text} (asked first as: {earlier_question})" if earlier_question
+                 else request.raw_text)
         escalation = make_escalation(
-            FAQ_HANDOFF, f"Question for {company} not answered by the assistant ({why}): {request.raw_text}",
+            FAQ_HANDOFF, f"Question for {company} not answered by the assistant ({why}): {asked}",
             department="faq",
             details={"company_id": ctx.get("company_id"), "coverage": result.get("coverage"),
-                     "closest_document": closest, "not_covered": result.get("not_covered")},
+                     "closest_document": closest, "not_covered": result.get("not_covered"),
+                     "earlier_question": earlier_question},
         )
     search = next_search(state, result)
     search_open = bool(search and search.get("open"))
@@ -385,7 +415,8 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
         "active_department": "faq" if search_open else None,
         "department_result": {
             "faq_turn": True, "user_query": request.raw_text, "company_id": ctx.get("company_id"),
-            "intent": result.get("intent"), "coverage": result.get("coverage"), "escalate": bool(result.get("escalate")),
+            "intent": result.get("intent"), "coverage": result.get("coverage"),
+            "escalate": bool(escalation), "rephrase_asked": rephrase_asked,
             "sources": result.get("sources") or [], "property_search": search,
         },
         "final_response": final_response,
