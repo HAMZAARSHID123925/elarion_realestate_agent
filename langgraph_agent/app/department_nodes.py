@@ -637,7 +637,9 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
                                           f"Message could not be classified: {raw_text}"),
         }
 
-    if is_unknown:
+    if is_unknown and action == "general_inquiry" and response is not None:
+        msg = response.response_message   # P11-3: the persona greeting from the rules engine
+    elif is_unknown:
         # P11-1: a guest is not asked who they are up front; the identity gate asks
         # only when a workflow needs it, and says why.
         msg = (

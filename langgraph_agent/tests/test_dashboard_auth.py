@@ -86,6 +86,7 @@ def test_auth_off_is_a_dev_admin():
 
 ADMIN = {
     ("PUT", "/api/v1/rent/settings/{company_id}"),                 # payment methods / rent settings
+    ("PUT", "/api/v1/assistant/persona/{company_id}"),             # P11-3 assistant name and tone
     ("POST", "/api/v1/knowledge/documents"), ("DELETE", "/api/v1/knowledge/documents/{doc_id}"),
     ("PATCH", "/api/v1/dashboard/automations/{automation_id}"), ("POST", "/api/v1/dashboard/automations"),
     ("DELETE", "/api/v1/dashboard/automations/{automation_id}"),

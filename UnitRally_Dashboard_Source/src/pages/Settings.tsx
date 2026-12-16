@@ -6,6 +6,7 @@ import { alertContacts, manager, team } from '@/data/mock';
 import { playAlert } from '@/lib/utils';
 import { useStore } from '@/state/store';
 import { Avatar, Badge, Modal, Page, PageHeader, Reveal, Toggle } from '@/components/ui';
+import AssistantPersona from '@/components/settings/AssistantPersona';
 
 export default function Settings() {
   const { soundOn, setSoundOn, dark, toggleDark } = useStore();
@@ -27,6 +28,7 @@ export default function Settings() {
     <Page>
       <Reveal><PageHeader title="Settings" subtitle="Who gets alerted, who can approve, and which channels are connected." /></Reveal>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Reveal className="lg:col-span-2"><AssistantPersona /></Reveal>
         <Reveal className="flex flex-col gap-4 rounded-lg border border-bad/30 bg-bad-soft/50 p-5 dark:bg-bad-soft/20">
           <div className="flex items-start justify-between gap-3">
             <div>

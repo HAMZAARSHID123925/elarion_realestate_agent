@@ -130,8 +130,13 @@ async def test_ticket_confirmation_names_the_tenant_and_the_ticket_only():
     assert not any(r in out for r in ROBOTIC)
 
 
-def test_greeting_for_a_known_tenant_has_no_internal_ids():
+def test_greeting_for_a_known_tenant_has_no_internal_ids(monkeypatch):
     import asyncio
+    import app.persona as persona_mod
+
+    async def no_persona(profile, meta=None):
+        return persona_mod.default_persona()
+    monkeypatch.setattr(persona_mod, "persona_for", no_persona)
     from app.orchestrator.nodes import rules_engine_node
     from app.orchestrator.schemas import UnifiedRequest
     st = {"request": UnifiedRequest(channel="whatsapp", user_id="+1", raw_text="hi"), "intent": "general",

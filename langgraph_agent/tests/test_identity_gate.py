@@ -141,6 +141,11 @@ def run(monkeypatch, units):
                 "department_result": None, "escalation": None}
     monkeypatch.setattr(pipeline, "run_maintenance", maintenance)
     monkeypatch.setattr(onodes, "get_llm", lambda: FakeLLM())
+    import app.persona as persona_mod
+
+    async def no_persona(profile, meta=None):
+        return persona_mod.default_persona()
+    monkeypatch.setattr(persona_mod, "persona_for", no_persona)
     graph = pipeline.build_pipeline_graph().compile(checkpointer=MemorySaver())
 
     async def turn(text, sender="+15125550999", channel="whatsapp"):

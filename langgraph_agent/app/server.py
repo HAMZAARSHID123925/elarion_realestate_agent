@@ -55,6 +55,7 @@ from app.api.routers.maintenance import router as maintenance_router
 from app.api.routers.workflows import router as workflows_router
 from app.api.routers.faq import router as faq_router
 from app.api.routers.knowledge import router as knowledge_router
+from app.api.routers.assistant import router as assistant_router
 from app.api.routers.pipeline import router as pipeline_router
 from app.api.routers.jobs import router as jobs_router
 from app.api.routers.dashboard import router as dashboard_router
@@ -268,6 +269,7 @@ app.include_router(approvals_router)
 app.include_router(leasing_router)
 app.include_router(rent_router)
 app.include_router(knowledge_router)
+app.include_router(assistant_router)
 app.include_router(documents_router)
 app.include_router(auth_router)
 

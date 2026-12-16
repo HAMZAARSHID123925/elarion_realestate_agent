@@ -388,20 +388,17 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
         response_msg = "Let me look into that for you."
     else:
         # General inquiry -- check if user is identified or unknown
+        # P11-2 / P11-3: a greeting with the company's assistant persona, by first name
+        # for a tenant; no internal ids, and a guest is not asked who they are.
+        from app.identity import first_name
+        from app import persona as persona_mod
+        from app.core_workflows.maintenance.replies import is_voice
         user_profile = state.get("user_profile") or {}
-        if user_profile.get("status") == "unknown":
-            # Unknown user -- route to fallback which will ask them to self-identify
-            action_taken = "needs_human_review"
-            response_msg = "unknown_user_self_id"  # fallback_node will override this
-        else:
-            # P11-2: no "I have verified your details for unit U-..." -- a greeting, no internal ids.
-            from app.identity import first_name
-            from app.core_workflows.maintenance.conversation import pick
-            first = first_name(user_profile)
-            hi = f"Hi {first}!" if first else "Hi!"
-            action_taken = "general_inquiry"
-            response_msg = pick([f"{hi} How can I help today?", f"{hi} What can I do for you?",
-                                 f"{hi} How can I help?"], state["request"].user_id or "")
+        known = user_profile.get("status") == "known"
+        persona = await persona_mod.persona_for(user_profile, state["request"].channel_metadata)
+        action_taken = "general_inquiry"
+        response_msg = persona_mod.greeting(persona, first_name(user_profile) if known else None,
+                                            voice=is_voice(state["request"].channel))
 
     # If the user sent empty text, override
     if not state["request"].raw_text.strip():
