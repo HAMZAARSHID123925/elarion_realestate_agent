@@ -133,35 +133,80 @@ def _claims_text(acc: Dict[str, Any]) -> str:
             "checking it and will confirm. Until then it isn't counted in your balance.")
 
 
+def _norm(text: Optional[str]) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip().lower()
+
+
+def is_duplicate_claim(existing: Dict[str, Any], claim: Dict[str, Any], text: str) -> bool:
+    """The same payment told twice (a resent message, or Meta replaying a webhook):
+    same reference (case-insensitive), or with no reference on either side, the
+    same message text. A different reference is a different payment."""
+    ref_old, ref_new = _norm(existing.get("reference")), _norm(claim.get("reference"))
+    if ref_old and ref_new:
+        return ref_old == ref_new
+    texts = [_norm(m.get("text")) for m in ((existing.get("details") or {}).get("messages") or [])]
+    texts.append(_norm(existing.get("claim_text")))
+    return _norm(text) in texts
+
+
+_MERGE_SQL = """UPDATE rent_payments SET amount = COALESCE(amount, %s), reference = COALESCE(reference, %s),
+                      method = COALESCE(method, %s), paid_on = COALESCE(paid_on, %s),
+                      details = jsonb_set(COALESCE(details, '{}'::jsonb), '{messages}',
+                                          COALESCE(details->'messages', '[]'::jsonb) || %s::jsonb),
+                      updated_at = now()
+               WHERE payment_id = %s AND status = 'CLAIMED'"""
+
+
+async def _merge_or_skip(cur, row: Dict[str, Any], claim, text, channel) -> Dict[str, Any]:
+    if is_duplicate_claim(row, claim, text):
+        logger.info("[rent] duplicate payment claim for payment #%s ignored", row["payment_id"])
+        return {"payment_id": row["payment_id"], "updated": True, "duplicate": True}
+    await cur.execute(_MERGE_SQL, (claim["amount"], claim["reference"], claim["method"], claim["paid_on"],
+                                   json.dumps([{"text": text[:1000], "channel": channel}]), row["payment_id"]))
+    return {"payment_id": row["payment_id"], "updated": True}
+
+
 async def _create_claim(acc, charge, claim, text, channel, contact) -> Dict[str, Any]:
+    """One open claim per tenant. A per-tenant lock plus a re-check inside the same
+    transaction stops two copies of a message (arriving together) from both inserting."""
     import psycopg
+    from psycopg.rows import dict_row
+    tenant_id = acc["lease"]["tenant_id"]
     async with await psycopg.AsyncConnection.connect(ledger._url()) as conn:
-        cur = await conn.execute(
-            """INSERT INTO rent_payments (charge_id, lease_id, tenant_id, amount, currency, method, reference, paid_on,
-                                          status, source, claim_text, channel, contact, details)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'CLAIMED', 'tenant_claim', %s, %s, %s, %s)
-               RETURNING payment_id""",
-            (charge["charge_id"] if charge else None, acc["lease"]["lease_id"], acc["lease"]["tenant_id"],
-             claim["amount"], acc["currency"], claim["method"], claim["reference"], claim["paid_on"], text[:1000],
-             channel, contact, json.dumps({"messages": [{"text": text[:1000], "channel": channel}]})))
-        pid = (await cur.fetchone())[0]
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"rent_claim:{tenant_id}",))
+            await cur.execute("SELECT payment_id, reference, claim_text, details FROM rent_payments "
+                              "WHERE tenant_id = %s AND status = 'CLAIMED' ORDER BY created_at LIMIT 1 FOR UPDATE",
+                              (tenant_id,))
+            row = await cur.fetchone()
+            if row:
+                result = await _merge_or_skip(cur, row, claim, text, channel)
+            else:
+                await cur.execute(
+                    """INSERT INTO rent_payments (charge_id, lease_id, tenant_id, amount, currency, method, reference, paid_on,
+                                                  status, source, claim_text, channel, contact, details)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'CLAIMED', 'tenant_claim', %s, %s, %s, %s)
+                       RETURNING payment_id""",
+                    (charge["charge_id"] if charge else None, acc["lease"]["lease_id"], tenant_id,
+                     claim["amount"], acc["currency"], claim["method"], claim["reference"], claim["paid_on"], text[:1000],
+                     channel, contact, json.dumps({"messages": [{"text": text[:1000], "channel": channel}]})))
+                result = {"payment_id": (await cur.fetchone())["payment_id"], "updated": False}
         await conn.commit()
-    return {"payment_id": pid, "updated": False}
+    return result
 
 
 async def _add_to_claim(payment_id: int, claim, text, channel) -> Dict[str, Any]:
     import psycopg
+    from psycopg.rows import dict_row
     async with await psycopg.AsyncConnection.connect(ledger._url()) as conn:
-        await conn.execute(
-            """UPDATE rent_payments SET amount = COALESCE(amount, %s), reference = COALESCE(reference, %s),
-                      method = COALESCE(method, %s), paid_on = COALESCE(paid_on, %s),
-                      details = jsonb_set(details, '{messages}', COALESCE(details->'messages', '[]'::jsonb) || %s::jsonb),
-                      updated_at = now()
-               WHERE payment_id = %s AND status = 'CLAIMED'""",
-            (claim["amount"], claim["reference"], claim["method"], claim["paid_on"],
-             json.dumps([{"text": text[:1000], "channel": channel}]), payment_id))
+        async with conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute("SELECT payment_id, reference, claim_text, details FROM rent_payments "
+                              "WHERE payment_id = %s AND status = 'CLAIMED' FOR UPDATE", (payment_id,))
+            row = await cur.fetchone()
+            result = (await _merge_or_skip(cur, row, claim, text, channel) if row
+                      else {"payment_id": payment_id, "updated": True})
         await conn.commit()
-    return {"payment_id": payment_id, "updated": True}
+    return result
 
 
 def _alert_claim(payment: Dict[str, Any], acc, charge, claim, text, channel) -> str:
@@ -208,6 +253,11 @@ async def answer(profile: Dict[str, Any], text: str, channel: str, contact: str,
         pending = acc.get("pending_claims") or []
         payment = (await _add_to_claim(pending[0]["payment_id"], claim, text, channel) if pending
                    else await _create_claim(acc, charge, claim, text, channel, contact))
+        if payment.get("duplicate"):
+            ref = f" (reference {claim['reference']})" if claim.get("reference") else ""
+            return {"reply": (f"Thanks, {first}. I already have this payment{ref}. Our team is checking it, "
+                              "and I'll message you here once it's confirmed."),
+                    "handoff": None, "kind": "claim", "payment_id": payment["payment_id"], "alert": "DUPLICATE"}
         alert = _alert_claim(payment, acc, charge, claim, text, channel)
         what = format_money(claim["amount"], acc["currency"]) if claim.get("amount") is not None else "your rent"
         extra = "".join([f" by {claim['method']}" if claim.get("method") else "",

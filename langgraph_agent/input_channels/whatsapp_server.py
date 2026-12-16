@@ -124,6 +124,30 @@ _message_timestamps: dict[str, deque] = defaultdict(deque)
 MEDIA_TYPES = {"image", "document", "audio", "video"}
 
 
+# Meta re-sends a webhook it thinks failed (server down, slow 200), sometimes hours
+# later. Each message id is handled once; replays within this window are dropped.
+SEEN_MESSAGE_TTL_SECONDS = 24 * 3600
+_SEEN_MESSAGE_MAX = 10000
+_seen_messages: "dict[str, float]" = {}
+
+
+def _already_handled(message_id: str | None) -> bool:
+    """True if this Meta message id was handled recently; otherwise remembers it."""
+    if not message_id:
+        return False
+    now = time.time()
+    if len(_seen_messages) > _SEEN_MESSAGE_MAX:
+        for mid in [m for m, t in _seen_messages.items() if now - t > SEEN_MESSAGE_TTL_SECONDS]:
+            _seen_messages.pop(mid, None)
+        while len(_seen_messages) > _SEEN_MESSAGE_MAX:
+            _seen_messages.pop(next(iter(_seen_messages)))
+    seen_at = _seen_messages.get(message_id)
+    if seen_at is not None and now - seen_at <= SEEN_MESSAGE_TTL_SECONDS:
+        return True
+    _seen_messages[message_id] = now
+    return False
+
+
 def _is_rate_limited(phone_number: str) -> bool:
     """True if this phone number has already hit the per-window message cap."""
     now = time.monotonic()
@@ -276,6 +300,10 @@ async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
 
                 if not from_number or not body_text:
                     logger.warning(f"Ignoring malformed message payload: {message}")
+                    continue
+
+                if _already_handled(message_id):
+                    logger.info(f"Duplicate WhatsApp message {message_id} from {from_number} ignored (already handled)")
                     continue
 
                 if _is_rate_limited(from_number):
