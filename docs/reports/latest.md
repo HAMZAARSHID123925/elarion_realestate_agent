@@ -1353,6 +1353,48 @@ A dashboard dev server on 5173, started on 12 Dec and not by me, was left runnin
 - Claims are created under a per-tenant database lock with a re-check. Before the fix, two copies arriving at the same moment created **2 rows** in the new dev-branch test; after the fix, 1.
 - Tests: `tests/test_claim_dedupe.py` (5, including the race on dev). The rent and WhatsApp suites pass: 42 passed.
 
+### Live WhatsApp test, 16 Dec: conversation fixes P11-12 to P11-16
+
+The live chat on +923710151072 (after the payment confirmation) showed four conversation problems. Each fix has its own regression tests, and the three live turns are now one scenario test (`tests/test_scenario_live_whatsapp_16dec.py`).
+
+| ID | Commit | Problem seen live | Fix |
+|---|---|---|---|
+| P11-12 | `67def9d1` | "yaa i how some questions about policy" was searched as a question, found nothing, and was escalated (#22) | A message that only announces a question gets an open question back ("Sure, go ahead. What would you like to know about our policies?"), with no search and no escalation. The match is a fixed pattern, not the LLM. A real question the documents don't cover now gets **one** request to rephrase, and only the second miss goes to staff (with both wordings). No documents, partial answers and search failures still hand off at once. |
+| P11-13 | `dbb2ab1c` | After "no i have some maintenance issue…", escalation #22 stayed open for staff | A correction ("no…", "actually…", "I meant…") handled by a different department closes what the immediately previous message created: a FAQ, rent or renewal handoff, or an OPEN unassigned non-emergency ticket. Each close gets a note and an audit entry, and the reply says so in one line. Emergencies and "talk to a person" are never touched. **#22 was closed on the dev branch** (CLOSED, with an audit entry). No ticket had been created. |
+| P11-14 | `b273ec52` | "okay i need a technician, can you confirm it for me?" was ignored | A direct request is answered first: "Yes, I'll put in a request for a plumber. Quick question first: …". It says "request", not "booking", because staff dispatch. |
+| P11-15 | `b273ec52` | "Is it still leaking?" was never answered, and the urgency was silently set to "medium" | Only an answer that addresses the question sets the urgency. A skipped answer is tracked (`pending_checks`) and re-asked once, briefly, together with the next question. If it's skipped twice, the urgency takes the safer, higher level. Issue collection now reads the reply against the question actually asked. |
+| P11-16 | `c5c0555e` | No room or start time on tickets | The bot asks where (kitchen, bathroom…) and since when, at most 2 questions per message. Both are taken from any message that already says them, get one try each (a bare "ok" is never stored as a room), and go into the ticket description. Emergencies are escalated before any question. |
+
+**Before / after (same three tenant messages):**
+- **Before:** the live conversation, 16 Dec.
+- **After:** replayed through the real pipeline with the real models (gpt-oss-120b router and extraction, 20b voice layer). Dev branch, a temporary copy of T-TEST-01 with a made-up number, all sends blocked, all rows removed afterwards.
+
+| Tenant | Before | After |
+|---|---|---|
+| "yaa i how some questions about policy" | "I couldn't find the answer to that in our policy documents, so I won't guess. I've passed your question to our team, and someone will reply to you here." (escalation #22, Slack alert) | "Sure, go ahead. What would you like to know about our policies?" (no escalation) |
+| "no i  have some maintenance issue ,, my shink is leaking" | "Sorry to hear about the leak, Test. Is it still leaking right now? If it is, turning off the water valve under the sink (or the main water valve) will stop it until the technician gets there, and a towel or bucket helps in the meantime." | "Thanks for letting me know, Test. Let's get the leak sorted. Is it still leaking right now? If it is, turning off the water valve under the sink (or the main water valve) will stop it until the technician gets there, and a towel or bucket helps in the meantime." |
+| "okay i need a technician ,  can you confirm it for me  ?" | "Thanks. If you're out when the technician comes, is it OK for them to let themselves in?" | "Yes, I'll put in a request for a plumber. Quick question first: is it still leaking right now? And where in your home is it: kitchen, bathroom, somewhere else?" |
+
+**Still open from this test:**
+- "until the technician gets there" (fixed leak wording) suggests a visit before any ticket exists. The scenario test pins it, so the change will be deliberate.
+- Test's company (C-DEFAULT) has no policy documents, so every real policy question goes straight to staff.
+- The LangGraph "unregistered type" warnings: a future LangGraph version will refuse to load `UnifiedRequest` / `UnifiedResponse` from saved conversations unless they are allowed (`allowed_msgpack_modules`).
+
+**Models (F):**
+- The intent router, the FAQ step and the maintenance extraction use **gpt-oss-120b**. Only the voice layer uses gpt-oss-20b.
+- Today's live chat ran fully on the 120b, with no rate limits or fallbacks. So none of these mistakes came from a weaker model: all five fixes are fixed rules in the code.
+- `FALLBACK_MODEL` (20b) is defined in the router but never used. That is still item 2.13.
+- Cost, from prices reported for Dec 2026 (third-party tracker, to be checked on groq.com/pricing): 120b $0.33 / $0.71, 20b $0.17 / $0.36 per million input / output tokens.
+  - Per turn, assuming about 4,000 input and 500 output tokens: about $0.0017 on the 120b, $0.0009 on the 20b.
+  - Per 1,000 conversations of about 4 turns: **about $6.80 on the 120b vs $3.50 on the 20b (about $3.30 more)**.
+  - On the free tier the limit is 100 requests per model per day, not cost.
+
+**Tests:**
+- New tests: P11-12 31, P11-13 15 (including the dev-branch close), P11-14/15 24, P11-16 7, and the 3-turn scenario 1.
+- **Full suite (Groq blocked to save quota): 1027 passed, 8 failed, 2 skipped.**
+  - 7 failures need Groq: `test_faq_api` 2, `test_faq_grounded` 4, `test_property_search_context` 1.
+  - 1, `test_emergency_ticket_row_on_dev_branch`, failed with "No space left on device" (the C: drive is full) and passes when run alone.
+
 ### Live test on the dev branch, 14 Dec 2026
 
 **Setup:**
