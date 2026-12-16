@@ -91,7 +91,7 @@ Both percentages are my estimates from the evidence, not measured coverage.
 
 ## Orchestrator (Layer 2: AI orchestration)
 
-*Updated 2026-12-09 after Step 1 (commits `a2622027` … `3cd2b2ec`; results in [run3_2026-12-09.md](run3_2026-12-09.md), run 3).*
+*Updated 2026-12-09 after Step 1 (commits `dd68489a` … `011301b6`; results in [run3_2026-12-09.md](run3_2026-12-09.md), run 3).*
 
 ### a) How it works today
 
@@ -180,14 +180,14 @@ Both percentages are my estimates from the evidence, not measured coverage.
 
 ### f) To finish it
 Done in Step 1:
-- ~~1. Normalize phone numbers to E.164 (C2)~~ (commit `d548d1c6`; migration 013 on dev).
-- ~~2. Full environment to the MCP subprocesses (C1)~~ (`a2622027`).
-- ~~3. VAPI caller number as user_id (H5)~~ (`aed01d64`).
-- ~~4. Escalations from the department result (C4, H6)~~ (`be8aec86`; migration 014 on dev).
-- ~~5. Alert on every escalation (C3)~~ (`57022d40`); `TEAM_ALERT_WEBHOOK_URL` still to be set.
-- ~~6. Log the turn when a department raises (H7)~~ (`a66c1f9b`).
-- ~~7. Tenant on conversations, full-length ids (M4, M6)~~ (`027ea2a8`).
-- ~~8. Real intent / department from `/pipeline/message` (M5)~~ (`027ea2a8`, `9cb96574`).
+- ~~1. Normalize phone numbers to E.164 (C2)~~ (commit `3c661bc4`; migration 013 on dev).
+- ~~2. Full environment to the MCP subprocesses (C1)~~ (`dd68489a`).
+- ~~3. VAPI caller number as user_id (H5)~~ (`bc21c4db`).
+- ~~4. Escalations from the department result (C4, H6)~~ (`ccba61c2`; migration 014 on dev).
+- ~~5. Alert on every escalation (C3)~~ (`1c132c4f`); `TEAM_ALERT_WEBHOOK_URL` still to be set.
+- ~~6. Log the turn when a department raises (H7)~~ (`180155ee`).
+- ~~7. Tenant on conversations, full-length ids (M4, M6)~~ (`3aa42f0e`).
+- ~~8. Real intent / department from `/pipeline/message` (M5)~~ (`3aa42f0e`, `a26915e0`).
 
 Remaining:
 1. ~~Apply migrations 013 and 014 to main~~ (applied 2026-12-09; backup branch `backup-before-013`).

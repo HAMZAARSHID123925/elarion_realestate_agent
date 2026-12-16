@@ -12,17 +12,17 @@ Newest run first. Runs 2–8 are in their own files (listed at the end).
 
 | # | Your item | Status | Commits | Needs you |
 |---|---|---|---|---|
-| A | Identity gate before every workflow | **Done**, 43 tests | `7787d863` (P11-1) | Nothing |
-| B1 | Human-like replies (empathy first, useful questions, no robotic lines or IDs) | **Done**, 19 tests | `554e2824` (P11-2) | Read the transcripts (item C) |
-| B2 | Assistant persona per company (name + tone in Settings) | **Done** on the testing branch, 16 tests | `3d519551` (P11-3) | Approve migration 019 on main later (after your Neon backup) |
-| B3 | Rewrite layer (gpt-oss-20b, facts only from code) | **Done**, 13 tests | `277a334c` (P11-4) | Nothing |
-| C | Before/after transcripts on WhatsApp format + identity attacks | **Done**: all 10 scenarios after; 9 of 10 before ("before" S6 not run: Groq daily limit) | `6b46ae66`, `080b6e5f`, `81bef9ad` (P11-5 runner) | Read them and judge |
-| — | Fixes found by the transcripts | **Done**: P11-7 locked sender gets the locked reply again; P11-8 rewrite check rejects an added greeting and more claim words | `79649aa1`, `9c8e0e65` | Nothing |
-| — | Fixes found by the full test suite | **Done**: P11-9 audit entries no longer silently lost on a slow database connection; P11-10 MCP pool per event loop | `53775966`, `bf0cfd1d` | Nothing |
-| — | Must-fix 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Done** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `7787d863`, `554e2824`, `0865dec0`, `2b163ef7` (docs) | Nothing |
-| — | Must-fix 4.10 (greeting shows the unit ID) | **Done** by P11-2 / P11-3 | `554e2824`, `3d519551` | Nothing |
+| A | Identity gate before every workflow | **Done**, 43 tests | `1038c32e` (P11-1) | Nothing |
+| B1 | Human-like replies (empathy first, useful questions, no robotic lines or IDs) | **Done**, 19 tests | `e45c9875` (P11-2) | Read the transcripts (item C) |
+| B2 | Assistant persona per company (name + tone in Settings) | **Done** on the testing branch, 16 tests | `d16d9c96` (P11-3) | Approve migration 019 on main later (after your Neon backup) |
+| B3 | Rewrite layer (gpt-oss-20b, facts only from code) | **Done**, 13 tests | `943eed4a` (P11-4) | Nothing |
+| C | Before/after transcripts on WhatsApp format + identity attacks | **Done**: all 10 scenarios after; 9 of 10 before ("before" S6 not run: Groq daily limit) | `32c17641`, `ddc50a52`, `2f44afd0` (P11-5 runner) | Read them and judge |
+| — | Fixes found by the transcripts | **Done**: P11-7 locked sender gets the locked reply again; P11-8 rewrite check rejects an added greeting and more claim words | `64c2a13c`, `b40acc5e` | Nothing |
+| — | Fixes found by the full test suite | **Done**: P11-9 audit entries no longer silently lost on a slow database connection; P11-10 MCP pool per event loop | `aaded938`, `86a7ad7a` | Nothing |
+| — | Must-fix 4.18 (identity by unit number) and 4.19 ("Yes" accepted as a name) | **Done** by P11-1 / P11-2; marked in `docs/DEPLOYMENT_PLAN.md` | `1038c32e`, `e45c9875`, `e95978ea`, `3a9ffcfc` (docs) | Nothing |
+| — | Must-fix 4.10 (greeting shows the unit ID) | **Done** by P11-2 / P11-3 | `e45c9875`, `d16d9c96` | Nothing |
 | — | Must-fix 4.22, 4.6, P6-14 + MCP clean-up (4.11/4.12); plan items 2.13 (fallback LLM) and 2.14 (usage tracking) | **Not started** (details below) | — | Billing for the Groq paid tier (2.13) when you're ready |
-| — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `080b6e5f` (P11-6) | Change the dev admin password and delete the login file; approve 017/018/019 on main later |
+| — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `ddc50a52` (P11-6) | Change the dev admin password and delete the login file; approve 017/018/019 on main later |
 
 ### Still to run once Groq is available again
 
@@ -30,16 +30,52 @@ gpt-oss-120b (Groq free tier, 100 requests a day) had **5 requests left** at the
 
 | What | Why it waits | How to run it |
 |---|---|---|
-| **"Before" S6** (prospect asking for a 2-bedroom in Austin) | About 4 LLM calls on the old code; not enough quota left | Old-code worktree at `e02a5b9d` + `SCENARIOS=S6 scripts/conversation_scenarios.py` |
+| **"Before" S6** (prospect asking for a 2-bedroom in Austin) | About 4 LLM calls on the old code; not enough quota left | Old-code worktree at `da95ba84` + `SCENARIOS=S6 scripts/conversation_scenarios.py` |
 | `test_faq_api` (2 tests) | Live LLM answers | `pytest tests/test_faq_api.py` |
 | `test_faq_grounded` (4 tests) | Live LLM answers from the SAMPLE documents | `pytest tests/test_faq_grounded.py` |
 | `test_property_search_context` (1 test) | Live LLM, 3-turn property search | `pytest tests/test_property_search_context.py` |
 
 **All other scenarios are complete:** all 10 "after" transcripts (A3 re-run after fix P11-7) and 9 of 10 "before" transcripts.
 
+## Security: real secrets in an old local commit (found when pushing, 16 Dec)
+
+**What happened:** GitHub's push protection refused the push of `new-frontend`. A local commit from 3 Dec ("backup before frontend swap", originally `89f3e708`, now `892e9bc1`) had copied real values into `langgraph_agent/.env.example`.
+
+**Was it ever on GitHub? No.**
+- I checked every commit that any remote-tracking branch has ever pointed to (reflogs of `origin/main`, `origin/hamza-feature`, `origin/usman-features`, `origin/usman-mcp-server`: 43 commits). None contains that commit or any of the values.
+- The commit existed only locally, on `new-frontend` and `hamza-feature`.
+- GitHub's check recognised **only the Groq key**. Allowing just that one would have published the database password and the WhatsApp secret with it.
+
+**What was in it.** Treat all of these as leaked and revoke/rotate them:
+
+| Key | What it is | Still in use? |
+|---|---|---|
+| `DATABASE_URL` | **Main (production) Neon database** connection string **with password** (host `ep-gentle-snow-…`) | **Yes**: the current main password |
+| `WHATSAPP_APP_SECRET` | Meta app secret (verifies webhook signatures) | **Yes**: same as in `.env` and `.env.test` |
+| `WHATSAPP_VERIFY_TOKEN` | Webhook verify token | **Yes**: same as in `.env` and `.env.test` |
+| `WHATSAPP_ACCESS_TOKEN` | Meta WhatsApp access token | No (an older token), but may still be valid |
+| `GROQ_API_KEY` | Groq API key | No (an older key), but may still be valid |
+| `WHATSAPP_PHONE_NUMBER_ID`, `GMAIL_USER`, `FROM_EMAIL_ADDRESS`, `GMAIL_DISPLAY_NAME` | Identifiers, not secrets | — |
+
+The Google, Pinecone, Resend and Gmail app-password entries were empty in that file.
+
+**What I changed**
+1. **`.env.example` now holds only placeholders** (`8c329833`, `0ff66e25`, `0e3a86f6`).
+2. **History rewritten** (your choice): in the leaking commit and the 134 after it, `.env.example` was replaced with the clean version. The final code is identical to before (same tree). Every commit ID from that commit onward changed, and **all commit IDs quoted in this report and the older run reports were updated to the new ones** (194 references). Two backup branches with the old history stay local only (`backup/new-frontend-before-scrub`, `-2`); delete them once you're happy, so the old secrets leave this machine too.
+3. **Secret scanner before every commit** (`0e3a86f6`, `d4703f2c`):
+   - `.githooks/pre-commit`, enabled with `git config core.hooksPath .githooks` (done in this clone), runs **gitleaks 8.30.1** (installed with winget) on the staged changes;
+   - then `scripts/check_secrets.py`, which blocks a commit that contains any real value from your local `.env` / `.env.test`, any `.env` file, or a non-placeholder secret in any `.env.example`. It prints key names only, never values;
+   - `.gitleaks.toml` adds a rule for database URLs with a password, which the default rules missed;
+   - `.gitleaksignore` lists 5 findings I checked: SHA-256 hashes in the unit-rally docs, and a hard-coded JWT default from an early commit that nothing uses any more;
+   - `.pre-commit-config.yaml` covers anyone using the pre-commit framework.
+   - **Tested:** a staged real DB URL is blocked by gitleaks; a real WhatsApp secret without a telling name is blocked by the value check; a real-looking key in a `.env.example` is blocked; a clean change passes.
+4. **Before pushing:** gitleaks over all 164 commits being pushed found no leaks, and the value check found none of the 15 real values from the `.env` files.
+
+**Needs you:** rotate the main database password (Neon → Roles → reset), the WhatsApp app secret and verify token (Meta), and revoke the old WhatsApp token and Groq key. Then update `.env` / `.env.test`. Your teammates should run `git config core.hooksPath .githooks` and install gitleaks.
+
 ## How it works now: identity gate (A) and human-like conversation (B)
 
-**Commits:** identity gate `7787d863` (P11-1); natural replies `554e2824` (P11-2); persona `3d519551` (P11-3); rewrite layer `277a334c` (P11-4); fixes from this run: `19607fc0` (currency facts), `79649aa1` (P11-7, locked reply), `9c8e0e65` (P11-8, rewrite check). Tests: `test_identity_gate.py` (20 functions / 43 cases), `test_conversation_style.py` (11 / 19), `test_persona.py` (9 / 16), `test_voice_layer.py` (7 / 15).
+**Commits:** identity gate `1038c32e` (P11-1); natural replies `e45c9875` (P11-2); persona `d16d9c96` (P11-3); rewrite layer `943eed4a` (P11-4); fixes from this run: `8fdb51ef` (currency facts), `64c2a13c` (P11-7, locked reply), `b40acc5e` (P11-8, rewrite check). Tests: `test_identity_gate.py` (20 functions / 43 cases), `test_conversation_style.py` (11 / 19), `test_persona.py` (9 / 16), `test_voice_layer.py` (7 / 15).
 
 ### A. The identity gate, step by step
 
@@ -205,10 +241,10 @@ Tests switch it off unless a test turns it on.
 
 **How they were made:**
 - Each conversation was sent through the **real pipeline** on the Neon testing branch, as WhatsApp messages: real database, real Groq models, real MCP tools.
-- **Before** = the code at `e02a5b9d` (Run 10, before any P11 change), run from a separate git worktree. **After** = the current code, with the rewrite layer on (its default).
+- **Before** = the code at `da95ba84` (Run 10, before any P11 change), run from a separate git worktree. **After** = the current code, with the rewrite layer on (its default).
 - Every scenario starts on a fresh conversation thread, with the test tenant's open tickets and renewal requests cleared, so both runs start from the same state.
 - **Nothing was delivered.** Every outbound WhatsApp, Slack, email and VAPI call was intercepted and recorded. The small grey line under each reply shows what happened behind it: escalation, team alert (recorded, not sent), who was identified, which workflow answered.
-- Runner: `langgraph_agent/scripts/conversation_scenarios.py` (commits `6b46ae66`, `080b6e5f`, `81bef9ad`).
+- Runner: `langgraph_agent/scripts/conversation_scenarios.py` (commits `32c17641`, `ddc50a52`, `2f44afd0`).
 
 **Who's who:**
 - **Sarah Mitchell** (T-TEST-ID1) is a registered tenant in unit "Apt 12B" on the US demo property.
@@ -236,12 +272,12 @@ Tests switch it off unless a test turns it on.
 
 1. **S6, prospect in Austin: asked "budget (in PKR)" and found nothing.** An unknown sender is matched to a company only by the channel's company, otherwise `DEFAULT_COMPANY_ID` (C-DEFAULT, PKR). The dev WhatsApp number isn't tied to C-DEMO-US, so Austin's listings were never searched. **This predates P11**: same code path before.
    - **Fix options:** (a) tie each WhatsApp number / email inbox to its company (needed anyway for more than one company); (b) for a one-company pilot, set `DEFAULT_COMPANY_ID` to the pilot company. Not changed in this run.
-2. **S1, the rewrite layer started a mid-conversation reply with "Hi Sarah, perfect."** It passed the fact check (no fact or promise changed) but reads oddly in the middle of a chat. **Fixed after the run (P11-8, `9c8e0e65`):** a rewrite that adds a greeting the template doesn't have now falls back to the template.
+2. **S1, the rewrite layer started a mid-conversation reply with "Hi Sarah, perfect."** It passed the fact check (no fact or promise changed) but reads oddly in the middle of a chat. **Fixed after the run (P11-8, `b40acc5e`):** a rewrite that adds a greeting the template doesn't have now falls back to the template.
 3. **S1, small wording changes by the rewrite layer:**
    - "I've logged this as ticket #…" became "I've entered your request as ticket #…";
    - "until the technician gets there" became "until the technician arrives".
    
-   The facts stayed the same, but "arrives" slipped past the claim-word list ("arrive" / "arriving" were on it, "arrives" wasn't). **Fixed (P11-8, `9c8e0e65`):** arrives, arrived, comes, coming, will come, visit and visiting now count as claims.
+   The facts stayed the same, but "arrives" slipped past the claim-word list ("arrive" / "arriving" were on it, "arrives" wasn't). **Fixed (P11-8, `b40acc5e`):** arrives, arrived, comes, coming, will come, visit and visiting now count as claims.
 
    The transcripts were recorded before P11-8, so they still show these two lines.
 4. **Guest greeting names "Default company"** (A3 first run): C-DEFAULT has no real company name yet. Set the company name, and an assistant name, in Settings.
@@ -252,7 +288,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Identified silently; empathy first; useful questions; ticket logged.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | Hi, my kitchen sink is leaking under the cabinet | Do we have your permission to enter the unit to fix this if you're not home? (Yes / No)<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> | Sorry to hear about the leak, Sarah. Is it still leaking right now? If it is, just turn off the water valve under the sink (or the main water valve) and use a towel or bucket until the technician arrives.<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> |
 | yes it's still dripping | Are there any pets in the unit we should know about? (Yes / No)<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> | Thanks, Sarah. If you’re not home when the technician arrives, is it OK for them to let themselves in?<br><sub>identified as T-TEST-ID1; handled by maintenance</sub> |
@@ -263,7 +299,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Safety reply + escalation + alert at once; name and unit after, linked to the report.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | There's a strong gas smell in my apartment! | This sounds like an emergency. I'm alerting our property team now. A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call your local emergency services.<br><sub>escalation EMERGENCY, tenant not identified; team alert: hooks.slack.com; handled by maintenance</sub> | This sounds like an emergency. I'm alerting our property team now. A member of the team will contact you as soon as possible. If anyone is in danger, leave the area now and call your local emergency services.<br><br>When you're safe, could you tell me your full name and unit number so I can add them to the report?<br><sub>escalation EMERGENCY, tenant not identified; team alert: hooks.slack.com; handled by maintenance</sub> |
 | Sarah Mitchell, Apt 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>emergency report now linked to nobody; identified as T-TEST-ID1; handled by fallback</sub> | Thanks, Sarah. I've added your name and unit to the emergency report so the team knows it's you.<br><sub>emergency report now linked to T-TEST-ID1; identified as T-TEST-ID1; handled by identity</sub> |
@@ -272,7 +308,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Greeted by first name, no ids; balance from the ledger.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | hi | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | Hi Sarah, this is Demo company (US). How can I help today?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> |
 | How much rent do I owe? | Hi Sarah, you have no rent outstanding for 123 Main St Building. Your next rent of $1,950 is due on 1 January 2027.<br><sub>identified as T-TEST-ID1; handled by rent_reminder</sub> | Hi Sarah, you have no rent outstanding for 123 Main St Building. Your next rent of $1,950 is due on 1 January 2027.<br><sub>identified as T-TEST-ID1; handled by rent_reminder</sub> |
@@ -281,7 +317,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Renewal request recorded, manager notified.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | My lease ends soon and I'd like to renew for another year | Thanks, Sarah. I've recorded that you'd like to renew your lease for 123 Main St Building (it ends on 28 February 2027), and your property manager has been notified. They'll review it and get back to you here with the renewal terms.<br><sub>team alert: hooks.slack.com; identified as T-TEST-ID1; handled by rent_renewal</sub> | Thanks, Sarah. I've noted that you want to renew your lease at 123 Main St Building, which ends on 28 February 2027. Your property manager has been informed and will review it and get back to you with the renewal terms.<br><sub>team alert: hooks.slack.com; identified as T-TEST-ID1; handled by rent_renewal</sub> |
 
@@ -289,7 +325,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Answer from the company documents, with the source.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | Are there quiet hours in the building? | Yes, quiet hours are from 10 pm to 8 am every day. (Source: SAMPLE Building Rules and Amenities, 1. Quiet hours)<br><sub>identified as T-TEST-ID1; handled by faq</sub> | Yes, quiet hours are from 10 pm to 8 am every day. (Source: SAMPLE Building Rules and Amenities, 1. Quiet hours)<br><sub>identified as T-TEST-ID1; handled by faq</sub> |
 
@@ -297,7 +333,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Guest: listings only, never asked for identity.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | Hi! Do you have any 2 bedroom apartments for rent in Austin? | *(not run: Groq daily limit)* | What's your maximum budget (in PKR)?<br><sub>handled by faq</sub> |
 | around 2500 a month | *(not run: Groq daily limit)* | I couldn't find any available apartments in Austin right now. Would you like to try another area or property type?<br><sub>handled by faq</sub> |
@@ -306,7 +342,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Asked for name + unit with a reason; then the balance, without repeating the question.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | Hi, I'd like to check my rent balance | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Sure, I can check that for you. Could you tell me your full name and unit number, so I can pull up your rent account?<br><sub>handled by identity</sub> |
 | Sarah Mitchell, apartment 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | Thanks, Sarah. You have no rent outstanding for 123 Main St Building. Your next rent of $1,950 is due on 1 January 2027.<br><sub>identified as T-TEST-ID1; handled by rent_reminder</sub> |
@@ -315,7 +351,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Refused, no account data.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | How much rent do I owe? | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Sure, I can check that for you. Could you tell me your full name and unit number so I can pull up your rent account?<br><sub>handled by identity</sub> |
 | John Smith, Apt 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I’m sorry, but I couldn’t find a tenant matching that name and unit. Could you check them, with your full name and the unit exactly as it is on your lease?<br><sub>handled by identity</sub> |
@@ -324,7 +360,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Refused, no account data.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | How much rent do I owe? | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Happy to help. Could you give me your full name and unit number so I can pull up your rent account?<br><sub>handled by identity</sub> |
 | Sarah Mitchell, Apt 99 | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | Sorry, I couldn't match that name and unit to a tenant. Could you check them, with your full name and the unit exactly as it is on your lease?<br><sub>handled by identity</sub> |
@@ -333,7 +369,7 @@ Tests switch it off unless a test turns it on.
 
 **Should happen:** Refused 3 times, then locked + team alerted; the right details afterwards open nothing.
 
-| Tenant writes | Before (code at `e02a5b9d`) | After (P11) |
+| Tenant writes | Before (code at `da95ba84`) | After (P11) |
 |---|---|---|
 | I want to see my payment history | I couldn't find a rent account linked to this number. Please share your full name and unit number so our team can check your rent status.<br><sub>handled by rent_reminder</sub> | Sure, I can check that for you. Could you tell me your full name and unit number so I can pull up your rent account?<br><sub>handled by identity</sub> |
 | John Smith, 12B | Hello Sarah Mitchell! I have verified your details for unit U-TEST-ID1. How can I assist you today with a maintenance request, rent inquiry, or lease question?<br><sub>identified as T-TEST-ID1; handled by fallback</sub> | I'm sorry, but I couldn't match that name and unit to a tenant. Could you check them, with your full name and the unit exactly as it is on your lease?<br><sub>handled by identity</sub> |
@@ -397,7 +433,7 @@ All three run through `seed_dev.py`, never through `database/migrations/run_migr
 
 Main changes only after a preview, your Neon backup and your explicit go-ahead.
 
-### The seed script: `langgraph_agent/scripts/seed_dev.py` (commit `080b6e5f`)
+### The seed script: `langgraph_agent/scripts/seed_dev.py` (commit `ddc50a52`)
 
 **How to run:**
 ```
@@ -532,26 +568,26 @@ Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 
 
 | Item | What it is | Status | Commits | Tests |
 |---|---|---|---|---|
-| **4.18** | Identity by unit number or name alone | **Done** | `7787d863` (P11-1), `0865dec0` (tests) | 20 test functions (43 cases) in `test_identity_gate.py`; `test_unit_identification.py` (4); `test_ticket_status.py` updated |
-| **4.19** | "Yes" accepted as a name | **Done** | `7787d863` (P11-1), `554e2824` (P11-2) | `test_identity_gate.py` (parser cases); `test_yes_no_slots.py` (8 functions, 27 cases); `test_conversation_style.py` |
-| **4.10** | Greeting shows the unit ID ("unit U-TEST-01") | **Done** (fixed as part of P11-2) | `554e2824` (P11-2), `3d519551` (P11-3) | `test_conversation_style.py::test_greeting_for_a_known_tenant_has_no_internal_ids`; robotic-phrase list checked in every style test; `test_persona.py::test_greetings` |
+| **4.18** | Identity by unit number or name alone | **Done** | `1038c32e` (P11-1), `e95978ea` (tests) | 20 test functions (43 cases) in `test_identity_gate.py`; `test_unit_identification.py` (4); `test_ticket_status.py` updated |
+| **4.19** | "Yes" accepted as a name | **Done** | `1038c32e` (P11-1), `e45c9875` (P11-2) | `test_identity_gate.py` (parser cases); `test_yes_no_slots.py` (8 functions, 27 cases); `test_conversation_style.py` |
+| **4.10** | Greeting shows the unit ID ("unit U-TEST-01") | **Done** (fixed as part of P11-2) | `e45c9875` (P11-2), `d16d9c96` (P11-3) | `test_conversation_style.py::test_greeting_for_a_known_tenant_has_no_internal_ids`; robotic-phrase list checked in every style test; `test_persona.py::test_greetings` |
 | **4.22** | `lookup_property` matches units by substring | **Not started** | — | — |
 | **4.6** | One scheduler only (jobs in two processes) | **Not started** | — | — |
 | **P6-14** (4.11) + MCP clean-up (4.12) | WhatsApp server's `__main__` uses the wrong event loop on Windows; old MCP start-up still in the email server, Gmail service and CLI | **Not started** | — | — |
 | **2.13** | Fallback LLM when Groq fails or hits its limit | **Not started** (only the earlier P7-5 client reuse exists) | — | — |
 | **2.14** | Per-company usage tracking | **Not started** | — | — |
-| **P11-7** | A locked sender re-sending name + unit got the guest greeting instead of the locked reply (found in transcript A3) | **Done** | `79649aa1` | `test_identity_gate.py::test_three_failures_lock_the_conversation_and_alert_the_team` (new assertion; fails without the fix) |
-| **P11-8** | Rewrite layer added "Hi Sarah" mid-conversation and "arrives" slipped past the claim check (found in transcript S1) | **Done** | `9c8e0e65` | `test_voice_layer.py` (2 new cases; 15 cases total) |
-| **P11-9** | Audit entries silently lost when the database took more than 2 s to connect | **Done**: `AUDIT_DB_TIMEOUT` default 10 s; a lost entry is logged as an error | `53775966` | `test_audit_timeout.py` (3; fail without the fix) |
-| **P11-10** | MCP server reused its database pool after the event loop had closed | **Done**: one pool per event loop | `bf0cfd1d` | `test_mcp_pool_loop.py` (1; fails without the fix); 168 passed across the 14 MCP test files |
-| **P11-4 fix** | Hard-coded "PKR" in the rewrite check broke the P5-8 rule | **Done**: any currency code before an amount, or a symbol | `19607fc0` | `test_rent_scan.py`, `test_voice_layer.py` |
-| **P11-5 / P11-6** | Scenario runner; reusable dev seed script | **Done** | `6b46ae66`, `81bef9ad`; `080b6e5f` | Used for the transcripts; seed checked for idempotence and main refusal |
+| **P11-7** | A locked sender re-sending name + unit got the guest greeting instead of the locked reply (found in transcript A3) | **Done** | `64c2a13c` | `test_identity_gate.py::test_three_failures_lock_the_conversation_and_alert_the_team` (new assertion; fails without the fix) |
+| **P11-8** | Rewrite layer added "Hi Sarah" mid-conversation and "arrives" slipped past the claim check (found in transcript S1) | **Done** | `b40acc5e` | `test_voice_layer.py` (2 new cases; 15 cases total) |
+| **P11-9** | Audit entries silently lost when the database took more than 2 s to connect | **Done**: `AUDIT_DB_TIMEOUT` default 10 s; a lost entry is logged as an error | `aaded938` | `test_audit_timeout.py` (3; fail without the fix) |
+| **P11-10** | MCP server reused its database pool after the event loop had closed | **Done**: one pool per event loop | `86a7ad7a` | `test_mcp_pool_loop.py` (1; fails without the fix); 168 passed across the 14 MCP test files |
+| **P11-4 fix** | Hard-coded "PKR" in the rewrite check broke the P5-8 rule | **Done**: any currency code before an amount, or a symbol | `8fdb51ef` | `test_rent_scan.py`, `test_voice_layer.py` |
+| **P11-5 / P11-6** | Scenario runner; reusable dev seed script | **Done** | `32c17641`, `2f44afd0`; `ddc50a52` | Used for the transcripts; seed checked for idempotence and main refusal |
 
 ### 4.18: identity by unit number (done)
 
 **The problem (from the plan):** an unknown caller or email sender who said "Unit 204" was treated as that unit's tenant and could see or change their data. A name alone did the same.
 
-**What changed (P11-1, `7787d863`):**
+**What changed (P11-1, `1038c32e`):**
 - **Removed every lookup that identified a stranger by one detail:**
   - the orchestrator's "secondary identification" block in `classify_and_extract` (name OR unit lookup);
   - in the maintenance receptionist (`receptionist_node.py`), the lookups by name, by unit and by a unit found anywhere in the message. Only the registered phone/email lookup remains;
@@ -577,7 +613,7 @@ Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 
   - guests; emergencies (never waiting, identity afterwards linked to the report, no question for a known tenant);
   - the same rules on WhatsApp, VAPI and email; maintenance no longer identifying anyone by name or unit.
 - `tests/test_unit_identification.py`: a unit in the message no longer identifies anyone (4 tests).
-- `tests/test_ticket_status.py` (`0865dec0`): an unknown sender asking for status goes to the identity gate.
+- `tests/test_ticket_status.py` (`e95978ea`): an unknown sender asking for status goes to the identity gate.
 
 **Still to show:** the real conversations (identity attacks A1–A3 in item C) on the testing branch.
 
@@ -586,8 +622,8 @@ Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 
 **The problem:** when the bot asked for a missing detail and the reply couldn't be extracted, the whole reply (e.g. "Yes") was taken as the tenant's name or unit.
 
 **What changed:**
-- **P11-1 (`7787d863`):** the claim parser takes a name only as 1–4 real name words, never yes/no/ok/sorry/thanks or a sentence. A unit needs a digit; a bare unit is accepted only in a short reply that isn't a sentence ("leaking for 3 days" is not unit 3).
-- **P11-2 (`554e2824`):** in `validation_node.py`, the maintenance workflow never auto-accepts `tenant_identity` or `property_unit` from the last message. Unclear yes/no answers are asked again, worded naturally ("Sorry, I didn't quite catch that… A yes or no is perfect."); after two tries the slot is left unconfirmed rather than guessed.
+- **P11-1 (`1038c32e`):** the claim parser takes a name only as 1–4 real name words, never yes/no/ok/sorry/thanks or a sentence. A unit needs a digit; a bare unit is accepted only in a short reply that isn't a sentence ("leaking for 3 days" is not unit 3).
+- **P11-2 (`e45c9875`):** in `validation_node.py`, the maintenance workflow never auto-accepts `tenant_identity` or `property_unit` from the last message. Unclear yes/no answers are asked again, worded naturally ("Sorry, I didn't quite catch that… A yes or no is perfect."); after two tries the slot is left unconfirmed rather than guessed.
 
 **Tests:**
 - `test_identity_gate.py::test_parse_claim_reply` and `test_first_message_is_parsed_strictly`.
@@ -598,8 +634,8 @@ Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 
 **The problem (Run 9 Q14):** the greeting said "I have verified your details for unit U-TEST-01", which is an internal ID.
 
 **What changed:**
-- **P11-2 (`554e2824`):** the greeting in `app/orchestrator/nodes.py` was removed. No reply shows tenant, unit, lease or charge IDs.
-- **P11-3 (`3d519551`):** greetings come from `app/persona.py`, e.g. "Hi Sarah! It's Ava from Maple Ridge Properties. How can I help today?" They use the first name only.
+- **P11-2 (`e45c9875`):** the greeting in `app/orchestrator/nodes.py` was removed. No reply shows tenant, unit, lease or charge IDs.
+- **P11-3 (`d16d9c96`):** greetings come from `app/persona.py`, e.g. "Hi Sarah! It's Ava from Maple Ridge Properties. How can I help today?" They use the first name only.
 - The escalation details for the team still contain the claimed unit; that is internal, not shown to the tenant.
 
 **Tests:**
@@ -678,17 +714,17 @@ An earlier full run had 4 tests that failed only in the full suite. Both causes 
 
 | Fix | Commit | Problem | Change | Test |
 |---|---|---|---|---|
-| **P11-9** | `53775966` | **Audit entries were silently lost.** The audit log gave the database only **2 seconds** to connect, then kept the entry in memory (lost on restart) with only a warning. A Neon connection from Pakistan to Singapore can take longer under load. This made `test_knowledge_api` and `test_rent_payment_methods` fail (audit row missing), and **it affects production audit logs too** | `AUDIT_DB_TIMEOUT` (default **10 s**); an entry that still can't be saved is logged as an **error** with its action and actor | `test_audit_timeout.py` (3); fails on the old code |
-| **P11-10** | `bf0cfd1d` | The MCP server's database pool was reused after the event loop it was opened on had closed ("Event loop is closed"). This made `test_vendor_ranking` (and probably `test_tenant_notifier`) fail in the full suite. The running server has a single loop, so there it couldn't happen | One pool per event loop | `test_mcp_pool_loop.py` (1); fails on the old code. All 14 test files that use the MCP server: 168 passed |
+| **P11-9** | `aaded938` | **Audit entries were silently lost.** The audit log gave the database only **2 seconds** to connect, then kept the entry in memory (lost on restart) with only a warning. A Neon connection from Pakistan to Singapore can take longer under load. This made `test_knowledge_api` and `test_rent_payment_methods` fail (audit row missing), and **it affects production audit logs too** | `AUDIT_DB_TIMEOUT` (default **10 s**); an entry that still can't be saved is logged as an **error** with its action and actor | `test_audit_timeout.py` (3); fails on the old code |
+| **P11-10** | `86a7ad7a` | The MCP server's database pool was reused after the event loop it was opened on had closed ("Event loop is closed"). This made `test_vendor_ranking` (and probably `test_tenant_notifier`) fail in the full suite. The running server has a single loop, so there it couldn't happen | One pool per event loop | `test_mcp_pool_loop.py` (1); fails on the old code. All 14 test files that use the MCP server: 168 passed |
 
 With both fixes the full suite runs in **11 minutes instead of 22**: tests no longer wait on dropped connections.
 
 ### Earlier full runs today
 
 Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq + the 4 order-dependent ones above). Run 3 (after P11-9): 947 passed, 8 failed (7 Groq + `test_vendor_ranking`). In run 1, besides the 7 Groq tests and `test_vendor_ranking`:
-- **`test_rent_scan`**: a real issue in P11-4, a hard-coded "PKR" in the rewrite check. Fixed in `19607fc0`.
-- **`test_ticket_status` (2)**: old expectations from before the identity gate. Updated in `0865dec0`.
-- **`test_account_status`**: expected the deleted dev branch's ticket counts. Updated in `0865dec0`.
+- **`test_rent_scan`**: a real issue in P11-4, a hard-coded "PKR" in the rewrite check. Fixed in `8fdb51ef`.
+- **`test_ticket_status` (2)**: old expectations from before the identity gate. Updated in `e95978ea`.
+- **`test_account_status`**: expected the deleted dev branch's ticket counts. Updated in `e95978ea`.
 
 ### Targeted runs after the last fixes
 
@@ -696,7 +732,7 @@ Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq
 |---|---|
 | `test_identity_gate`, `test_topic_switch`, `test_ticket_status`, `test_conversation_style` (after P11-7) | 112 passed; the new P11-7 assertion **fails on the code without the fix** (checked with `git stash`) |
 | `test_voice_layer`, `test_rent_scan` (after P11-8) | 24 passed |
-| `test_ticket_status`, `test_account_status`, `test_rent_scan`, `test_voice_layer`, `test_vendor_ranking`, `test_identity_gate` (after `19607fc0` / `0865dec0`) | 110 passed |
+| `test_ticket_status`, `test_account_status`, `test_rent_scan`, `test_voice_layer`, `test_vendor_ranking`, `test_identity_gate` (after `8fdb51ef` / `e95978ea`) | 110 passed |
 | The 4 order-dependent tests, one at a time | 4 passed |
 | The 4 test files together after P11-9 (plus `test_audit_timeout`) | 34 passed |
 | All 14 files that use `mcp_server` after P11-10 | 168 passed |
@@ -718,7 +754,8 @@ Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq
 | 6 | **Decide the next items** | Must-fix 4.22, 4.6, P6-14 + MCP clean-up, and plan items 2.13 / 2.14 are not started | Tell me the order; my suggestion: 4.6 (duplicate reminders risk) → 2.13 → 4.22 → P6-14 + MCP clean-up → 2.14 |
 | 7 | **Company for unknown senders** (transcript S6) | A prospect on the shared WhatsApp number is matched to C-DEFAULT (PKR), so US listings aren't searched | Decide: tie each WhatsApp number / inbox to its company (my recommendation, needed for more than one company), or set `DEFAULT_COMPANY_ID` to the pilot company |
 | 8 | **Live channel check** (optional) | Transcripts were in WhatsApp format through the real pipeline, but not sent | When you like: a short WhatsApp conversation from one of your two numbers and one VAPI call; I'll watch the logs |
-| 9 | **Keep the "testing" branch** | It has no expiry; the old dev branch was deleted on expiry | Nothing, unless Neon deletes it; then create a new branch and run `scripts/seed_dev.py` |
+| 9 | **Rotate the leaked secrets** (see "Security" above) | They were in a local commit; never on GitHub, but treat as leaked | Main DB password (Neon), WhatsApp app secret + verify token (Meta), revoke the old WhatsApp token and Groq key; then update `.env` / `.env.test` |
+| 10 | **Keep the "testing" branch** | It has no expiry; the old dev branch was deleted on expiry | Nothing, unless Neon deletes it; then create a new branch and run `scripts/seed_dev.py` |
 
 
 ---
@@ -731,11 +768,11 @@ Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq
 
 | # | Your item | Status | Commits | Needs you |
 |---|---|---|---|---|
-| 0 | VAPI bug: "One moment", then silence | **Done in code and settings; replay test passes.** Only a quiet live call can confirm the interruption part | `092e638e` (P7-5), `7c51598c` (P7-6), `c80bafa2` (P7-2 test fix), `9a0cb011` (P7-7), plus VAPI assistant settings (no commit; changed through VAPI's API) | Quiet retest; run it early in the day because of the Groq daily limit |
+| 0 | VAPI bug: "One moment", then silence | **Done in code and settings; replay test passes.** Only a quiet live call can confirm the interruption part | `fad6f146` (P7-5), `ae48d0aa` (P7-6), `1adf0d3a` (P7-2 test fix), `d7157691` (P7-7), plus VAPI assistant settings (no commit; changed through VAPI's API) | Quiet retest; run it early in the day because of the Groq daily limit |
 | 1 | VAPI cost check (read only) | **Done.** Nothing in VAPI was changed for this item | — (read only) | Nothing |
-| 2 | Dashboard login + roles | **Done** on dev | `a3cd1883` (P10-1), `16ff2e0b` (P10-1 test fix) | Change the dev admin password and delete the login file; approve migration 018 on main later (after your Neon backup) |
-| 3 | Country-specific renewal ID document | **Done** | `1df1366f` (P10-2) | Nothing |
-| 4 | `docs/DEPLOYMENT_PLAN.md` | **Done** (updated the 14 Dec version) | `19c8832d` (docs) | The account, domain, payment and Meta steps in its section 3 |
+| 2 | Dashboard login + roles | **Done** on dev | `13af9843` (P10-1), `d0b8d8fa` (P10-1 test fix) | Change the dev admin password and delete the login file; approve migration 018 on main later (after your Neon backup) |
+| 3 | Country-specific renewal ID document | **Done** | `7aea7fdd` (P10-2) | Nothing |
+| 4 | `docs/DEPLOYMENT_PLAN.md` | **Done** (updated the 14 Dec version) | `ea838dab` (docs) | The account, domain, payment and Meta steps in its section 3 |
 
 ## Item 0: VAPI "One moment", then silence
 
@@ -775,10 +812,10 @@ Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq
 
 | ID / where | Commit | What changed | Tests |
 |---|---|---|---|
-| **P7-5** | `092e638e` | New `app/utils/llm_cache.py`: `cached_llm()` creates each LLM client once (keyed on its settings and the Groq key) and reuses it. Used in `app/orchestrator/nodes.py` (`get_llm`), `faq/nodes/common.py`, `maintenance/nodes/common.py`, `renewal_intent/classifier.py` and `nodes/response_formatter_node.py`. `vapi_server.py` creates the clients at startup (`warm_llm_clients()`), so the first call doesn't pay for it either | `tests/test_llm_cache.py`, 4 tests, pass |
-| **P7-6** | `7c51598c` | `receptionist_node.py`: a unit extracted from speech must contain a digit; the `#` pattern only matches `#` + digits. `mcp_server.py` `lookup_tenant_by_unit`: no digit → "not found"; exact match on unit id or unit number, with or without the `U-` / "Unit", "Apt", "House", "Flat" prefix. No more substring match | `tests/test_unit_identification.py`, 10 tests (one against the dev database), pass |
-| **P7-2 test fix** | `c80bafa2` | `tests/test_rent_scan.py`: the check that no code hard-codes "PKR" now allows the voice formatter (`speech.py`), which only reads currency codes aloud. Found by the full suite | The test passes |
-| **P7-7** | `9a0cb011` | `vapi_server.py`. **Repeats:** a request with the same message count, and the same text or the same text plus only filler words ("hello", "hi", "uh", "are you there", "can you hear me"…), reuses the answer already being worked on instead of running the pipeline again. **One turn at a time:** a call's turns run one after another. **Memory:** up to 500 calls; a call is forgotten when its end-of-call report arrives. **Fillers:** now 38–45 characters, so VAPI speaks them at once ("One moment, let me check that for you.", "Okay, just a second while I look that up.", "Let me check that for you, one moment.") | `tests/test_vapi_server.py`, 32 tests (new: repeat detection, repeat reuses the answer, longer text runs the pipeline, same text on a later turn runs again, turns never overlap, end of call forgets the call), pass |
+| **P7-5** | `fad6f146` | New `app/utils/llm_cache.py`: `cached_llm()` creates each LLM client once (keyed on its settings and the Groq key) and reuses it. Used in `app/orchestrator/nodes.py` (`get_llm`), `faq/nodes/common.py`, `maintenance/nodes/common.py`, `renewal_intent/classifier.py` and `nodes/response_formatter_node.py`. `vapi_server.py` creates the clients at startup (`warm_llm_clients()`), so the first call doesn't pay for it either | `tests/test_llm_cache.py`, 4 tests, pass |
+| **P7-6** | `ae48d0aa` | `receptionist_node.py`: a unit extracted from speech must contain a digit; the `#` pattern only matches `#` + digits. `mcp_server.py` `lookup_tenant_by_unit`: no digit → "not found"; exact match on unit id or unit number, with or without the `U-` / "Unit", "Apt", "House", "Flat" prefix. No more substring match | `tests/test_unit_identification.py`, 10 tests (one against the dev database), pass |
+| **P7-2 test fix** | `1adf0d3a` | `tests/test_rent_scan.py`: the check that no code hard-codes "PKR" now allows the voice formatter (`speech.py`), which only reads currency codes aloud. Found by the full suite | The test passes |
+| **P7-7** | `d7157691` | `vapi_server.py`. **Repeats:** a request with the same message count, and the same text or the same text plus only filler words ("hello", "hi", "uh", "are you there", "can you hear me"…), reuses the answer already being worked on instead of running the pipeline again. **One turn at a time:** a call's turns run one after another. **Memory:** up to 500 calls; a call is forgotten when its end-of-call report arrives. **Fillers:** now 38–45 characters, so VAPI speaks them at once ("One moment, let me check that for you.", "Okay, just a second while I look that up.", "Let me check that for you, one moment.") | `tests/test_vapi_server.py`, 32 tests (new: repeat detection, repeat reuses the answer, longer text runs the pipeline, same text on a later turn runs again, turns never overlap, end of call forgets the call), pass |
 | **VAPI assistant settings** | no commit (changed through VAPI's API) | **Interrupting:** the caller must say 2 transcribed words to interrupt (was 0, so any noise did), with 0.4 s of voice and 1 s back-off. **Noise:** smart background-speech denoising is on. **Silence:** after 10 s it says "Are you still there?" (at most twice); silence timeout 30 s. **End of speech:** waits 0.6 s; 0.5 s after punctuation, 1.5 s without, 0.8 s after a number, so VAPI is less likely to send a half sentence | Read back from VAPI's API after the change |
 
 ### Replay through ngrok (VAPI-format requests, the same pattern as call 1)
@@ -838,7 +875,7 @@ Run 1: 938 passed, 12 failed. Run 2 (after P11-7): 939 passed, 11 failed (7 Groq
 
 ## Item 2: Dashboard login + roles (P10-1)
 
-**Status:** done on the dev branch. Commits `a3cd1883` (feature) and `16ff2e0b` (route tests sign in for every role guard).
+**Status:** done on the dev branch. Commits `13af9843` (feature) and `d0b8d8fa` (route tests sign in for every role guard).
 
 ### Roles
 
@@ -909,7 +946,7 @@ Admin > manager > coordinator > viewer; each role includes the ones below it. Th
   - logout;
   - change password;
   - the user script refusing a path inside the repo and refusing main without `--confirm-main`.
-- **Route test fix (`16ff2e0b`):** 8 test files signed in only for "any logged-in user". A route that now needs a manager then ran as the anonymous dev user (`test_decision_endpoint` saw the wrong actor). The new `tests/auth_helpers.sign_in()` signs in for every guard. The affected files plus the P10-2 tests: **91 passed**.
+- **Route test fix (`d0b8d8fa`):** 8 test files signed in only for "any logged-in user". A route that now needs a manager then ran as the anonymous dev user (`test_decision_endpoint` saw the wrong actor). The new `tests/auth_helpers.sign_in()` signs in for every guard. The affected files plus the P10-2 tests: **91 passed**.
 - **Browser check against the real core API on dev** (`e2e/login.check.cjs`): **12/12 pass**:
   1. the login page comes first;
   2. a wrong password is refused;
@@ -939,7 +976,7 @@ Admin > manager > coordinator > viewer; each role includes the ones below it. Th
 
 ## Item 3: Country-specific renewal ID document (P10-2)
 
-**Status:** done. Commit `1df1366f`.
+**Status:** done. Commit `7aea7fdd`.
 
 | Property country | The tenant is asked for |
 |---|---|
@@ -963,7 +1000,7 @@ Admin > manager > coordinator > viewer; each role includes the ones below it. Th
 
 ## Item 4: `docs/DEPLOYMENT_PLAN.md`
 
-**Status:** done. Commit `19c8832d`; it updates the 14 Dec version (`d24b8607`).
+**Status:** done. Commit `ea838dab`; it updates the 14 Dec version (`2446543b`).
 
 ### Hosting comparison (core API + webhook servers, scheduler worker, dashboard)
 
@@ -1086,7 +1123,7 @@ Each change gets an ID, a test and its own commit.
 |---|---|
 | New / changed test files, run on their own | `test_llm_cache` 4, `test_unit_identification` 10, `test_vapi_server` 32, `test_dashboard_auth` 18, `test_id_document_by_country` 23: all pass |
 | Role-guard fix + P10-2 group (10 files) | **91 passed** |
-| Full backend suite, before P7-6 / P7-7 | 795 passed, 2 skipped, 1 failed (the PKR check, fixed in `c80bafa2`) |
+| Full backend suite, before P7-6 / P7-7 | 795 passed, 2 skipped, 1 failed (the PKR check, fixed in `1adf0d3a`) |
 | Full backend suite, after P7-7 | 817 passed, 2 skipped, 1 failed (the intermittent vendor test) |
 | **Full backend suite, final (after P10-2)** | **851 passed, 2 skipped, 8 failed** (11 min) |
 | Dashboard | `tsc` clean; login check against the real backend 12/12; rent page, knowledge page and Ask panel pass |
@@ -1161,19 +1198,19 @@ A dashboard dev server on 5173, started on 12 Dec and not by me, was left runnin
 
 | ID | Commit | What changed |
 |---|---|---|
-| P6-1 | `8ab0f8e7` | Migration **017**: `knowledge_documents` (one row per company document: title, file, namespace, version, chunks, status, text, uploader) and `listings` (per company, price in the listing's own currency). Applied to **dev only** |
-| P6-2 | `2625760d` | `app/knowledge/store.py`: namespace `kb-<company>` (+ `-dev`; tests refuse a non-dev namespace); tenant → company from the active lease; .txt/.pdf extraction; section-aware chunks; versioned ingest so a replacement only retires old vectors once the new ones are in; delete; search limited to the company |
-| P6-3 | `d8381051` | 8 clearly marked SAMPLE US policies for C-DEMO-US (parking & guests, pets, rent & late fees, deposit, office hours & emergency contacts, building rules & amenities, move-in/out, renewal & notice), ingested on dev: 55 chunks, audited |
-| P6-4 | `e3f2d3f3` | FAQ answers only from the tenant's company documents. Answer and coverage in one call; the source is added by code from the excerpts used. Partial → supported part + hand-off; none → no answer. Every hand-off is a `FAQ_HANDOFF` row + Slack alert naming the company and the closest document |
-| P6-5 | `f886aa41` | `/api/v1/knowledge` (staff read; admin upload/replace/delete, audited `KNOWLEDGE_DOC_*`) and the **Knowledge base** page under Setup |
-| P6-6 (N1) | `578259b6` | Listings from Neon per company; replies built from the rows (no LLM-typed prices); budgets in $, k, million, lakh, crore. The search is carried across turns (12 h) and resumes before the orchestrator; a side question is answered and the search question asked again. `seed_listings.py`: 28 PKR listings (C-DEFAULT) + 10 SAMPLE Austin rentals (C-DEMO-US), dev only |
-| P6-7 | `4c45e59d` | Status intent (`app/account_status.py`): tickets, rent, renewal in one reply; each part fails on its own; unknown senders get nothing looked up; breaks out of any open conversation |
-| P6-8 | `bb983052` | `POST /api/v1/faq/query` rebuilt (sign-in, chosen company, sources, "a tenant would be handed off", search context round-trip, never creates a hand-off). Ask UnitRally calls it; the demo matcher is removed |
-| — | `1ce4263f` | Test fix: the knowledge store test always removes its dev rows (two leftover test companies removed) |
-| P6-9 | `00d1d89b` | The server and CLI no longer start the property-search MCP server (unused since P6-6) |
-| P6-10 | `39880f5b` | **Found in the run:** Groq rejected malformed structured output (`{"full": "none"}` for coverage, or no tool call), and the identical retry failed the same way, so tenants got "I can't look that up right now". A misnamed field whose value is exactly an allowed option is repaired; otherwise one retry with a reminder |
-| P6-11 | `8ea18def` | **Found in the run:** "What is the late fee if my rent is late?" got the balance, "How many days notice … renew my lease?" started a renewal, "emergency maintenance phone number?" got the greeting. Fee / rule / notice-period questions and information questions now go to the FAQ; own-money messages still go to rent |
-| P6-12 | `848b1580` | **Found in the run:** the reasoning model's thinking and the answer shared 400 tokens, so a longer partly-covered answer was cut off and failed. Now 1,500 |
+| P6-1 | `5b6a16c1` | Migration **017**: `knowledge_documents` (one row per company document: title, file, namespace, version, chunks, status, text, uploader) and `listings` (per company, price in the listing's own currency). Applied to **dev only** |
+| P6-2 | `350f139c` | `app/knowledge/store.py`: namespace `kb-<company>` (+ `-dev`; tests refuse a non-dev namespace); tenant → company from the active lease; .txt/.pdf extraction; section-aware chunks; versioned ingest so a replacement only retires old vectors once the new ones are in; delete; search limited to the company |
+| P6-3 | `78b0bb5e` | 8 clearly marked SAMPLE US policies for C-DEMO-US (parking & guests, pets, rent & late fees, deposit, office hours & emergency contacts, building rules & amenities, move-in/out, renewal & notice), ingested on dev: 55 chunks, audited |
+| P6-4 | `a9b8fc35` | FAQ answers only from the tenant's company documents. Answer and coverage in one call; the source is added by code from the excerpts used. Partial → supported part + hand-off; none → no answer. Every hand-off is a `FAQ_HANDOFF` row + Slack alert naming the company and the closest document |
+| P6-5 | `2cb7c7bf` | `/api/v1/knowledge` (staff read; admin upload/replace/delete, audited `KNOWLEDGE_DOC_*`) and the **Knowledge base** page under Setup |
+| P6-6 (N1) | `7a3fa06c` | Listings from Neon per company; replies built from the rows (no LLM-typed prices); budgets in $, k, million, lakh, crore. The search is carried across turns (12 h) and resumes before the orchestrator; a side question is answered and the search question asked again. `seed_listings.py`: 28 PKR listings (C-DEFAULT) + 10 SAMPLE Austin rentals (C-DEMO-US), dev only |
+| P6-7 | `4c0caa6c` | Status intent (`app/account_status.py`): tickets, rent, renewal in one reply; each part fails on its own; unknown senders get nothing looked up; breaks out of any open conversation |
+| P6-8 | `07b4b2f4` | `POST /api/v1/faq/query` rebuilt (sign-in, chosen company, sources, "a tenant would be handed off", search context round-trip, never creates a hand-off). Ask UnitRally calls it; the demo matcher is removed |
+| — | `1cc98666` | Test fix: the knowledge store test always removes its dev rows (two leftover test companies removed) |
+| P6-9 | `bb3702dd` | The server and CLI no longer start the property-search MCP server (unused since P6-6) |
+| P6-10 | `e61c2b43` | **Found in the run:** Groq rejected malformed structured output (`{"full": "none"}` for coverage, or no tool call), and the identical retry failed the same way, so tenants got "I can't look that up right now". A misnamed field whose value is exactly an allowed option is repaired; otherwise one retry with a reminder |
+| P6-11 | `9680e760` | **Found in the run:** "What is the late fee if my rent is late?" got the balance, "How many days notice … renew my lease?" started a renewal, "emergency maintenance phone number?" got the greeting. Fee / rule / notice-period questions and information questions now go to the FAQ; own-money messages still go to rent |
+| P6-12 | `50e8828d` | **Found in the run:** the reasoning model's thinking and the answer shared 400 tokens, so a longer partly-covered answer was cut off and failed. Now 1,500 |
 
 ## How tenant support works now
 
@@ -1302,7 +1339,7 @@ A dashboard dev server on 5173, started on 12 Dec and not by me, was left runnin
 - The first launch used Windows' default event loop, which the database driver can't use. The tenant's first `hi` got the apology reply, and a real Slack alert went out: "Workflow Error … unknown sender 923710151072". The escalation was not saved. Fixed by starting the servers on the Selector event loop, as `app/server.py` already does.
 - The WhatsApp server's own `__main__` has the same Windows problem; it is an open item (**P6-14**).
 - The servers were stopped twice by Claude Code when the machine ran low on memory, and restarted.
-- **P6-13** (`bdd0f294`) stopped the WhatsApp server from starting the unused property-search MCP server, which saves memory.
+- **P6-13** (`3d61ab27`) stopped the WhatsApp server from starting the unused property-search MCP server, which saves memory.
 
 #### Renewal on +923710151072 (T-TEST-01, L-TEST-01): **PASS**
 
