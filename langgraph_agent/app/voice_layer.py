@@ -27,7 +27,7 @@ MIN_CHARS = 40
 SKIP_DEPARTMENTS = {"faq"}
 
 _FACT_RES = [
-    re.compile(r"\b(?:PKR|USD|GBP|EUR|AED|INR|Rs\.?)\b|[$£€]"),               # currency
+    re.compile(r"\b[A-Z]{3}(?=\s?\d)|\bRs\.?|[$£€₹¥]"),                       # currency: a code before an amount, or a symbol
     re.compile(r"https?://\S+|www\.\S+"),                                     # links
     re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b"),                               # emails
     re.compile(r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December|"
