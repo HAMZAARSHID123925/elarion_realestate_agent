@@ -233,6 +233,7 @@ async def test_three_failures_lock_the_conversation_and_alert_the_team(run):
     # locked: even the right details open nothing, and the team isn't alerted twice
     t = await run.turn("Sarah Mitchell, Apt 12B")
     assert run.seen == []
+    assert t.reply == identity.LOCKED_REPLY and not t.escalation   # said again, not a guest greeting
     t = await run.turn("How much rent do I owe?")
     assert t.reply == identity.LOCKED_REPLY and run.seen == [] and not t.escalation
 

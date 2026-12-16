@@ -84,7 +84,8 @@ def entry_router(state: PipelineState) -> str:
     # P11-1: the answer to "your full name and unit number?" goes to the identity gate
     # (an emergency never waits for it).
     pending = state.get("pending_identity") or {}
-    if pending.get("asked"):
+    locked = (state.get("user_profile") or {}).get("identity_locked")
+    if pending.get("asked") or locked:   # a locked sender re-sending details gets the locked reply again
         from app.identity import looks_like_claim
         req = state.get("request")
         text = req.raw_text if req else ""
