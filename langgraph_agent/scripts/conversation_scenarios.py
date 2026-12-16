@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(AGENT))
 import safety_guard  # noqa: E402
 
 safety_guard.install()
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # replies can hold characters cp1252 lacks
 assert os.environ.get("ELARION_TEST_BRANCH_GUARD") == "1", "not on the dev branch"
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
