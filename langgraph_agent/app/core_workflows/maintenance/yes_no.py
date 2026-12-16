@@ -24,10 +24,10 @@ _YES = {
     "pets_present": r"\b(yes|yeah|yep|yup|dogs?|cats?|puppy|kitten|parrots?|birds?|rabbits?|fish|hamsters?|i have (a |an |one |two )?\w+|we have|ji|haan|han)\b",
 }
 
-REASK_PROMPTS = {
-    "permission_to_enter": ("Sorry, I need a clear answer to that one. May our technician enter your unit to "
-                            "do the repair if you're not home? Please reply Yes or No."),
-    "pets_present": "Sorry, I need a clear answer to that one. Are there any pets in the unit? Please reply Yes or No.",
+REASK_PROMPTS = {  # P11-2: warmer wording
+    "permission_to_enter": ("Sorry, I didn't quite catch that. Is it OK for the technician to let themselves in "
+                            "if you're not home? A yes or no is perfect."),
+    "pets_present": "Sorry, I didn't quite catch that. Are there any pets at home? A yes or no is perfect.",
 }
 
 

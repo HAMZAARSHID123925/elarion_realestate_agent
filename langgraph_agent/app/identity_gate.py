@@ -63,7 +63,11 @@ async def identity_gate(state: PipelineState) -> Command[Destination]:
     if not (name and unit and identity.is_full_name(name)):
         if pending.get("after_emergency") and not (name or unit):
             return _reply(identity.EMERGENCY_IDENTITY_ASK, profile, pending)
-        return _reply(identity.identity_question(department, name, unit), profile, pending)
+        question = identity.identity_question(department, name, unit)
+        if not answering:   # first reply: respond to what they said, then ask why we need it
+            lead = identity.lead_in(department, text, f"{request.user_id}:{text}")
+            question = f"{lead} {question}".strip()
+        return _reply(question, profile, pending)
 
     tenant = await identity.verify_claim(name, unit)
     if tenant is None:

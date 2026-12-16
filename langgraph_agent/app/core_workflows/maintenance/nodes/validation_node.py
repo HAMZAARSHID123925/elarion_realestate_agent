@@ -3,6 +3,7 @@ from typing import Dict, Any
 
 from app.core_workflows.maintenance.state import MaintenanceState
 from app.core_workflows.maintenance.yes_no import MAX_REASKS, REASK_PROMPTS, UNCONFIRMED, YES_NO_SLOTS
+from app.core_workflows.maintenance import conversation
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,15 @@ SLOT_PROMPTS = {
     "permission_to_enter": "Do we have your permission to enter the unit to fix this if you're not home? (Yes / No)",
     "pets_present": "Are there any pets in the unit we should know about? (Yes / No)"
 }
+
+
+def _ask(slot: str, state: MaintenanceState, first: bool = False) -> str:
+    """P11-2: the natural question for `slot` (SLOT_PROMPTS stay as the plain fallback)."""
+    try:
+        seed = f"{state.get('user_id') or ''}:{conversation._first_tenant_text(state)}"
+        return conversation.question_for(slot, state, seed, first)
+    except Exception:
+        return SLOT_PROMPTS.get(slot, f"Please provide {slot}.")
 
 
 async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
@@ -62,8 +72,12 @@ async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
         next_prompt_slot = remaining_missing[0] if remaining_missing else None
         out = {next_slot: UNCONFIRMED, "missing_slots": remaining_missing, "last_asked_slot": next_prompt_slot}
         if next_prompt_slot:
-            out["final_response"] = SLOT_PROMPTS.get(next_prompt_slot, f"Please provide {next_prompt_slot}.")
+            out["final_response"] = _ask(next_prompt_slot, state)
         return out
+
+    # P11-1 / 4.19: a name or unit is never taken from whatever the tenant last said.
+    if is_repeated_question and next_slot in ("tenant_identity", "property_unit"):
+        return {"final_response": _ask(next_slot, state), "last_asked_slot": next_slot}
 
     if is_repeated_question and latest_human_msg and len(latest_human_msg) >= 1:
         logger.info(
@@ -115,11 +129,11 @@ async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
             "last_asked_slot": next_prompt_slot,
         }
         if next_prompt_slot:
-            response_dict["final_response"] = SLOT_PROMPTS.get(next_prompt_slot, f"Please provide {next_prompt_slot}.")
+            response_dict["final_response"] = _ask(next_prompt_slot, state)
         return response_dict
 
     # Normal path: ask the user for the first missing slot
-    next_question = SLOT_PROMPTS.get(next_slot, f"Please provide {next_slot}.")
+    next_question = _ask(next_slot, state, first=conversation.is_first_reply(state))
     logger.info(f"validation_node: Asking for missing slot '{next_slot}'")
     return {
         "final_response": next_question,

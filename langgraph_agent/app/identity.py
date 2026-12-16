@@ -191,6 +191,20 @@ def identity_question(department: Optional[str], name: Optional[str] = None, uni
     return f"Could you tell me your full name and unit number, {why}?"
 
 
+def lead_in(department: Optional[str], text: str, seed: str) -> str:
+    """P11-2: the first line answers what they said, before asking who they are."""
+    from app.core_workflows.maintenance.conversation import acknowledge, pick
+    if department == "maintenance":
+        return acknowledge(text, seed)
+    if department == "rent_reminder":
+        return pick(["Happy to check that for you.", "Sure, I can check that for you."], seed)
+    if department == "rent_renewal":
+        return pick(["Happy to help with your lease.", "Of course, I can help with your renewal."], seed)
+    if department == "ticket_status":
+        return pick(["Sure, let me look that up.", "Of course, I'll check on that."], seed)
+    return ""
+
+
 MISMATCH_REPLY = (
     "Sorry, I couldn't match that name and unit to a tenant. Could you check them, with your full name "
     "and the unit exactly as it is on your lease?"

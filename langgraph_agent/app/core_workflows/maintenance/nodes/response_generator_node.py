@@ -1,7 +1,8 @@
 from typing import Dict, Any
 
 from app.core_workflows.maintenance.state import MaintenanceState
-from app.core_workflows.maintenance.replies import duplicate_reply
+from app.core_workflows.maintenance import conversation
+from app.core_workflows.maintenance.replies import duplicate_reply, is_voice
 
 
 async def response_generator_node(state: MaintenanceState) -> Dict[str, Any]:
@@ -40,26 +41,24 @@ async def response_generator_node(state: MaintenanceState) -> Dict[str, Any]:
             )
         }
 
+    # P11-2: a person's confirmation -- the ticket number and what really happens next.
     assignment_status = state.get("assignment_status")
     vendor = state.get("vendor_candidate") or {}
     ticket_id = state.get("created_ticket_id")
-    ref = f" as ticket #{ticket_id}" if ticket_id else ""
+    name = conversation._first_name(state.get("tenant_identity"))
+    thanks = f"Thanks, {name}." if name else "Thanks."
+    logged = f"I've logged this as ticket #{ticket_id}" if ticket_id else "I've logged your request"
+    voice = is_voice(state.get("channel"))
 
     if assignment_status == "ASSIGNED":
-        return {
-            "final_response": (
-                f"Thank you. Your maintenance request has been logged{ref} and assigned to "
-                f"{vendor.get('name', 'a technician')}. We'll message you with any updates."
-            )
-        }
+        tech = vendor.get("name", "a technician")
+        if voice:
+            return {"final_response": f"{thanks} {logged}, and it's assigned to {tech}. We'll message you with updates."}
+        return {"final_response": f"{thanks} {logged}, and it's assigned to {tech}. We'll message you here with any updates."}
     if assignment_status == "NEEDS_MANUAL_ASSIGNMENT":
-        return {
-            "final_response": (
-                f"Thank you. Your maintenance request has been logged{ref}. It's on our "
-                "maintenance board for a coordinator to assign a technician, and we'll "
-                "message you when that happens."
-            )
-        }
-    return {
-        "final_response": f"Thank you. Your maintenance request has been logged{ref}."
-    }
+        if voice:
+            return {"final_response": (f"{thanks} {logged}. It's on our maintenance board, and a coordinator will "
+                                       "assign a technician. We'll message you when that's done.")}
+        return {"final_response": (f"{thanks} {logged}. It's on our maintenance board for a coordinator to assign "
+                                   "a technician, and I'll message you here as soon as that's done.")}
+    return {"final_response": f"{thanks} {logged}."}

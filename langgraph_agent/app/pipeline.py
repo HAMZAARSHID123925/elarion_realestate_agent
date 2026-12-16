@@ -404,7 +404,18 @@ async def handle_request_detailed(
 
     awaiting_approval = "__interrupt__" in result or bool(result.get("held_for_approval"))
     if "__interrupt__" in result:
-        final_resp = "I have submitted your request for review. I will notify you as soon as it's approved."
+        # P11-2: say what happened in plain words, with the ticket number.
+        value = next((getattr(i, "value", None) for i in result.get("__interrupt__") or ()), None) or {}
+        ticket = value.get("ticket_id") if isinstance(value, dict) else None
+        first = None
+        try:
+            from app.identity import first_name
+            first = first_name(result.get("user_profile"))
+        except Exception:
+            pass
+        final_resp = (f"Thanks{', ' + first if first else ''}. I've logged this"
+                      f"{' as ticket #' + ticket if ticket else ''}. Our maintenance coordinator is approving a "
+                      "technician now, and I'll message you as soon as that's done.")
     else:
         final_resp = result.get("final_response") or "I'm sorry, something went wrong. Please try again."
 

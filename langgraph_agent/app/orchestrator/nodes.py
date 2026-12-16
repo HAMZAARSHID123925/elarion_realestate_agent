@@ -394,11 +394,14 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
             action_taken = "needs_human_review"
             response_msg = "unknown_user_self_id"  # fallback_node will override this
         else:
-            name = user_profile.get("name") or "there"
-            unit = user_profile.get("unit_id") or ""
-            unit_str = f" for unit {unit}" if unit else ""
+            # P11-2: no "I have verified your details for unit U-..." -- a greeting, no internal ids.
+            from app.identity import first_name
+            from app.core_workflows.maintenance.conversation import pick
+            first = first_name(user_profile)
+            hi = f"Hi {first}!" if first else "Hi!"
             action_taken = "general_inquiry"
-            response_msg = f"Hello {name}! I have verified your details{unit_str}. How can I assist you today with a maintenance request, rent inquiry, or lease question?"
+            response_msg = pick([f"{hi} How can I help today?", f"{hi} What can I do for you?",
+                                 f"{hi} How can I help?"], state["request"].user_id or "")
 
     # If the user sent empty text, override
     if not state["request"].raw_text.strip():

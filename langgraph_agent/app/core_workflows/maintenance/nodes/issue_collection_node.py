@@ -136,6 +136,20 @@ Output ONLY the JSON object."""
                 # LLM read the whole sentence, keep its clear yes/no
                 updates[slot] = llm_value
 
+        # P11-2: on the first message the urgency comes from asking the right question
+        # ("is it still leaking?"), not from the LLM's guess -- unless the tenant said so.
+        if not state.get("last_asked_slot") and not state.get("urgency") and not any(
+                k in latest_lower for k in ["urgent", "emergency", "asap", "immediately", "right now", "flood"]):
+            updates.pop("urgency", None)
+
+        # P11-2: the urgency question is now "is it still leaking?" and the like;
+        # its answer sets the urgency (conversation.urgency_from_check).
+        if active_question == "urgency" and latest_lower:
+            from app.core_workflows.maintenance import conversation
+            first_text = next((m.content for m in messages if getattr(m, "type", None) == "human"), latest_msg)
+            kind = conversation.check_kind(updates.get("issue_category") or state.get("issue_category"), first_text)
+            updates["urgency"] = conversation.urgency_from_check(kind, latest_msg)
+
         # 4. Urgency heuristic
         # Canonical urgency labels (low/medium/high/emergency) -- LLM may say "High"/"urgent".
         if updates.get("urgency") is not None:
