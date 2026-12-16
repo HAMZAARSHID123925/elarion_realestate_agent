@@ -24,6 +24,19 @@ Newest run first. Runs 2–8 are in their own files (listed at the end).
 | — | Must-fix 4.22, 4.6, P6-14 + MCP clean-up (4.11/4.12); plan items 2.13 (fallback LLM) and 2.14 (usage tracking) | **Not started** (details below) | — | Billing for the Groq paid tier (2.13) when you're ready |
 | — | Rebuild the dev environment on the new "testing" branch | **Done**: migrations 017/018/019 applied, all test data re-seeded with a reusable script | `080b6e5f` (P11-6) | Change the dev admin password and delete the login file; approve 017/018/019 on main later |
 
+### Still to run once Groq is available again
+
+gpt-oss-120b (Groq free tier, 100 requests a day) had **5 requests left** at the last check. Nothing is running now, and no run hit a 429: the runs were spaced out to stay inside the limit.
+
+| What | Why it waits | How to run it |
+|---|---|---|
+| **"Before" S6** (prospect asking for a 2-bedroom in Austin) | About 4 LLM calls on the old code; not enough quota left | Old-code worktree at `e02a5b9d` + `SCENARIOS=S6 scripts/conversation_scenarios.py` |
+| `test_faq_api` (2 tests) | Live LLM answers | `pytest tests/test_faq_api.py` |
+| `test_faq_grounded` (4 tests) | Live LLM answers from the SAMPLE documents | `pytest tests/test_faq_grounded.py` |
+| `test_property_search_context` (1 test) | Live LLM, 3-turn property search | `pytest tests/test_property_search_context.py` |
+
+**All other scenarios are complete:** all 10 "after" transcripts (A3 re-run after fix P11-7) and 9 of 10 "before" transcripts.
+
 ## How it works now: identity gate (A) and human-like conversation (B)
 
 **Commits:** identity gate `7787d863` (P11-1); natural replies `554e2824` (P11-2); persona `3d519551` (P11-3); rewrite layer `277a334c` (P11-4); fixes from this run: `19607fc0` (currency facts), `79649aa1` (P11-7, locked reply), `9c8e0e65` (P11-8, rewrite check). Tests: `test_identity_gate.py` (20 functions / 43 cases), `test_conversation_style.py` (11 / 19), `test_persona.py` (9 / 16), `test_voice_layer.py` (7 / 15).
