@@ -33,6 +33,16 @@ def get_db_url() -> Optional[str]:
     return os.getenv("DATABASE_URL")
 
 
+def audit_connect_timeout() -> float:
+    """Seconds to wait for the database before an audit entry falls back to memory.
+    Was 2 s: a Neon connection from Pakistan to Singapore can take longer under load,
+    and the entry was then silently lost (found in Run 11 as flaky audit tests)."""
+    try:
+        return max(1.0, float(os.getenv("AUDIT_DB_TIMEOUT", "10")))
+    except ValueError:
+        return 10.0
+
+
 class AuditRepository:
     """Canonical PostgreSQL repository for audit logs."""
 
@@ -77,9 +87,10 @@ class AuditRepository:
         db_url = self._url()
         if db_url:
             try:
+                timeout = audit_connect_timeout()
                 conn = await asyncio.wait_for(
-                    psycopg.AsyncConnection.connect(db_url, connect_timeout=2),
-                    timeout=2.0
+                    psycopg.AsyncConnection.connect(db_url, connect_timeout=max(1, int(timeout))),
+                    timeout=timeout
                 )
                 async with conn:
                     async with conn.cursor(row_factory=dict_row) as cur:
@@ -102,7 +113,9 @@ class AuditRepository:
                         if row:
                             return dict(row)
             except Exception as e:
-                logger.warning(f"Could not persist audit log to PostgreSQL ({e}). Using in-memory fallback.")
+                # An audit entry kept only in memory is lost on restart: make it loud.
+                logger.error(f"AUDIT LOG NOT SAVED to PostgreSQL ({type(e).__name__}: {e}); "
+                             f"action={action} actor={actor}. Kept in memory only.")
 
         self._fallback_memory.append(record)
         return record
