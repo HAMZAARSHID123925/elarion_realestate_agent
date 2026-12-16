@@ -140,7 +140,7 @@ Status today → what to do. **Owner:** *me* = I can do it in the code / config;
 | 2.13 | **Groq paid tier + fallback LLM** | Free tier (200k tokens a day; ran out during tests on 14 and 15 Dec). LLM clients are now created once and reused (P7-5); every call is still `ChatGroq` | Move Groq to the Developer tier. Add a fallback model with LangChain `.with_fallbacks()` in one place (`app/utils/llm_cache.py` / `get_llm()`), e.g. Gemini Flash (the Google key is already used for embeddings), or Groq's smaller model as a first fallback. Timeouts + one retry. Test by forcing a Groq error | you (billing), me (code) | S |
 | 2.14 | **Per-company usage tracking** | Not built | New table `usage_events` (company_id, kind, quantity, unit, cost estimate, at). Record: **LLM tokens** from every call's `usage_metadata` (LangChain callback, tagged with the tenant's company); **VAPI call minutes and cost** from the end-of-call report we already receive (`/vapi/webhook`: `cost`, `costBreakdown`, start/end times); **WhatsApp** each template and free-text send (from `send_whatsapp`), plus Meta's `pricing` / billable flags from the status webhooks we already log. Dashboard: a usage card per company per month; Slack alert when a company passes a monthly cap | me | M |
 | 2.15 | **Logs** | Console logs | JSON logs with request id and company id; no secrets or full message bodies at INFO (the Slack-URL leak was fixed in P4-0; keep a test for it) | me | S |
-| 2.16 | **Migrations on main** | 017 (knowledge + listings) and **018 (dashboard roles)** are on dev only | Apply both to main after your Neon backup and go-ahead | you (backup + approval), me | S |
+| 2.16 | **Migrations on main** | 017 (knowledge + listings) and **018 (dashboard roles)** are on dev only; **019 (assistant persona)** not applied anywhere yet | Apply both to main after your Neon backup and go-ahead | you (backup + approval), me | S |
 | 2.17 | **Voice latency** | About 7 s a turn from this PC; a spoken filler at 1.5 s covers it. Fixed so far: an event-loop stall of 1.2–1.6 s per turn (P7-5), repeated VAPI requests running the pipeline twice (P7-7), and fillers held back by VAPI (P7-7) | 1. Host in Singapore (section 1): about 2–3 s. 2. Don't wait for conversation logging before replying (it opens a new database connection, 0.8–1.1 s). 3. Use the connection pool for the remaining one-off connections. 4. Keep measuring: `[VAPI TIMING]` log lines and `GET /vapi/timings`; target first words under 2 s and full answer under 4 s | me | S–M |
 
 ---
@@ -209,11 +209,9 @@ Collected from runs 2–9, the live tests (`docs/reports/latest.md`, `docs/repor
 | 4.2 | **Templates**: the 5 templates approved in the production account; then one real template send outside the 24-hour window (renewal, rent due, rent update) | Live test | **Must** |
 | 4.4 | **Meta signature check off in `.env`** | Run 5 / live test | **Must** (config) |
 | 4.6 | **One scheduler only** (jobs in two processes today) | This plan | **Must** |
-| 4.7 | **Migrations 017 and 018 on main** + the pilot company's real documents (C-DEFAULT has none, so every policy question is handed off) | Phase 6, P10-1 | **Must** |
+| 4.7 | **Migrations 017, 018 and 019 on main** + the pilot company's real documents (C-DEFAULT has none, so every policy question is handed off) | Phase 6, P10-1 | **Must** |
 | 4.8 | **Groq paid tier + fallback**: the free tier allows only **100 requests a day** for `openai/gpt-oss-120b` (15 Dec: 7 live-LLM tests failed with 429; a voice turn uses 2–3 requests) | Run 9, 15 Dec | **Must** |
 | 4.17 | **Rotate the Slack webhook** that was once written to the log | Run 5 | **Must** (part of 2.5) |
-| 4.18 | **Identity by unit number:** an unknown caller or email sender who says "Unit 204" is treated as that unit's tenant. It's exact-match now (P7-6 removed the substring match), but there's still no second check. For voice without caller ID, ask for name + unit and require both to match before showing tenant data or acting for them | Voice test 15 Dec | **Must** |
-| 4.19 | **"Yes" accepted as a name:** if the bot asks for a missing detail and the reply can't be extracted, the anti-loop guard takes the reply as the answer, so "Yes." became the tenant name (`validation_node`). Re-ask once for name / unit replies that are yes, no or filler | Voice replay 15 Dec | **Must** |
 | 4.20 | **Login tokens can't be revoked early:** a 60-minute JWT stays valid after logout, password change or deactivation (`/me` refuses a deactivated user, other routes don't). Add a per-user token version checked on each request (cached), and an admin page to add, deactivate and change roles of users | P10-1 | Should (before more than a few staff accounts) |
 | 4.21 | **Voice retest** in a quiet place: leak, gas emergency, rent, FAQ, "talk to a person", then a real phone call from +923710151072 (needs a VAPI phone number) | Voice test 15 Dec | **Must** |
 | 4.9 | **Documents can't be received in chat.** WhatsApp ignores images / PDFs; the renewal flow says so honestly. For the pilot, staff collect documents another way | Workflow 4 | Should (document the manual step) |
@@ -235,6 +233,8 @@ Collected from runs 2–9, the live tests (`docs/reports/latest.md`, `docs/repor
 | 4.1 | Renewal ID document was Pakistan-only ("Government CNIC / National ID Copy") | **P10-2**: PK → CNIC; US/UK → driver's license, passport or government ID; other / unknown → government-issued photo ID |
 | 4.3 | VAPI webhook had no auth | **C6** |
 | 4.5 | Dashboard had no login; API open | **P10-1** (on in `.env.test`; production setting in 2.1) |
+| 4.18 | Identity by unit number (a name OR a unit identified a stranger) | **P11-1**: identity gate; name AND unit must match one tenant; 3 failures lock + alert |
+| 4.19 | "Yes" accepted as a name | **P11-1 / P11-2**: names and units are never taken from an unclear reply |
 | — | Voice: event-loop stall, repeated requests, held-back filler, interruptions by noise, wrong tenant from a stray letter | **P7-5, P7-6, P7-7** + assistant settings (2 words needed to interrupt, denoising, "are you still there?") |
 
 ---
