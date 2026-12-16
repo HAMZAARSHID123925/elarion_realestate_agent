@@ -215,7 +215,6 @@ Collected from runs 2–9, the live tests (`docs/reports/latest.md`, `docs/repor
 | 4.20 | **Login tokens can't be revoked early:** a 60-minute JWT stays valid after logout, password change or deactivation (`/me` refuses a deactivated user, other routes don't). Add a per-user token version checked on each request (cached), and an admin page to add, deactivate and change roles of users | P10-1 | Should (before more than a few staff accounts) |
 | 4.21 | **Voice retest** in a quiet place: leak, gas emergency, rent, FAQ, "talk to a person", then a real phone call from +923710151072 (needs a VAPI phone number) | Voice test 15 Dec | **Must** |
 | 4.9 | **Documents can't be received in chat.** WhatsApp ignores images / PDFs; the renewal flow says so honestly. For the pilot, staff collect documents another way | Workflow 4 | Should (document the manual step) |
-| 4.10 | **Greeting shows the unit ID** ("unit U-TEST-01"), not the unit number | Run 9 Q14 | Should |
 | 4.14 | **Maintenance:** no vendor-side completion or photo / invoice capture; SLA monitor needs the worker (4.6) | Workflow 2 | Should (SLA via worker); rest later |
 | 4.15 | **FAQ / email re-runs**: Phase 6 scenarios ran on WhatsApp only (voice now partly tested) | Run 9 | Should (re-run on staging) |
 | 4.22 | **`lookup_property` still matches units by substring** (same pattern P7-6 removed from the tenant lookup). It's only called with a resolved unit id today, but should match exactly | P7-6 | Should |
@@ -235,6 +234,7 @@ Collected from runs 2–9, the live tests (`docs/reports/latest.md`, `docs/repor
 | 4.5 | Dashboard had no login; API open | **P10-1** (on in `.env.test`; production setting in 2.1) |
 | 4.18 | Identity by unit number (a name OR a unit identified a stranger) | **P11-1**: identity gate; name AND unit must match one tenant; 3 failures lock + alert |
 | 4.19 | "Yes" accepted as a name | **P11-1 / P11-2**: names and units are never taken from an unclear reply |
+| 4.10 | Greeting showed the unit ID ("unit U-TEST-01") | **P11-2 / P11-3**: greeting removed; persona greeting by first name, no internal IDs |
 | — | Voice: event-loop stall, repeated requests, held-back filler, interruptions by noise, wrong tenant from a stray letter | **P7-5, P7-6, P7-7** + assistant settings (2 words needed to interrupt, denoising, "are you still there?") |
 
 ---
