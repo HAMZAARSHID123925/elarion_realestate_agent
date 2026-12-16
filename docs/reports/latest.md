@@ -526,7 +526,7 @@ L-TEST-01 and L-TEST-ID1 (due on the 1st) have no current charge, because their 
 | Second run (`--no-docs`) | Same counts; rent charges `created: []`; "dev admin admin@elarion.local already exists"; nothing duplicated |
 | Pointed at main (test) | Refused before connecting |
 
-## Must-fix items and plan items 2.13 / 2.14
+## Must-fix items, plan items 2.13 / 2.14, and the other fixes in this run
 
 Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 (deployment work).
 
@@ -540,6 +540,12 @@ Numbers are from `docs/DEPLOYMENT_PLAN.md` section 4 (open items) and section 2 
 | **P6-14** (4.11) + MCP clean-up (4.12) | WhatsApp server's `__main__` uses the wrong event loop on Windows; old MCP start-up still in the email server, Gmail service and CLI | **Not started** | — | — |
 | **2.13** | Fallback LLM when Groq fails or hits its limit | **Not started** (only the earlier P7-5 client reuse exists) | — | — |
 | **2.14** | Per-company usage tracking | **Not started** | — | — |
+| **P11-7** | A locked sender re-sending name + unit got the guest greeting instead of the locked reply (found in transcript A3) | **Done** | `79649aa1` | `test_identity_gate.py::test_three_failures_lock_the_conversation_and_alert_the_team` (new assertion; fails without the fix) |
+| **P11-8** | Rewrite layer added "Hi Sarah" mid-conversation and "arrives" slipped past the claim check (found in transcript S1) | **Done** | `9c8e0e65` | `test_voice_layer.py` (2 new cases; 15 cases total) |
+| **P11-9** | Audit entries silently lost when the database took more than 2 s to connect | **Done**: `AUDIT_DB_TIMEOUT` default 10 s; a lost entry is logged as an error | `53775966` | `test_audit_timeout.py` (3; fail without the fix) |
+| **P11-10** | MCP server reused its database pool after the event loop had closed | **Done**: one pool per event loop | `bf0cfd1d` | `test_mcp_pool_loop.py` (1; fails without the fix); 168 passed across the 14 MCP test files |
+| **P11-4 fix** | Hard-coded "PKR" in the rewrite check broke the P5-8 rule | **Done**: any currency code before an amount, or a symbol | `19607fc0` | `test_rent_scan.py`, `test_voice_layer.py` |
+| **P11-5 / P11-6** | Scenario runner; reusable dev seed script | **Done** | `6b46ae66`, `81bef9ad`; `080b6e5f` | Used for the transcripts; seed checked for idempotence and main refusal |
 
 ### 4.18: identity by unit number (done)
 
