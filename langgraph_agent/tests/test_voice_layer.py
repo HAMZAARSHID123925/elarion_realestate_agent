@@ -58,6 +58,9 @@ def test_a_faithful_rewrite_is_used(model):
     ("Thanks Sarah! Ticket #TKT-9f3a21 is on our board. Anything else I can help with?", "new question"),
     ("", "empty"),
     ("**Ticket #TKT-9f3a21** logged on our maintenance board for a coordinator to assign.", "markdown"),
+    # P11-8, found in the S1 transcript: a greeting mid-conversation, and "arrives" slipping past "arrive"
+    ("Hi Sarah, thanks! Ticket #TKT-9f3a21 is logged and on our maintenance board for a coordinator.", "added greeting"),
+    ("Thanks Sarah! Ticket #TKT-9f3a21 is logged and the technician arrives soon.", "claims arrival"),
 ])
 def test_unsafe_rewrites_fall_back_to_the_template(model, bad, why):
     model.reply = bad

@@ -37,8 +37,9 @@ _FACT_RES = [
 # if the template already did.
 CLAIM_WORDS = [
     "scheduled", "schedule", "booked", "book", "dispatched", "dispatch", "assigned", "assign", "approved",
+    "comes", "coming", "will come", "visit", "visiting",
     "approve", "refund", "refunded", "paid", "payment received", "cancelled", "canceled", "cancel", "sent",
-    "emailed", "called", "will call", "on the way", "on their way", "arrive", "arriving", "confirmed", "confirm",
+    "emailed", "called", "will call", "on the way", "on their way", "arrive", "arrives", "arrived", "arriving", "confirmed", "confirm",
     "waived", "waive", "discount", "credited", "credit", "guarantee", "guaranteed", "promise", "today",
     "tomorrow", "tonight", "this morning", "this afternoon", "this evening", "within", "hour", "hours",
     "minute", "minutes", "asap", "immediately", "right away", "fixed", "repaired", "resolved", "renewed",
@@ -69,6 +70,9 @@ def _claims(text: str) -> set:
     return {w for w in CLAIM_WORDS if re.search(rf"\b{re.escape(w)}\b", low)}
 
 
+_GREETING_RE = re.compile(r"\s*(?:hi|hello|hey|good (?:morning|afternoon|evening)|dear)\b", re.I)
+
+
 def check(template: str, rewrite: str, voice: bool = False) -> Optional[str]:
     """None if the rewrite is safe to send, else why not."""
     if not rewrite or not rewrite.strip():
@@ -91,6 +95,8 @@ def check(template: str, rewrite: str, voice: bool = False) -> Optional[str]:
         return f"too long ({len(rewrite)} > {limit})"
     if re.search(r"[*_`#]{2,}|^\s*[-*]\s", rewrite, re.M):
         return "markdown"
+    if _GREETING_RE.match(rewrite) and not _GREETING_RE.match(template):
+        return "added a greeting"     # "Hi Sarah, perfect." in the middle of a conversation
     return None
 
 
