@@ -1339,6 +1339,20 @@ A dashboard dev server on 5173, started on 12 Dec and not by me, was left runnin
 - **Result:** Meta accepted it at 17:14:31 UTC (`SENT`, mode `template`, a wamid returned). Delivery was not confirmed by a webhook, because no server was running. **Confirmation needed from you:** did it arrive?
 - **Text the tenant should see:** "Hi Test, a reminder that your rent of PKR 55,000 for 1 Test Street, Lahore is due on 1 January 2027. Reply to this message if you have any questions or if you have already paid."
 
+**Result (16 Dec, continued):** delivered and read (Meta status webhooks). The tenant replied "I paid 42000 ref test-2".
+- That reply reached the backend only once the WhatsApp server and ngrok were running again: Meta replayed the webhook.
+- It created **one pending claim, #25**: T-TEST-01, PKR 42,000, reference test-2, CLAIMED. There is no charge link, because T-TEST-01 has no rent charge on dev.
+- A Slack alert went out. The reply told the tenant the team will confirm.
+- The later "i have already paid" was **merged into #25** (no new row), with an "update" alert.
+- Confirming is left to the user: dashboard → **Rent reminders** → **Payments to confirm** → **Confirm payment**.
+- The bot also said "I've closed your earlier maintenance request". This is the P4-12 topic-switch note: an unfinished maintenance *draft* in this number's saved conversation was dropped. No ticket existed or was changed.
+
+**P11-11 (`14824175`), one pending claim per payment:**
+- Meta replays webhooks it couldn't deliver, and each replay used to be processed again, with a second reply and a second alert. The WhatsApp server now handles each Meta message ID once (24-hour memory).
+- A repeated claim with the **same reference** (any case), or the same text when there's no reference, is recognised as the same payment: nothing is added, no alert goes out, and the tenant is told it is already recorded.
+- Claims are created under a per-tenant database lock with a re-check. Before the fix, two copies arriving at the same moment created **2 rows** in the new dev-branch test; after the fix, 1.
+- Tests: `tests/test_claim_dedupe.py` (5, including the race on dev). The rent and WhatsApp suites pass: 42 passed.
+
 ### Live test on the dev branch, 14 Dec 2026
 
 **Setup:**
