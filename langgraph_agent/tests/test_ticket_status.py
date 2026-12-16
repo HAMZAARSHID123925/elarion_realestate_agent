@@ -75,9 +75,15 @@ async def test_rules_engine_routes_known_tenant_to_status():
 
 @pytest.mark.asyncio
 async def test_rules_engine_unknown_sender_must_identify_first():
+    """P11-1: the rules engine always routes a status question to ticket_status; the department
+    router then sends an unknown sender to the identity gate (no lookup before name + unit)."""
+    from app.department_nodes import department_router
     from app.orchestrator.nodes import rules_engine_node
-    out = await rules_engine_node(_orch_state("any update on my request?", status="unknown"))
-    assert out["response"].action_taken == "needs_human_review"
+    state = _orch_state("any update on my request?", status="unknown")
+    out = await rules_engine_node(state)
+    assert out["response"].action_taken == "routed_to_ticket_status"
+    cmd = department_router({**state, **out})
+    assert cmd.goto == "identity_gate" and cmd.update["pending_identity"]["department"] == "ticket_status"
 
 
 def test_department_router_and_entry_router():
@@ -86,7 +92,8 @@ def test_department_router_and_entry_router():
     from app.pipeline import entry_router
     resp = UnifiedResponse(intent="maintenance", urgency="medium", extracted_entities={},
                            action_taken="routed_to_ticket_status", response_message="x")
-    cmd = department_router({"response": resp, "intent": "maintenance"})
+    cmd = department_router({"response": resp, "intent": "maintenance",
+                             "user_profile": {"status": "known", "user_id": "T-TEST-01"}})
     assert cmd.goto == "ticket_status" and cmd.update["active_department"] is None
     st = _orch_state("any update on my request?")
     assert entry_router({**st, "active_department": "maintenance"}) == "orchestrator"

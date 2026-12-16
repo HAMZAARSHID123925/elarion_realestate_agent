@@ -86,6 +86,9 @@ def test_real_status_for_test_tenant_on_dev():
     text = asyncio.run(st.overall_status_reply("T-TEST-01", "Test Tenant One"))
     lines = text.splitlines()
     assert lines[0] == "Here's where things stand, Test:"
-    assert any(l.startswith("Maintenance: 2 open requests.") for l in lines), text
-    assert any(l.startswith("Rent: ") for l in lines) and any(l.startswith("Lease renewal: your ") for l in lines), text
+    # The counts depend on the branch's data (re-seeded by scripts/seed_dev.py), so check the shape and
+    # that each part is a real answer, not the "couldn't check" fallback.
+    for part in ("Maintenance: ", "Rent: ", "Lease renewal: "):
+        line = next((l for l in lines if l.startswith(part)), None)
+        assert line and "couldn't check" not in line, text
     assert "couldn't check" not in text
