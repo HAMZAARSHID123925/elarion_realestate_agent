@@ -1325,6 +1325,20 @@ A dashboard dev server on 5173, started on 12 Dec and not by me, was left runnin
 - They have been recreated in the Test Messaging Account (978092015235109, the account of +1 555-180-5225). On 14 Dec, `lease_renewal_reminder`, `rent_due_reminder` and `rent_overdue_reminder` were **PENDING**, with language `en` and variable counts matching the code. `lease_renewal_update` and `rent_payment_update` were **not yet in that account**.
 - So the live test ran **inside the 24-hour window, as free text**. A template send outside the window is still to do once the templates are APPROVED.
 
+### Template send outside the 24-hour window, 16 Dec 2026
+
+- **Recipient:** +923710151072 (T-TEST-01), dev branch (\`.env.test\`), \`OUTBOUND_ALLOWLIST\` active (checked: a non-listed number is blocked).
+- **Template status in Meta:** \`rent_due_reminder\` (en) is **APPROVED**, and its body matches the code.
+- **24-hour window: closed, as far as the system can tell.**
+  - The dev database has no inbound WhatsApp message from this number. The branch was rebuilt on 16 Dec, and no WhatsApp server has run since.
+  - The last known inbound message was the 14 Dec live test, more than 48 hours earlier.
+  - Meta does not report the window state. If the number messaged the bot number since 15 Dec while no server was running, the window could have been open without the system knowing.
+- **Sent with:** the app's own \`send_whatsapp(template_key="rent_due")\`.
+  - Its window check could not read the database, because my launcher used Windows' default event loop (same issue as P6-14). It fell back to the template, which is the designed behaviour, so the result is the same.
+- **Parameters,** from lease L-TEST-01: \`["Test", "PKR 55,000", "1 Test Street, Lahore", "1 January 2027"]\`. There is no rent charge row for T-TEST-01 on dev, so the due date is the next 1st of the month.
+- **Result:** Meta accepted it at 17:14:31 UTC (\`SENT\`, mode \`template\`, a wamid returned). Delivery was not confirmed by a webhook, because no server was running. **Confirmation needed from you:** did it arrive?
+- **Text the tenant should see:** "Hi Test, a reminder that your rent of PKR 55,000 for 1 Test Street, Lahore is due on 1 January 2027. Reply to this message if you have any questions or if you have already paid."
+
 ### Live test on the dev branch, 14 Dec 2026
 
 **Setup:**
