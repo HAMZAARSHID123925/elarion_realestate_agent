@@ -9,7 +9,7 @@ Run it from another checkout's langgraph_agent/ (e.g. a git worktree of the code
 before P11) to record the "before" transcripts with the same scenarios:
     cd <worktree>/langgraph_agent && <python> <this repo>/langgraph_agent/scripts/conversation_scenarios.py before.json before
 
-Test data (dev only, idempotent): tenant T-TEST-ID1 "Sarah Mitchell", +1 512 555 0111,
+Test data comes from scripts/seed_dev.py: tenant T-TEST-ID1 "Sarah Mitchell", +1 512 555 0111,
 unit U-TEST-ID1 "Apt 12B" on P-100 (C-DEMO-US, US), lease L-TEST-ID1 at $1,950.
 Each scenario starts on a fresh conversation thread; Sarah's open test tickets and
 renewal requests are closed first, so both runs start from the same state.
@@ -36,6 +36,7 @@ import httpx  # noqa: E402
 import requests  # noqa: E402
 
 SENT = []
+LLM_CALLS = [0]
 
 
 def _record(method, url, body):
@@ -50,6 +51,8 @@ _ha, _hs, _rs = httpx.AsyncClient.send, httpx.Client.send, requests.Session.send
 
 
 async def asend(self, request, *a, **kw):
+    if request.url.host == "api.groq.com":
+        LLM_CALLS[0] += 1
     if safety_guard.is_blocked_url(request.url):
         _record(request.method, request.url, request.content)
         return httpx.Response(200, json={"ok": True, "intercepted": True}, request=request)
@@ -57,6 +60,8 @@ async def asend(self, request, *a, **kw):
 
 
 def send(self, request, *a, **kw):
+    if request.url.host == "api.groq.com":
+        LLM_CALLS[0] += 1
     if safety_guard.is_blocked_url(request.url):
         _record(request.method, request.url, request.content)
         return httpx.Response(200, json={"ok": True, "intercepted": True}, request=request)
@@ -123,17 +128,8 @@ SCENARIOS = [
 
 def setup():
     with psycopg.connect(URL) as c:
-        c.execute("INSERT INTO units (unit_id, property_id, unit_number) VALUES ('U-TEST-ID1', 'P-100', 'Apt 12B') "
-                  "ON CONFLICT (unit_id) DO NOTHING")
-        c.execute("""INSERT INTO tenants (tenant_id, phone_or_email, name, unit_id, property_address, rent_amount, property_id,
-                     tenant_name, tenant_phone, joining_date)
-                     VALUES ('T-TEST-ID1', '+15125550111', 'Sarah Mitchell', 'U-TEST-ID1', 'Demo Property (US), Austin',
-                             1950, 'P-100', 'Sarah Mitchell', '+15125550111', '2026-03-01')
-                     ON CONFLICT (tenant_id) DO NOTHING""")
-        c.execute("""INSERT INTO leases (lease_id, tenant_id, property_id, unit_id, lease_start_date, lease_end_date,
-                     monthly_rent, status)
-                     VALUES ('L-TEST-ID1', 'T-TEST-ID1', 'P-100', 'U-TEST-ID1', '2026-03-01', '2027-02-28', 1950, 'active')
-                     ON CONFLICT (lease_id) DO NOTHING""")
+        if not c.execute("SELECT 1 FROM tenants WHERE tenant_id = 'T-TEST-ID1'").fetchone():
+            sys.exit("Test tenant T-TEST-ID1 missing: run scripts/seed_dev.py first.")
         # the same starting point for every run
         c.execute("UPDATE maintenance_tickets SET status = 'CLOSED' WHERE unit_id = 'U-TEST-ID1' AND status <> 'CLOSED'")
         c.execute("DELETE FROM manager_notifications WHERE tenant_id = 'T-TEST-ID1'")
@@ -163,11 +159,14 @@ async def run(out_path, label):
     from app.server import connect_mcp_clients, disconnect_mcp_clients
     await connect_mcp_clients()
     results = []
+    only = set(os.environ.get("SCENARIOS", "").split(",")) - {""}
     for sid, title, phone, messages, expect in SCENARIOS:
+        if only and sid not in only:
+            continue
         await fresh_thread(phone)
         turns = []
         for text in messages:
-            before = len(SENT)
+            before, calls = len(SENT), LLM_CALLS[0]
             t0 = time.time()
             try:
                 turn = await handle_request_detailed("whatsapp", phone, text, {"session_id": phone})
@@ -179,7 +178,8 @@ async def run(out_path, label):
                           "escalation": escalation(esc_id),
                           "alerts": [s["host"] for s in new if s["host"] != "graph.facebook.com"],
                           "whatsapp_sends": [str(s["body"])[:300] for s in new if s["host"] == "graph.facebook.com"],
-                          "seconds": round(time.time() - t0, 1)})
+                          "seconds": round(time.time() - t0, 1),
+                          "llm_calls": LLM_CALLS[0] - calls})
             print(f"{sid} > {text}\n{sid} < [{dept}] {reply}\n", flush=True)
         if sid == "S2":   # was the emergency report linked to Sarah once she said who she is?
             esc_ids = [t["escalation"]["escalation_id"] for t in turns if t["escalation"]]
