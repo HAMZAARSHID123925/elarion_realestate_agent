@@ -39,3 +39,5 @@ class PipelineState(TypedDict):
     escalation: Optional[Dict[str, Any]]          # set by a department for THIS turn only (app/escalations.py)
     handled_by: Optional[str]                     # department that handled THIS turn (M5)
     draft_prompt_pending: Optional[bool]          # P4-12: asked "continue the expired request or start new?"
+    pending_identity: Optional[Dict[str, Any]]    # P11-1: waiting for name + unit (workflow and message kept)
+    reply_prefix: Optional[str]                   # P11-1: "Thanks, Sarah. " before the workflow's reply

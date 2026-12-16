@@ -81,7 +81,7 @@ async def _get_rent_renewal_graph():
 
 # --- Router ---
 
-def department_router(state: PipelineState) -> Command[Literal["maintenance", "faq", "rent_renewal", "rent_reminder", "ticket_status", "fallback"]]:
+def department_router(state: PipelineState) -> Command[Literal["maintenance", "faq", "rent_renewal", "rent_reminder", "ticket_status", "fallback", "identity_gate"]]:
     """Reads Layer 2's decision and dispatches to the matching Layer 3 department."""
     response = state.get("response")
     action = response.action_taken if response else None
@@ -102,9 +102,21 @@ def department_router(state: PipelineState) -> Command[Literal["maintenance", "f
     else:
         destination = "fallback"
 
+    # P11-1: personal workflows need a verified tenant; emergencies never wait for one.
+    from app import identity
+    from app.constants import URGENCY_EMERGENCY
+    update: Dict[str, Any] = {"pending_identity": None}
+    profile = state.get("user_profile") or {}
+    if destination in identity.PERSONAL_DEPARTMENTS and profile.get("status") != "known":
+        emergency = destination == "maintenance" and state.get("urgency") == URGENCY_EMERGENCY
+        if not emergency:
+            logger.info(f"department_router: {destination} needs a verified tenant -> identity_gate")
+            update["pending_identity"] = {"department": destination}
+            destination = "identity_gate"
+
     logger.info(f"department_router: action={action} intent={intent} -> {destination}")
-    return Command(goto=destination, update={
-        "active_department": destination if destination not in ("fallback", "ticket_status") else None})
+    update["active_department"] = destination if destination not in ("fallback", "ticket_status", "identity_gate") else None
+    return Command(goto=destination, update=update)
 
 
 
@@ -184,13 +196,19 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
                      "ticket_id": record.get("ticket_id")},
         )
 
-    return {
+    out = {
         "active_department": active_dept,
         "department_result": None if is_complete else result,
         "final_response": final_resp,
         "escalation": escalation,
         "handled_by": "maintenance",
     }
+    if record and user_profile.get("status") != "known":
+        # P11-1: emergency first, identity after -- linked to the report when given.
+        from app import identity
+        out["final_response"] = f"{final_resp}\n\n{identity.EMERGENCY_IDENTITY_ASK}"
+        out["pending_identity"] = {"after_emergency": True, "asked": True, "department": None}
+    return out
 
 
 
@@ -620,13 +638,11 @@ def fallback_node(state: PipelineState) -> Dict[str, Any]:
         }
 
     if is_unknown:
-        # Professional self-identification request for unregistered contacts
+        # P11-1: a guest is not asked who they are up front; the identity gate asks
+        # only when a workflow needs it, and says why.
         msg = (
-            "Welcome to Elarion Real Estate Support! "
-            "I couldn't find your contact information in our records. "
-            "To assist you with maintenance, rent, or lease inquiries, could you please provide: "
-            "your full name, unit number (e.g. Unit 204), and the nature of your request? "
-            "Once I verify your details, I'll be happy to help right away."
+            "Hi, thanks for getting in touch! How can I help? I can answer questions about our homes "
+            "and policies, and if you're one of our tenants I can help with repairs, rent or your lease."
         )
     else:
         msg = (

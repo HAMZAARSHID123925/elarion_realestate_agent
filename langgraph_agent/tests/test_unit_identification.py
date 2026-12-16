@@ -44,16 +44,18 @@ async def test_words_without_a_digit_are_not_units(calls, text):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("text,unit", [
-    ("My AC is broken in Unit 204", "204"),
-    ("Leak in apt 4B please", "4B"),
-    ("U-12 has no water", "12"),
-    ("Problem at #305", "305"),
+@pytest.mark.parametrize("text", [
+    "My AC is broken in Unit 204",
+    "Leak in apt 4B please",
+    "U-12 has no water",
+    "Problem at #305",
 ])
-async def test_real_unit_mentions_still_work(calls, text, unit):
+async def test_a_unit_in_the_message_no_longer_identifies_anyone(calls, text):
+    """P11-1 (4.18): a unit alone never identifies a sender; the identity gate needs
+    name AND unit (tests/test_identity_gate.py)."""
     out = await receptionist_node(_state(text))
-    assert ("lookup_tenant_by_unit", {"unit_id": unit}) in calls
-    assert out["db_tenant_id"] == "T-1"
+    assert not [c for c in calls if c[0] != "lookup_tenant"]
+    assert not out.get("db_tenant_id")
 
 
 @pytest.mark.asyncio

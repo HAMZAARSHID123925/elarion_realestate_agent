@@ -114,10 +114,13 @@ async def identification_node(state: OrchestratorState) -> Dict[str, Any]:
     identification must never crash the pipeline.
     """
     # 1. Thread persistence: retain previously verified tenant identity on this conversation thread
-    prev_profile = state.get("user_profile")
-    if prev_profile and prev_profile.get("status") == "known":
+    # P11-1: once identified, the conversation remembers it (a claim for CLAIM_VALID_HOURS).
+    from app import identity
+    prev_profile = state.get("user_profile") or {}
+    if prev_profile.get("status") == "known" and not identity.claim_expired(prev_profile):
         logger.info(f"Identified User: Retaining verified tenant ({prev_profile.get('user_id')}) from thread state")
         return {"user_profile": prev_profile}
+    carried = {k: prev_profile[k] for k in ("identity_attempts", "identity_locked") if prev_profile.get(k)}
 
     user_id = state["request"].user_id
 
@@ -149,7 +152,8 @@ async def identification_node(state: OrchestratorState) -> Dict[str, Any]:
             "status": "unknown",
             "role": "guest",
             "user_id": user_id,
-            "property_id": None
+            "property_id": None,
+            **carried,
         }
         logger.info(f"Identified User: Guest (unknown) — {user_id}")
     else:
@@ -160,6 +164,7 @@ async def identification_node(state: OrchestratorState) -> Dict[str, Any]:
             "property_id": tenant["property_id"],
             "name": tenant.get("name"),
             "unit_id": tenant.get("unit_id"),
+            "verified_by": "contact",
         }
         logger.info(f"Identified User: Registered {tenant['role']} ({tenant['id']})")
     
@@ -284,56 +289,10 @@ IMPORTANT: A broken lock or wifi issue is NOT an emergency -- it is medium or lo
         if not isinstance(entities, dict):
             entities = {}
 
-        # ── Secondary Identification for Unregistered / Guest Users ─────────
+        # P11-1: no identification here any more. A name OR a unit used to identify an
+        # unknown sender as that tenant (4.18); the identity gate (app/identity_gate.py)
+        # now needs name AND unit to match one tenant.
         profile_update = None
-        current_profile = state.get("user_profile") or {}
-        if current_profile.get("status") != "known":
-            name_cand = entities.get("name") or entities.get("tenant_name")
-            unit_cand = entities.get("unit") or entities.get("unit_id")
-
-            # Fallback regex extraction if LLM missed them
-            import re
-            raw_text = request.raw_text or ""
-            if not name_cand:
-                name_m = re.search(r'(?:my\s+name\s+is|i\s+am|i\'m|name\s*[:=]|may\s+name\s+is)\s+([A-Za-z]+(?:\s+[A-Za-z]+)+)', raw_text, re.IGNORECASE)
-                if name_m:
-                    name_cand = name_m.group(1).strip()
-            if not unit_cand:
-                unit_m = re.search(r'\b(?:unit|apt|apartment|flat|house|u)[\s.\-#]+(\w+)\b', raw_text, re.IGNORECASE)
-                if unit_m:
-                    unit_cand = unit_m.group(1).strip()
-
-            resolved = None
-            if name_cand:
-                try:
-                    res_json = await mcp_client.call_tool("lookup_tenant_by_name", {"name": name_cand})
-                    if res_json:
-                        res = json.loads(res_json) if isinstance(res_json, str) else res_json
-                        if res and "error" not in res and res.get("tenant_id"):
-                            resolved = res
-                except Exception as e:
-                    logger.warning(f"classify_and_extract_node: name lookup failed: {e}")
-
-            if not resolved and unit_cand:
-                try:
-                    res_json = await mcp_client.call_tool("lookup_tenant_by_unit", {"unit_id": unit_cand})
-                    if res_json:
-                        res = json.loads(res_json) if isinstance(res_json, str) else res_json
-                        if res and "error" not in res and res.get("tenant_id"):
-                            resolved = res
-                except Exception as e:
-                    logger.warning(f"classify_and_extract_node: unit lookup failed: {e}")
-
-            if resolved:
-                profile_update = {
-                    "status": "known",
-                    "role": "tenant",
-                    "user_id": resolved.get("tenant_id"),
-                    "property_id": resolved.get("property_id"),
-                    "name": resolved.get("name"),
-                    "unit_id": resolved.get("unit_id"),
-                }
-                logger.info(f"classify_and_extract_node: Resolved unregistered user via self-id -> {resolved.get('name')} ({resolved.get('tenant_id')}) in unit {resolved.get('unit_id')}")
 
         logger.info(f"Classified: {intent} | Urgency: {urgency}")
         result_payload = {
@@ -404,12 +363,9 @@ async def rules_engine_node(state: OrchestratorState) -> Dict[str, Any]:
     elif (wants_ticket_status(raw_text) or wants_overall_status(raw_text)) and not (intent == "maintenance" and urgency == "emergency"):
         # "Any update on my request?" -- look up existing tickets instead of a new intake.
         # "What's the status of my requests?" (P6-7) -- tickets, rent and renewal in one reply.
-        if (state.get("user_profile") or {}).get("status") == "known":
-            action_taken = "routed_to_ticket_status"
-            response_msg = "Let me check on your maintenance request."
-        else:
-            action_taken = "needs_human_review"
-            response_msg = "unknown_user_self_id"  # fallback asks them to identify first
+        # P11-1: an unknown sender is asked for name + unit by the identity gate.
+        action_taken = "routed_to_ticket_status"
+        response_msg = "Let me check on your maintenance request."
     elif intent == "maintenance":
         # ALWAYS route maintenance to the maintenance workflow -- urgency is irrelevant here.
         action_taken = "routed_to_maintenance_workflow"

@@ -127,6 +127,24 @@ class EscalationRepository:
                 await conn.commit()
                 return cur.rowcount > 0
 
+    async def attach_tenant(self, escalation_id: int, tenant_id: str, property_id: Optional[str]) -> bool:
+        """P11-1: an emergency raised before the caller was identified gets the tenant
+        once they are verified (only if it has no tenant yet)."""
+        async with await psycopg.AsyncConnection.connect(self._url()) as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "UPDATE human_escalations SET tenant_id = %s, property_id = COALESCE(property_id, %s), "
+                    "updated_at = CURRENT_TIMESTAMP WHERE escalation_id = %s AND tenant_id IS NULL",
+                    (tenant_id, property_id, escalation_id))
+                updated = cur.rowcount > 0
+                if updated:
+                    await cur.execute(
+                        "INSERT INTO escalation_audit_logs (escalation_id, tenant_id, event_type, actor, details) "
+                        "VALUES (%s, %s, 'ESCALATION_UPDATED', 'assistant', %s)",
+                        (escalation_id, tenant_id, psycopg.types.json.Jsonb({"identified_tenant": tenant_id})))
+            await conn.commit()
+        return updated
+
     async def create_escalation(
         self,
         *,

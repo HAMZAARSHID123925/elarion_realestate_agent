@@ -190,6 +190,44 @@ async def lookup_tenant_by_unit(unit_id: str) -> str:
     return json.dumps({"error": "Tenant / Unit not found"})
 
 
+# ── Tool: tenants_on_unit (P11-1 identity check) ─────────────────────
+@mcp.tool()
+async def tenants_on_unit(unit: str) -> str:
+    """
+    Every tenant on one unit, for the identity check (name AND unit must match).
+    Exact match on unit_id or unit_number, with or without "U-" / "Unit" / "Apt"...
+    A value without a digit is never a unit. Never invents a tenant.
+    """
+    import re
+    clean_val = str(unit or "").strip()
+    norm = re.sub(r'(?i)^(unit|apt|apartment|house|flat|suite|u)[\s.\-#]*', '', clean_val).strip()
+    if not any(ch.isdigit() for ch in norm):
+        return json.dumps({"tenants": []})
+    db_pool = await get_pool()
+    async with db_pool.connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT t.tenant_id, t.name, u.unit_id, u.property_id, u.unit_number
+                FROM   units u
+                JOIN   tenants t ON t.unit_id = u.unit_id
+                WHERE  lower(u.unit_id) = lower(%s)
+                   OR  lower(u.unit_number) = lower(%s)
+                   OR  lower(regexp_replace(u.unit_id, '^U-', '', 'i')) = lower(%s)
+                   OR  lower(regexp_replace(u.unit_number,
+                             '^(unit|apt|apartment|house|flat|suite)[[:space:]#.-]*', '', 'i')) = lower(%s)
+                   OR  lower(regexp_replace(regexp_replace(u.unit_number, '[[:space:]]*\\(.*\\)$', ''),
+                             '^(unit|apt|apartment|house|flat|suite)[[:space:]#.-]*', '', 'i')) = lower(%s)
+                ORDER BY t.tenant_id
+                LIMIT 20
+                """,
+                (clean_val, clean_val, norm, norm, norm),
+            )
+            rows = await cur.fetchall()
+    return json.dumps({"tenants": [
+        {"tenant_id": r[0], "name": r[1], "unit_id": r[2], "property_id": r[3], "unit_number": r[4]} for r in rows]})
+
+
 # ── Tool: lookup_property ─────────────────────────────────────────────
 @mcp.tool()
 async def lookup_property(unit_id: str) -> str:

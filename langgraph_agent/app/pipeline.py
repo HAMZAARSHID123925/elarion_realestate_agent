@@ -43,6 +43,7 @@ from app.documents_guard import document_guard_result
 from app.topic_switch import (CONTINUE_REPLY, EXPIRED_DRAFT_PROMPT, NEW_REPLY, RESUMABLE, SET_ASIDE_NOTE,
                               TOPIC_NAMES, classify_against_workflow, draft_choice, draft_expired)
 from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
+from app.identity_gate import identity_gate
 from app.department_nodes import (
     run_ticket_status,
     department_router,
@@ -67,10 +68,11 @@ def clean_thinking_tags(text: str) -> str:
 def compose_response(state: PipelineState) -> Dict[str, Any]:
     """Last stop before handing control back to the channel adapter --
     normalizes whichever department ran into a single response string."""
-    raw = state.get("final_response") or "I'm sorry, I couldn't process that. Could you try again?"
-    return {
-        "final_response": clean_thinking_tags(raw)
-    }
+    raw = clean_thinking_tags(state.get("final_response") or "I'm sorry, I couldn't process that. Could you try again?")
+    prefix = state.get("reply_prefix")  # P11-1: "Thanks, Sarah. " after a verified claim
+    if prefix and not raw.lower().startswith(("thanks", "thank you")):
+        raw = prefix + raw
+    return {"final_response": raw, "reply_prefix": None}
 
 
 def entry_router(state: PipelineState) -> str:
@@ -79,6 +81,16 @@ def entry_router(state: PipelineState) -> str:
     the active department so short follow-up answers (names, units, yes/no) aren't misclassified 
     by Layer 2, while allowing clear emergencies or FAQ switches to route back to the Orchestrator.
     """
+    # P11-1: the answer to "your full name and unit number?" goes to the identity gate
+    # (an emergency never waits for it).
+    pending = state.get("pending_identity") or {}
+    if pending.get("asked"):
+        from app.identity import looks_like_claim
+        req = state.get("request")
+        text = req.raw_text if req else ""
+        if not is_emergency_text(text) and looks_like_claim(text):
+            return "identity_gate"
+
     active = state.get("active_department")
     if active in ["maintenance", "rent_renewal", "faq"]:  # faq = an unfinished property search (N1)
         request = state.get("request")
@@ -115,6 +127,7 @@ def build_pipeline_graph() -> StateGraph:
     workflow.add_node("rent_reminder", run_rent_reminder)
     workflow.add_node("ticket_status", run_ticket_status)
     workflow.add_node("fallback", fallback_node)
+    workflow.add_node("identity_gate", identity_gate)
     workflow.add_node("compose_response", compose_response)
 
     workflow.add_conditional_edges(
@@ -124,7 +137,8 @@ def build_pipeline_graph() -> StateGraph:
             "orchestrator": "orchestrator",
             "maintenance": "maintenance",
             "faq": "faq",
-            "rent_renewal": "rent_renewal"
+            "rent_renewal": "rent_renewal",
+            "identity_gate": "identity_gate",
         }
     )
     workflow.add_edge("orchestrator", "department_router")
@@ -369,7 +383,7 @@ async def handle_request_detailed(
     thread_key: Optional[str] = None,
 ) -> TurnResult:
     try:
-        result, _ = await invoke_pipeline(channel, user_id, raw_text, channel_metadata, thread_key)
+        result, config = await invoke_pipeline(channel, user_id, raw_text, channel_metadata, thread_key)
     except Exception as e:
         # H7: a failing department must not lose the turn or leave the tenant
         # with a dead end -- log it, reply safely, and hand off to a person.
@@ -421,6 +435,17 @@ async def handle_request_detailed(
             conversation_id=conv_id,
             tenant_text=raw_text,
         )
+        # P11-1: an emergency from an unknown sender asks for name + unit afterwards;
+        # remember the report so a verified answer is linked to it.
+        pending = result.get("pending_identity") or {}
+        if escalation_id and pending.get("after_emergency"):
+            try:
+                graph = await get_pipeline_graph()
+                await graph.aupdate_state(config, {"pending_identity": {**pending, "escalation_id": escalation_id}},
+                                          as_node="compose_response")
+            except Exception as e:
+                logger.warning("Could not keep emergency escalation #%s for the identity follow-up: %s",
+                               escalation_id, e)
 
     # Log turn to conversation database for Dashboard UI
     try:

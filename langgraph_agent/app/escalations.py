@@ -23,6 +23,7 @@ WORKFLOW_ERROR = "WORKFLOW_ERROR"
 RENEWAL_HANDOFF = "RENEWAL_HANDOFF"
 RENT_OVERDUE = "RENT_OVERDUE"            # P5-4: rent unpaid past the company's escalation day
 RENT_HANDOFF = "RENT_HANDOFF"            # P5-5: a rent message the agent could not answer (no lease, ledger down)
+IDENTITY_FAILED = "IDENTITY_FAILED"      # P11-1: name + unit did not match a tenant after 3 tries
 
 # Priority labels the dashboard understands (UnitRally_Dashboard_Source live.tsx).
 PRIORITY_CRITICAL = "CRITICAL"
