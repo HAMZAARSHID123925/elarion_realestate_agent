@@ -22,7 +22,7 @@ async def request_builder_node(state: MaintenanceState) -> Dict[str, Any]:
         "tenant_id": db_tenant_id,
         "unit_id": db_unit_id,
         "category": state.get("issue_category"),
-        "description": state.get("issue_description"),
+        "description": _description(state),
         "urgency": state.get("urgency"),
         "permission_to_enter": state.get("permission_to_enter"),
         "pets_present": state.get("pets_present")
@@ -34,3 +34,12 @@ async def request_builder_node(state: MaintenanceState) -> Dict[str, Any]:
         "db_tenant_id": db_tenant_id,
         "db_unit_id": db_unit_id
     }
+
+
+def _description(state) -> str:
+    """P11-16: the description with where and since when, for the technician."""
+    desc = state.get("issue_description") or ""
+    extra = [f"Location: {state['issue_location']}" if state.get("issue_location") not in (None, "", "not given") else "",
+             f"Started: {state['issue_since']}" if state.get("issue_since") not in (None, "", "not given") else ""]
+    extra = [e for e in extra if e]
+    return f"{desc} ({'; '.join(extra)})" if extra else desc

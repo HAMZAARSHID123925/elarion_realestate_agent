@@ -15,6 +15,8 @@ class MaintenanceState(TypedDict):
     issue_category: Optional[str]
     issue_description: Optional[str]
     urgency: Optional[str]
+    issue_location: Optional[str]   # P11-16: kitchen, bathroom, ...
+    issue_since: Optional[str]      # P11-16: since when (as the tenant said it)
     permission_to_enter: Optional[str]
     pets_present: Optional[str]
     

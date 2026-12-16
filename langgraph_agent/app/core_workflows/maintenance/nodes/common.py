@@ -30,6 +30,8 @@ MANDATORY_SLOTS = [
     "issue_category",
     "issue_description",
     "urgency",
+    "issue_location",      # P11-16: which room / where
+    "issue_since",         # P11-16: since when
     "permission_to_enter",
     "pets_present"
 ]

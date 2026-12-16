@@ -164,6 +164,44 @@ def lower_first(text: str) -> str:
     return text[:1].lower() + text[1:] if text else text
 
 
+# P11-16: where in the home, and since when.
+_ROOMS = [(r"\bkitchen", "kitchen"), (r"\b(?:bath ?room|washroom|wash room|restroom|shower room|ensuite|en-suite)\b", "bathroom"),
+          (r"\b(?:master )?bed ?room\b", "bedroom"), (r"\b(?:living ?room|lounge|drawing ?room|sitting room|tv lounge)\b", "living room"),
+          (r"\bdining\b", "dining room"), (r"\b(?:balcony|terrace)\b", "balcony"), (r"\b(?:hall ?way|corridor|entrance|hall)\b", "hallway"),
+          (r"\b(?:laundry|utility room)\b", "laundry room"), (r"\bgarage\b", "garage"), (r"\b(?:roof|rooftop)\b", "roof"),
+          (r"\bbasement\b", "basement"), (r"\bstair", "stairs"), (r"\bstudy\b", "study"), (r"\bgarden|\byard\b", "garden")]
+_SINCE_RE = re.compile(
+    r"\b(?:since\s+[\w ]{2,20}?|for\s+(?:a|an|one|two|three|few|a few|several|\d+)\s+(?:minutes?|hours?|days?|weeks?|months?)"
+    r"|(?:a|an|one|two|three|few|a few|several|\d+)\s+(?:minutes?|hours?|days?|weeks?|months?)\s+(?:ago|now)"
+    r"|today|yesterday|tonight|this (?:morning|afternoon|evening|week)|last (?:night|week|month|\w+day)|just now|just started"
+    r"|an hour ago|this week|(?:on )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|a while|ages|long time"
+    r"|couple of (?:days|weeks|hours))\b", re.I)
+_DONT_KNOW = re.compile(r"\b(?:don'?t know|not sure|no idea|dunno|can'?t say)\b", re.I)
+
+
+def room_in(text: str) -> Optional[str]:
+    low = (text or "").lower()
+    for pattern, name in _ROOMS:
+        if re.search(pattern, low):
+            return name
+    return None
+
+
+def since_in(text: str) -> Optional[str]:
+    m = _SINCE_RE.search(text or "")
+    return m.group(0).strip().lower() if m else None
+
+
+def bare_reply(text: str) -> bool:
+    """'yes', 'ok', 'sure whatever': no place or time in it."""
+    return bool(re.fullmatch(r"\s*(?:yes|yeah|yep|yup|no|nope|ok(?:ay)?|k|sure|fine|alright|whatever|sure whatever|thanks|"
+                             r"thank you|hmm+|idk)[\s.!,]*", (text or "").lower()))
+
+
+def dont_know(text: str) -> bool:
+    return bool(_DONT_KNOW.search(text or ""))
+
+
 # --- one question at a time, in a natural voice ---------------------------------
 
 def question_for(slot: str, state: dict, seed: str, first: bool, plain: bool = False) -> str:
@@ -186,6 +224,18 @@ def question_for(slot: str, state: dict, seed: str, first: bool, plain: bool = F
         if voice:
             tip = VOICE_TIPS.get(kind, "")
         q = f"{question} {tip}".strip()
+    elif slot == "issue_location":
+        where = "Where in your home is it: kitchen, bathroom, somewhere else?" if not voice else "Which room is it in?"
+        if not plain and not state.get("issue_since"):
+            q = (pick(["Where in your home is it (kitchen, bathroom, ...), and when did it start?",
+                       "Which room is it in, and since when has it been happening?"], seed + ":where")
+                 if not voice else "Which room is it in, and when did it start?")
+        else:
+            q = where
+        if not first and not plain:
+            q = pick(["Thanks. ", "Got it. ", "Okay. "], seed + ":thanks0") + q
+    elif slot == "issue_since":
+        q = "And when did it start?" if not voice else "When did it start?"
     elif slot == "permission_to_enter":
         q = pick(["Is it OK for the technician to let themselves in if you're not home?",
                   "If you're out when the technician comes, is it OK for them to let themselves in?"],

@@ -33,7 +33,8 @@ def test_classify_yes_no(slot, text, expected):
 
 
 FULL = {"tenant_identity": "Test Tenant One", "property_unit": "U-TEST-01", "issue_category": "plumbing",
-        "issue_description": "sink leak", "urgency": "medium"}
+        "issue_description": "sink leak", "urgency": "medium",
+        "issue_location": "kitchen", "issue_since": "yesterday"}        # P11-16
 
 
 def _ask_state(slot, reply, **extra):

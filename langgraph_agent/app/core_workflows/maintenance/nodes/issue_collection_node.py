@@ -185,6 +185,28 @@ Output ONLY the JSON object."""
                 elif active_question == "urgency" and len(latest_lower) > 0:
                     updates["urgency"] = "medium"
 
+        # P11-16: where and since when. Taken from any message (the first one often says
+        # "kitchen sink ... since yesterday"); once asked, any answer is accepted.
+        from app.core_workflows.maintenance import conversation as _conv
+        all_text = " ".join(m.content for m in messages if getattr(m, "type", None) == "human")
+        if not state.get("issue_location"):
+            room = _conv.room_in(latest_msg) or _conv.room_in(all_text)
+            if room:
+                updates["issue_location"] = room
+            elif active_question == "issue_location" and latest_lower:
+                if _conv.dont_know(latest_msg):
+                    updates["issue_location"] = "not given"
+                elif not _conv.since_in(latest_msg) and not _conv.bare_reply(latest_msg):   # a real place, not "yes"
+                    updates["issue_location"] = latest_msg[:80].strip()
+        if not state.get("issue_since"):
+            since = _conv.since_in(latest_msg) or _conv.since_in(all_text)
+            if since:
+                updates["issue_since"] = since
+            elif active_question == "issue_since" and latest_lower and not _conv.bare_reply(latest_msg):
+                updates["issue_since"] = "not given" if _conv.dont_know(latest_msg) else latest_msg[:80].strip()
+            elif active_question == "issue_location" and latest_lower and _conv.dont_know(latest_msg):
+                updates["issue_since"] = "not given"
+
         # 5. Issue description fallback
         if not updates.get("issue_description") and not state.get("issue_description"):
             if latest_lower and len(latest_lower) > 5:

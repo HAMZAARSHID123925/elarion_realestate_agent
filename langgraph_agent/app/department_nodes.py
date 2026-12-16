@@ -141,7 +141,7 @@ async def run_maintenance(state: PipelineState, config: RunnableConfig) -> Dict[
     # slot that was already extracted in a previous turn.
     for slot in [
         "tenant_identity", "property_unit", "issue_category",
-        "issue_description", "urgency", "permission_to_enter",
+        "issue_description", "urgency", "issue_location", "issue_since", "permission_to_enter",
         "pets_present", "db_tenant_id", "db_unit_id",
         "ticket_payload", "created_ticket_id", "missing_slots",
         "last_asked_slot", "reask_counts", "duplicate_checked", "pending_checks",

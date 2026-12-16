@@ -162,6 +162,10 @@ async def validation_node(state: MaintenanceState) -> Dict[str, Any]:
                 accepted_val = "low"
             else:
                 accepted_val = "medium"
+        elif next_slot in ("issue_location", "issue_since"):
+            # P11-16: asked twice: keep what they said, or "not given" -- never ask a third time
+            accepted_val = ("not given" if conversation.bare_reply(latest_human_msg) or conversation.dont_know(latest_human_msg)
+                            else latest_human_msg[:80])
         else:
             accepted_val = latest_human_msg[:200]
 
