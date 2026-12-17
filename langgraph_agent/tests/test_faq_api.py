@@ -49,7 +49,8 @@ def test_answer_with_source_and_not_covered_note(monkeypatch):
     assert body["would_hand_off"] is True and "would be handed to your team" in body["answer"]
     assert "passed your question" not in body["answer"] and "bike" not in body["answer"].lower()
     r = c.post("/api/v1/faq/query", json={"query": "How much is the pet deposit?", "company_id": "C-DEFAULT"})
-    assert r.json()["would_hand_off"] is True and "$400" not in r.json()["answer"]
+    # C-DEFAULT has its own SAMPLE handbook on dev since 17 Dec: never C-DEMO-US's $400 deposit
+    assert "$400" not in r.json()["answer"] and all(s["title"] != "SAMPLE Pet Policy" for s in r.json()["sources"])
     assert raised == []  # staff questions never raise a tenant hand-off
     assert c.post("/api/v1/faq/query", json={"query": "x", "company_id": "C-NOPE"}).status_code == 404
 

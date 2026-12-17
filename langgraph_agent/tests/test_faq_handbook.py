@@ -17,7 +17,7 @@ QUESTIONS = [
     (US, "If I pay my rent on the 8th, how much is the late fee?", [r"\$70\b"], r"3\. Late fees"),
     (US, "Can I pay rent with a credit card?", [r"2\.5\s?%"], r"2\. Payment methods"),
     (US, "How much is the security deposit?", [r"(one|1) month['’]?s rent"], r"4\. Security deposit"),
-    (US, "Can I keep a dog in my apartment?", [r"50\s?lb", r"\$300|\$25"], r"5\. Pets"),
+    (US, "Can I keep a dog in my apartment?", [r"50\s?(lb|pounds?)", r"\$300|\$25"], r"5\. Pets"),
     (US, "What are the quiet hours?", [r"10(:00)?\s?pm", r"7(:00)?\s?am"], r"7\. Noise"),
     (US, "Can I smoke on my balcony?", [r"\bno\b|not allowed|smoke-free|isn'?t allowed|not permitted"], r"9\. Smoking"),
     (US, "How much notice do you give before entering my apartment?", [r"24\s?hours?"], r"11\. Landlord entry"),
