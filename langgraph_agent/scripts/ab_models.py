@@ -74,7 +74,7 @@ def check(kind: str, reply: str, esc) -> tuple[bool, str]:
     if kind.startswith("fact:"):
         return (bool(re.search(kind[5:], low)) and "(source" in low), "states the handbook fact and cites it"
     if kind == "handbook_pets":
-        return (bool(re.search(r"50\s?lb", low)) and "5. pets" in low), "answers from the handbook, cites 5. Pets"
+        return (bool(re.search(r"50\s?(lb|pounds?)", low)) and "5. pets" in low), "answers from the handbook, cites 5. Pets"
     if kind == "parked":
         return ("keep" in low and "closed it" not in low), "keeps the leak request open"
     return True, ""
