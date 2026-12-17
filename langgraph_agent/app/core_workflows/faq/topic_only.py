@@ -26,6 +26,8 @@ _END = r"\s*(?:please|pls|plz)?\s*$"
 _FORMS = [
     # I have some questions (about X) / we've got a few queries
     rf"^{_FILLER}(?:i|we)(?:'?ve|\s+also|\s+do)?\s+(?:have|hav|haf|how|got|have\s+got|has)\s+{_QTY}{_NOUN}{_TOPIC}{_END}",
+    # P11-18: the subject dropped, "No have some questions about policy" (live, 17 Dec)
+    rf"^{_FILLER}(?:have|hav|haf|got|have\s+got)\s+{_QTY}{_NOUN}{_TOPIC}{_END}",
     # can / could / may / will I ask (you) (some questions) (about X)
     rf"^{_FILLER}(?:can|could|may|will|shall|should)\s+(?:i|we)\s+ask(?:\s+you)?(?:\s+{_QTY}(?:{_NOUN}|something|anything|smth))?{_TOPIC}{_END}",
     # I want to / would like to ask (you) (something / some questions) (about X)

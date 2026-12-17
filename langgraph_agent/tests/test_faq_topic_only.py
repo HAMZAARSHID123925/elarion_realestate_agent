@@ -136,3 +136,15 @@ async def test_topic_only_after_a_rephrase_request_keeps_counting_fresh(graph):
     assert mid["escalation"] is None and not mid["department_result"].get("rephrase_asked")
     third = await dn.run_faq({"request": _req("Is there a gym?"), "department_result": mid["department_result"]}, {})
     assert third["escalation"] is None and third["final_response"] == dn.REPHRASE_REPLY
+
+
+# P11-18 (live WhatsApp, 17 Dec): "No have some questions about policy" (no "I") went to
+# the document search and was escalated straight away.
+@pytest.mark.parametrize("text,topic", [("No have some questions about policy", "policy"),
+                                        ("have a few questions", ""), ("got some queries about parking", "parking")])
+def test_missing_subject_is_still_topic_only(text, topic):
+    assert topic_only(text) == topic
+
+
+def test_missing_subject_with_real_content_is_not_caught():
+    assert topic_only("have some questions about why my deposit was not refunded after I moved out last year ok") is None
