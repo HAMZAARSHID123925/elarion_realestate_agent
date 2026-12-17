@@ -81,7 +81,7 @@ async def test_live_conversation_now_acknowledges_and_reasks():
     # the tenant answers both
     state, reply = await _turn(state, "yes it's still leaking, it's in the kitchen")
     assert state["urgency"] == "high" and state["issue_location"] == "kitchen"
-    assert reply.endswith("And when did it start?") or "when did it start" in reply
+    assert reply.endswith("When did it start?") and reply.startswith("Thanks, I've noted")  # P11-21: acknowledged
     state, reply = await _turn(state, "since yesterday night")
     assert state["issue_since"].startswith("since yesterday")
     assert "let themselves in" in reply

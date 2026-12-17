@@ -35,7 +35,7 @@ def _with_request_ack(question: str, state: MaintenanceState, latest: str, first
     """P11-14: a direct request ("I need a technician, can you confirm it?") is answered
     first: "Yes, I'll put in a request for a plumber. Quick question first: ..."."""
     if not conversation.direct_request(latest):
-        return question
+        return _acknowledged(question, state, latest)
     lead = ""
     if first:
         lead = conversation.acknowledge(conversation._first_tenant_text(state), _seed(state),
@@ -49,6 +49,19 @@ def _with_request_ack(question: str, state: MaintenanceState, latest: str, first
     if question.startswith("Quick check first: "):
         question = question[len("Quick check first: "):]
     return f"{lead}{conversation.request_ack(state)} Quick question first: {conversation.lower_first(question)}"
+
+
+def _acknowledged(question: str, state: MaintenanceState, latest: str) -> str:
+    """P11-21: never a bare follow-up ("And when did it start?") after the tenant told
+    us something: "Thanks, I've noted it's in the kitchen. When did it start?"."""
+    if not question.startswith("And ") or conversation.bare_reply(latest) or len((latest or "").split()) < 3:
+        return question
+    rest = question[len("And "):]
+    rest = rest[:1].upper() + rest[1:]
+    room = state.get("issue_location")
+    if room and room != "not given":
+        return f"Thanks, I've noted it's in the {room}. {rest}"
+    return f"Thanks, I've noted that. {rest}"
 
 
 def _recheck_and_next(state: MaintenanceState, kind: str, next_slot) -> str:
