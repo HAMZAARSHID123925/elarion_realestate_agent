@@ -1505,3 +1505,24 @@ Latency (one turn, measured): 8.3 s total = LLM 1.0 s + ~20 DB queries at ~125 m
 A/B: OpenRouter added as an optional provider (`LLM_PROVIDER=openrouter`, off by default) and `scripts/ab_models.py`. Groq gpt-oss-120b baseline: 7/7 checks, avg 8.7 s/turn (LLM ~1 s), 15 LLM calls, 6,795 input + 4,174 output tokens for both scripts. GPT and Claude Haiku runs wait for an OpenRouter key.
 
 Commits: 8a7b4322, 9d9f0768, 7dac041f, 37b164ad, 7ed71699, df52248e (not pushed yet).
+
+---
+
+## FAQ knowledge base, 17 Dec 2026: handbooks, answer rule, one topic decision (P11-25, P11-26)
+
+Pinecone index `elarion-faq` (dev, 768 dimensions) before this work: `policy-docs-dev` 2 vectors (`sample_pet_policy.txt`, no company id; the old shared namespace, no longer read by the code); `kb-c-demo-us-dev` 55 vectors (8 SAMPLE documents for C-DEMO-US). C-DEFAULT (the WhatsApp test tenant's company) has no documents.
+
+Per-company knowledge was already in place (Phase 6): one namespace per company (`kb-<company>[-dev]`), the tenant's company comes from lease → property → company, and the dashboard Knowledge page uploads .txt/.pdf per company (admin only).
+
+New: SAMPLE US and UK tenant handbooks (15 sections each: rent, payment, late fees, deposit, pets, parking, quiet hours, guests, smoking, maintenance and emergencies, entry notice, renewals, move-out, deposit return, office hours), in new dev companies C-SAMPLE-US (USD) and C-SAMPLE-UK (GBP), 16 chunks each, namespaces `kb-c-sample-us-dev` / `kb-c-sample-uk-dev`.
+
+| ID | Change |
+|---|---|
+| P11-25 | The in-graph entry router no longer re-decides topic switches with a fixed `faq_keywords` list; the single decision is the pre-turn check (deterministic signals, announced questions, LLM in context). Bug B. |
+| P11-26 | A question the policies don't answer: "I couldn't find that in our policy documents, so I won't guess. Could you put it another way, or shall I ask our team for you?" (no documents: "I don't have our policy documents on file yet..."). Yes → hand-off with the original question; no → nothing raised; second miss → hand-off. |
+
+Handbook questions with real Groq: 10/10 correct with the right section cited (8 US, 2 UK). The first run hit Groq's per-minute token limit (about 8,000 tokens a minute) for 6 questions; rerun with pauses (`FAQ_TEST_PAUSE=30`), all correct. Isolation test (no LLM): each company only searches its own handbook; C-DEFAULT gets nothing.
+
+Full suite (Groq blocked): 1073 passed, 17 failed (7 earlier Groq-dependent FAQ tests + the 10 handbook questions, all need Groq), 2 skipped.
+
+Commits: c8dbb76b (P11-25), ceec0ede (P11-26), 90e7cd51 (handbooks + tests).
