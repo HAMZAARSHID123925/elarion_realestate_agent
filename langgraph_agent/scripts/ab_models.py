@@ -5,6 +5,7 @@ fake phone number; every outbound send (WhatsApp, Slack, email, voice) is blocke
 tests/safety_guard.py, and every row the run creates is deleted afterwards.
 
   python scripts/ab_models.py groq                       # gpt-oss-120b on Groq (current)
+  python scripts/ab_models.py openai:gpt-5.4-nano
   python scripts/ab_models.py openrouter:openai/gpt-5-mini
   python scripts/ab_models.py openrouter:anthropic/claude-haiku-4.5
 
@@ -43,6 +44,10 @@ SCRIPTS = {
         ("I need a technician, can you confirm it", "request_ack"),
         ("No have some questions about policy", "parked"),
     ],
+    "17dec_pet_question": [   # needs the SAMPLE US handbook loaded for C-DEFAULT (dev)
+        ("hello i have some questions about the policy", "open_question"),
+        ("i have a dog ,,  and he want to living with me ???", "handbook_pets"),
+    ],
 }
 
 
@@ -58,6 +63,8 @@ def check(kind: str, reply: str, esc) -> tuple[bool, str]:
         return ("?" in low and not low.startswith("and ")), "acknowledges, then asks"
     if kind == "request_ack":
         return bool(re.search(r"\b(yes|i'll|i will|booked|request)\b", low)), "confirms the request first"
+    if kind == "handbook_pets":
+        return (bool(re.search(r"50\s?lb", low)) and "5. pets" in low), "answers from the handbook, cites 5. Pets"
     if kind == "parked":
         return ("keep" in low and "closed it" not in low), "keeps the leak request open"
     return True, ""
@@ -122,6 +129,13 @@ async def run_script(name, turns, url):
 
 
 async def main(target: str, path: str):
+    if target.startswith("openai:"):
+        os.environ["LLM_PROVIDER"] = "openai"
+        os.environ["OPENAI_MODEL"] = os.environ["OPENAI_MODEL_FAST"] = target.split(":", 1)[1]
+        if not os.environ.get("OPENAI_API_KEY"):
+            sys.exit("OPENAI_API_KEY is not set in .env.test")
+    elif target == "groq":
+        os.environ["LLM_PROVIDER"] = "groq"
     if target.startswith("openrouter:"):
         os.environ["LLM_PROVIDER"] = "openrouter"
         os.environ["OPENROUTER_MODEL"] = target.split(":", 1)[1]
