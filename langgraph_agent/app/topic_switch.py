@@ -30,7 +30,9 @@ from app.constants import is_emergency_text, wants_human, wants_overall_status, 
 logger = logging.getLogger(__name__)
 
 RESUMABLE = ("maintenance", "rent_renewal", "faq")  # faq: only while a property search is unfinished (N1)
-DRAFT_TTL_HOURS = {"maintenance": 24}
+# P11-19: an unfinished workflow goes stale after 2 hours of silence (was 24 h for
+# maintenance only; the live test resumed a 16-hour-old leak request).
+DRAFT_TTL_HOURS = {"maintenance": 2, "faq": 2}
 TOPICS = ("maintenance", "rent_renewal", "rent", "faq", "status", "other")
 TOPIC_NAMES = {"maintenance": "a maintenance request", "rent_renewal": "your lease renewal", "faq": "a property search"}
 
@@ -41,8 +43,10 @@ _FAQ_SWITCH = ("pet policy", "pet fee", "office hours", "rent payment", "deposit
                "billing inquiry", "how do i pay", "policy", "policies", "house rules", "the rules")
 _REPAIR_TOPIC = r"\b(maintenance|repair\w*|leak\w*|sink|pipe|plumb\w*|electric\w*|ac|heater|the (issue|problem|request))\b"
 
-CONTINUE_WORDS = {"continue", "carry on", "yes", "yes continue", "continue it", "earlier", "old", "1"}
-NEW_WORDS = {"new", "start new", "new one", "start a new one", "no", "2", "new request"}
+CONTINUE_WORDS = {"continue", "carry on", "yes", "yes continue", "continue it", "earlier", "old", "1", "yeah", "yep",
+                  "yes it is", "yes still", "still", "still leaking", "yes still leaking", "yes please", "haan", "ji"}
+NEW_WORDS = {"new", "start new", "new one", "start a new one", "no", "2", "new request", "no its fixed",
+             "its fixed", "fixed", "not anymore", "no not anymore", "nope", "nahi"}
 
 
 @dataclass
@@ -139,10 +143,60 @@ def draft_choice(text: str) -> Optional[str]:
 
 
 EXPIRED_DRAFT_PROMPT = (
-    "You started {what} with us on {when} that wasn't finished. Reply CONTINUE to carry on with it, "
-    "or NEW to start a new request."
+    "Hi again. Last time ({when}) you mentioned {what}. Is that still an issue? "
+    "Reply yes and I'll carry on with that request, or tell me what you need today."
 )
-CONTINUE_REPLY = "OK, let's carry on with your earlier request. {question}"
-NEW_REPLY = "OK, I've closed the earlier request. What can I help you with?"
+CONTINUE_REPLY = "OK, let's carry on with that request. {question}"
+NEW_REPLY = "OK, I've closed that request. What can I help you with today?"
 SET_ASIDE_NOTE = ("\n\n(Your earlier maintenance request wasn't finished, so I've closed it. "
-                  "If you still need it, just tell me about it again.)")
+                  "If you still need it, just tell me about it again.)")  # P11-20: no longer used for a real issue
+PARKED_NOTE = "\n\nAlso, should I keep the {what} open? Just reply keep or close."
+KEEP_REPLY = "OK, I'll keep the {what} open and carry on with it. {question}"
+CLOSE_REPLY = "OK, I've closed the {what}. Anything else I can help with?"
+KEEP_WORDS = {"keep", "keep it", "keep it open", "yes keep", "yes keep it", "yes keep it open", "keep open",
+              "yes please keep it", "yes it", "carry on", "continue"}
+CLOSE_WORDS = {"close", "close it", "cancel", "cancel it", "no close it", "close the request", "drop it",
+               "no need", "not needed", "its fixed", "it's fixed", "fixed", "no its fixed"}
+
+
+def keep_choice(text: str, asked: bool) -> Optional[str]:
+    """P11-20: the answer to "should I keep the ... open?": 'keep' | 'close' | None.
+    A bare yes/no only counts right after the bot asked."""
+    low = re.sub(r"[^\w\s']", "", (text or "").lower()).strip()
+    if low in KEEP_WORDS or (asked and low in {"yes", "yeah", "yep", "ok", "okay", "sure", "haan", "ji"}):
+        return "keep"
+    if low in CLOSE_WORDS or (asked and low in {"no", "nope", "no thanks", "nahi"}):
+        return "close"
+    return None
+
+
+def request_summary(result: Optional[dict]) -> Optional[str]:
+    """"plumber request for your kitchen sink" from an unfinished maintenance draft,
+    or None when no real issue was reported yet (nothing worth keeping)."""
+    r = result or {}
+    desc = (r.get("issue_description") or "").strip()
+    if not desc and not r.get("issue_category"):
+        return None
+    try:
+        from app.core_workflows.maintenance.conversation import TRADES, check_kind
+        trade = TRADES.get(check_kind(r.get("issue_category"), desc)) or TRADES.get(r.get("issue_category") or "", "technician")
+    except Exception:
+        trade = "repair"
+    low = desc.lower()
+    m = re.search(r"\b(sink|tap|faucet|toilet|shower|pipe|drain|heater|geyser|ac|fan|light|lights|socket|door|lock|"
+                  r"window|fridge|stove|oven|ceiling|roof|wall)\b", low)
+    room = r.get("issue_location") if r.get("issue_location") not in (None, "", "not given") else None
+    if not room:
+        m2 = re.search(r"\b(kitchen|bathroom|bedroom|living room|lounge|balcony|garage|toilet)\b", low)
+        room = m2.group(1) if m2 else None
+    thing = " ".join(x for x in (room, m.group(1) if m else None) if x)
+    return f"{trade} request for your {thing}" if thing else f"{trade} request"
+
+
+def issue_phrase(result: Optional[dict]) -> str:
+    """"a leaking kitchen sink" style phrase for "Last time you mentioned ...". """
+    r = result or {}
+    desc = (r.get("issue_description") or "").strip().rstrip(".")
+    if not desc:
+        return "a maintenance request"
+    return desc if len(desc) <= 80 else desc[:77].rsplit(" ", 1)[0] + "..."

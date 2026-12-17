@@ -133,7 +133,7 @@ async def test_S5_renewal_message_leaves_the_maintenance_draft(monkeypatch):
     result = await _run(monkeypatch, g, "I want to renew my lease")
     assert g.invoked[0]["active_department"] is None and g.invoked[0]["department_result"] is None
     assert result["final_response"].startswith("handled")
-    assert "earlier maintenance request wasn't finished" in result["final_response"]
+    assert "should I keep the plumber request for your kitchen sink open?" in result["final_response"]  # P11-20: parked, not closed
 
 
 @pytest.mark.asyncio
@@ -157,7 +157,7 @@ async def test_expired_draft_asks_continue_or_new(monkeypatch):
     g = FakeGraph(_thread(), created_at=old)
     result = await _run(monkeypatch, g, "No")
     assert g.invoked == [] and g.updates == [{"draft_prompt_pending": True}]
-    assert "Reply CONTINUE" in result["final_response"] and "maintenance request" in result["final_response"]
+    assert "Is that still an issue?" in result["final_response"] and "kitchen sink leaking" in result["final_response"]
     assert result["user_profile"] == PROFILE
 
 
@@ -174,7 +174,7 @@ async def test_continue_reasks_the_last_question(monkeypatch):
     g = FakeGraph(_thread(draft_prompt_pending=True))
     result = await _run(monkeypatch, g, "Continue")
     assert g.invoked == [] and g.updates == [{"draft_prompt_pending": False}]
-    assert result["final_response"] == f"OK, let's carry on with your earlier request. {PETS_Q}"
+    assert result["final_response"] == f"OK, let's carry on with that request. {PETS_Q}"
 
 
 @pytest.mark.asyncio
@@ -245,7 +245,7 @@ async def test_real_graph_S5_renewal_after_unfinished_maintenance(real_graph):
     result, config = await pipeline.invoke_pipeline("whatsapp", "923245096264", "I want to renew my lease")
     assert seen[-1] == ("rent_renewal", None, "I want to renew my lease")
     assert result["final_response"].startswith("Your lease isn't due for renewal yet.")
-    assert "wasn't finished" in result["final_response"]
+    assert "should I keep the plumber request" in result["final_response"]
     assert (await graph.aget_state(config)).values["active_department"] is None
 
 

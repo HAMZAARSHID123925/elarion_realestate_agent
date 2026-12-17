@@ -40,8 +40,9 @@ from app.orchestrator.schemas import UnifiedRequest
 from app.checkpointer import get_checkpointer
 from app.utils.conversation import conversation_id_for
 from app.documents_guard import document_guard_result
-from app.topic_switch import (CONTINUE_REPLY, EXPIRED_DRAFT_PROMPT, NEW_REPLY, RESUMABLE, SET_ASIDE_NOTE,
-                              TOPIC_NAMES, classify_against_workflow, draft_choice, draft_expired)
+from app.topic_switch import (CLOSE_REPLY, CONTINUE_REPLY, EXPIRED_DRAFT_PROMPT, KEEP_REPLY, NEW_REPLY, PARKED_NOTE,
+                              RESUMABLE, classify_against_workflow, draft_choice, draft_expired, issue_phrase,
+                              keep_choice, request_summary)
 from app.escalations import raise_escalation, is_emergency, make_escalation, WORKFLOW_ERROR
 from app.identity_gate import identity_gate
 from app.department_nodes import (
@@ -261,7 +262,13 @@ def _early(values: Dict[str, Any], reply: str, active: Optional[str], handled_by
 
 
 async def open_workflow_check(graph, config: RunnableConfig, raw_text: str, turn_input: Dict[str, Any]):
-    """Returns (turn_input, note to append, early result or None). See app/topic_switch.py."""
+    """Returns (turn_input, note to append, early result or None). See app/topic_switch.py.
+
+    Order (P11-19/P11-20): a parked request's keep/close answer; the answer to
+    "is that still an issue?"; then staleness (2 h of silence) BEFORE the topic
+    check, so a stale workflow never consumes a new message; then the topic check.
+    A real reported issue is never closed by a topic change: it is parked and
+    the tenant is asked whether to keep it."""
     try:
         snapshot = await graph.aget_state(config)
     except Exception as e:
@@ -269,39 +276,88 @@ async def open_workflow_check(graph, config: RunnableConfig, raw_text: str, turn
         return turn_input, None, None
     values = snapshot.values or {}
     active = values.get("active_department")
+    parked = values.get("parked_request")
+
+    if parked and not is_emergency_text(raw_text):
+        asked = bool(parked.get("asked"))  # a bare yes/no counts only on the turn right after the question
+        choice = keep_choice(raw_text, asked)
+        if choice == "keep":
+            await graph.aupdate_state(config, {"active_department": parked.get("department"),
+                                               "department_result": parked.get("result"), "parked_request": None,
+                                               "draft_prompt_pending": False}, as_node="compose_response")
+            reply = KEEP_REPLY.format(what=parked.get("summary"), question=parked.get("question") or "").strip()
+            return turn_input, None, _early(values, reply, parked.get("department"), parked.get("department"))
+        if choice == "close":
+            await graph.aupdate_state(config, {"parked_request": None}, as_node="compose_response")
+            logger.info("topic check: parked %s closed by the tenant", parked.get("summary"))
+            return turn_input, None, _early(values, CLOSE_REPLY.format(what=parked.get("summary")), active, "topic_switch")
+        if asked:
+            turn_input = {**turn_input, "parked_request": {**parked, "asked": False}}
+
     if active not in RESUMABLE:
         return turn_input, None, None
     leave = {"active_department": None, "department_result": None, "draft_prompt_pending": False}
+
+    def park(note_wanted: bool):
+        """Leave the workflow; keep a real maintenance issue as parked_request."""
+        summary = request_summary(values.get("department_result")) if active == "maintenance" else None
+        if not summary:
+            return {**turn_input, **leave}, None
+        kept = {"department": active, "result": values.get("department_result"), "summary": summary,
+                "question": values.get("final_response"), "asked": note_wanted}
+        logger.info("topic check: %s parked (not closed)", summary)
+        return {**turn_input, **leave, "parked_request": kept}, (PARKED_NOTE.format(what=summary) if note_wanted else None)
 
     if values.get("draft_prompt_pending"):
         choice = None if is_emergency_text(raw_text) else draft_choice(raw_text)
         if choice == "continue":
             await graph.aupdate_state(config, {"draft_prompt_pending": False}, as_node="compose_response")
-            question = values.get("final_response") or ""
+            question = _last_workflow_question(values)
             return turn_input, None, _early(values, CONTINUE_REPLY.format(question=question).strip(), active, active)
         if choice == "new":
             await graph.aupdate_state(config, leave, as_node="compose_response")
             return turn_input, None, _early(values, NEW_REPLY, None, "topic_switch")
-        logger.info("topic check: expired %s draft dropped; handling the message as new", active)
-        return {**turn_input, **leave}, None, None
+        logger.info("topic check: stale %s set aside; handling the message as new", active)
+        nxt, note = park(note_wanted=True)
+        return nxt, note, None
 
+    stale = draft_expired(active, getattr(snapshot, "created_at", None))
     decision = await classify_against_workflow(active, values.get("final_response"), raw_text)
     if decision.switch:
-        logger.info("topic check: leaving %s for %s (%s)", active, decision.topic, decision.why)
-        note = SET_ASIDE_NOTE if active == "maintenance" and decision.topic not in ("emergency", "handoff") else None
-        return {**turn_input, **leave}, note, None
+        logger.info("topic check: leaving %s for %s (%s)%s", active, decision.topic, decision.why, " [stale]" if stale else "")
+        nxt, note = park(note_wanted=decision.topic not in ("emergency", "handoff"))
+        return nxt, note, None
 
-    if draft_expired(active, getattr(snapshot, "created_at", None)):
+    if stale:
+        if active != "maintenance" or not request_summary(values.get("department_result")):
+            logger.info("topic check: stale %s dropped (nothing reported); handling the message as new", active)
+            return {**turn_input, **leave}, None, None
         await graph.aupdate_state(config, {"draft_prompt_pending": True}, as_node="compose_response")
-        when = str(getattr(snapshot, "created_at", "") or "")[:10] or "an earlier day"
-        try:
-            from app.core_workflows.rent_renewal.lease_context import nice_date
-            when = nice_date(when)
-        except Exception:
-            pass
-        reply = EXPIRED_DRAFT_PROMPT.format(what=TOPIC_NAMES.get(active, "a request"), when=when)
+        when = _ago(getattr(snapshot, "created_at", None))
+        reply = EXPIRED_DRAFT_PROMPT.format(what=issue_phrase(values.get("department_result")), when=when)
         return turn_input, None, _early(values, reply, active, "topic_switch")
     return turn_input, None, None
+
+
+def _last_workflow_question(values: Dict[str, Any]) -> str:
+    return values.get("final_response") or ""
+
+
+def _ago(created_at) -> str:
+    """"16 hours ago" / "yesterday" / "on 12 Dec" for the stale-request prompt."""
+    from datetime import datetime, timezone
+    try:
+        at = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        hours = (datetime.now(timezone.utc) - at).total_seconds() / 3600
+    except Exception:
+        return "earlier"
+    if hours < 24:
+        return f"{max(int(hours), 2)} hours ago"
+    if hours < 48:
+        return "yesterday"
+    return f"on {at.day} {at.strftime('%b')}"
 
 
 HELD_FOR_APPROVAL_REPLY = (

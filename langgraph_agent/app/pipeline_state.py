@@ -41,3 +41,4 @@ class PipelineState(TypedDict):
     draft_prompt_pending: Optional[bool]          # P4-12: asked "continue the expired request or start new?"
     pending_identity: Optional[Dict[str, Any]]    # P11-1: waiting for name + unit (workflow and message kept)
     reply_prefix: Optional[str]                   # P11-1: "Thanks, Sarah. " before the workflow's reply
+    parked_request: Optional[Dict[str, Any]]      # P11-20: an unfinished real issue kept while the tenant talks about something else
