@@ -62,12 +62,13 @@ def test_one_failing_lookup_does_not_hide_the_others(monkeypatch):
 
 
 def test_routing():
-    from app.orchestrator.schemas import UnifiedRequest
-    from app.pipeline import entry_router
+    # P11-25: the switch is decided once, before the graph (open_workflow_check);
+    # the in-graph entry router no longer second-guesses it with keywords.
+    import asyncio
+    import app.topic_switch as ts
     for active in ("maintenance", "rent_renewal", "faq"):
-        s = {"active_department": active,
-             "request": UnifiedRequest(channel="whatsapp", user_id="u", raw_text="what's the status of my requests?")}
-        assert entry_router(s) == "orchestrator"
+        d = asyncio.run(ts.classify_against_workflow(active, "Any pets?", "what's the status of my requests?"))
+        assert d.switch and d.topic == "status"
 
 
 def test_unknown_sender_gets_no_lookup():

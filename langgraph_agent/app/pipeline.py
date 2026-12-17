@@ -95,25 +95,19 @@ def entry_router(state: PipelineState) -> str:
 
     active = state.get("active_department")
     if active in ["maintenance", "rent_renewal", "faq"]:  # faq = an unfinished property search (N1)
+        # P11-25: the topic decision is made ONCE per message, before the graph runs, by
+        # open_workflow_check() -> classify_against_workflow() (deterministic signals,
+        # announced questions, then the LLM in the context of the open workflow). If it
+        # decided "switch", active_department is already cleared here. The old fixed
+        # faq_keywords list here could only disagree with it ("I have some questions
+        # about policy" stayed in maintenance). Only the emergency net stays: it is
+        # cheap and never wrong to re-check.
         request = state.get("request")
         raw_text = (request.raw_text if request else "").lower().strip()
-        
-        # Check if the user is raising an emergency or asking an explicit FAQ question
-        # NOTE: Do NOT use single word "pet" here -- maintenance slot collection explicitly
-        # asks "Are there any pets?", so "no pets" / "have a pet" would falsely trigger an FAQ switch.
-        faq_keywords = ["pet policy", "pet fee", "office hours", "rent payment", "deposit refund", "building rules", "billing inquiry", "how do i pay"]
-        # Emergency phrases: shared English + Roman Urdu + Urdu list (app/constants.py)
-        
-        is_faq_switch = active != "faq" and any(kw in raw_text for kw in faq_keywords)
-        is_emergency_switch = is_emergency_text(raw_text)
-        is_handoff_switch = wants_human(raw_text)
-        # "any update?" mid-renewal is about the renewal; mid-maintenance it's a ticket lookup
-        is_status_switch = (active == "maintenance" and wants_ticket_status(raw_text)) or wants_overall_status(raw_text)
-
-        if not (is_faq_switch or is_emergency_switch or is_handoff_switch or is_status_switch):
+        if not is_emergency_text(raw_text):
             logger.info(f"entry_router: Resuming active workflow for department: {active}")
             return active
-            
+
     return "orchestrator"
 
 

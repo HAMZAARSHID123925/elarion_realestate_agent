@@ -96,8 +96,13 @@ def test_department_router_and_entry_router():
                              "user_profile": {"status": "known", "user_id": "T-TEST-01"}})
     assert cmd.goto == "ticket_status" and cmd.update["active_department"] is None
     st = _orch_state("any update on my request?")
-    assert entry_router({**st, "active_department": "maintenance"}) == "orchestrator"
+    # P11-25: the status switch is decided before the graph (open_workflow_check);
+    # the entry router resumes whatever that check left open.
+    import asyncio
+    import app.topic_switch as ts
+    assert asyncio.run(ts.classify_against_workflow("maintenance", "Any pets?", "any update on my request?")).switch
     assert entry_router({**st, "active_department": "rent_renewal"}) == "rent_renewal"
+    assert entry_router({**_orch_state("my kitchen is on fire"), "active_department": "maintenance"}) == "orchestrator"
     assert entry_router({**_orch_state("yes"), "active_department": "maintenance"}) == "maintenance"
 
 
