@@ -119,7 +119,7 @@ async def test_answer_after_rephrase_is_not_escalated(graph):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("coverage", ["no_documents", "partial", "search_failed"])
+@pytest.mark.parametrize("coverage", ["partial", "search_failed"])
 async def test_no_rephrase_when_it_cannot_help(graph, coverage):
     graph.result = {"escalate": True, "coverage": coverage, "final_response": "Passed to the team."}
     out = await dn.run_faq({"request": _req("Are pets allowed?")}, {})
@@ -148,3 +148,40 @@ def test_missing_subject_is_still_topic_only(text, topic):
 
 def test_missing_subject_with_real_content_is_not_caught():
     assert topic_only("have some questions about why my deposit was not refunded after I moved out last year ok") is None
+
+
+
+# P11-26: answer rule -- a miss says so honestly and OFFERS to ask the team.
+@pytest.mark.asyncio
+async def test_no_documents_offers_the_team_instead_of_handing_off(graph, monkeypatch):
+    async def ctx(state):
+        return {"company_id": "C-DEFAULT", "company_name": "Default company"}
+    monkeypatch.setattr(dn, "faq_context", ctx)
+    graph.result = {"escalate": True, "coverage": "no_documents", "final_response": "Passed to the team."}
+    first = await dn.run_faq({"request": _req("i have a dog ,, and he want to living with me ???")}, {})
+    assert first["escalation"] is None and first["final_response"] == dn.NO_DOCS_REPLY
+    assert first["active_department"] == "faq"               # the answer to the offer comes back to the FAQ
+    yes = await dn.run_faq({"request": _req("yes please"), "department_result": first["department_result"]}, {})
+    assert yes["escalation"]["reason"] == FAQ_HANDOFF and yes["final_response"] == dn.ASKED_TEAM_REPLY
+    assert "i have a dog" in yes["escalation"]["summary"] and "tenant asked for the team" in yes["escalation"]["summary"]
+    assert yes["active_department"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["no thanks", "No", "never mind"])
+async def test_declining_the_offer_raises_nothing(graph, answer):
+    graph.result = MISS
+    first = await dn.run_faq({"request": _req("Can I paint the walls purple?")}, {})
+    assert first["final_response"] == dn.REPHRASE_REPLY and "shall I ask our team" in first["final_response"]
+    out = await dn.run_faq({"request": _req(answer), "department_result": first["department_result"]}, {})
+    assert out["escalation"] is None and out["final_response"] == dn.DECLINED_REPLY
+
+
+@pytest.mark.parametrize("text", ["yes", "ok", "ask the team", "please ask them", "haan ji", "go ahead"])
+def test_offer_yes_words(text):
+    assert dn._OFFER_YES.match(text)
+
+
+@pytest.mark.parametrize("text", ["yes I have a dog", "can I ask about parking", "what about cats"])
+def test_a_real_question_is_not_a_yes(text):
+    assert not dn._OFFER_YES.match(text)

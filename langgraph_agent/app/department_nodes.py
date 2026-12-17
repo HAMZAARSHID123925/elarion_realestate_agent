@@ -19,6 +19,7 @@ auditable routing" principle rules_engine_node already follows.
 """
 import asyncio
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Literal, Optional
 
@@ -331,14 +332,52 @@ def faq_previous_question(state: PipelineState, text: str) -> Optional[str]:
 # P11-12: a real question the documents don't cover gets one request to rephrase;
 # only a second miss goes to staff. No documents at all -> straight to staff
 # (rephrasing can't help).
-REPHRASE_COVERAGE = ("not_found", "none")
-REPHRASE_REPLY = ("I couldn't find that in our documents. Could you put it another way, or tell me a bit more "
-                  "about what you need?")
+REPHRASE_COVERAGE = ("not_found", "none", "no_documents")
+# Answer rule (P11-26): a question the company's policies don't answer gets an honest
+# "not found" and an OFFER to ask the team; it is handed off when the tenant says yes,
+# or when a rephrased question misses too. Never a guess.
+REPHRASE_REPLY = ("I couldn't find that in our policy documents, so I won't guess. Could you put it another way, "
+                  "or shall I ask our team for you?")
+NO_DOCS_REPLY = ("I don't have our policy documents on file yet, so I can't answer that myself and I won't guess. "
+                 "Shall I ask our team for you?")
+ASKED_TEAM_REPLY = "OK, I've passed your question to our team. Someone will reply to you here."
+DECLINED_REPLY = "No problem. Is there anything else I can help with?"
+_OFFER_YES = re.compile(r"^\s*(?:yes|yeah|yea|yep|yup|ok(?:ay)?|sure|please|yes please|ok please|go ahead|"
+                        r"(?:yes |please |ok )?ask (?:them|the team|your team)(?: please)?|please do|do it|haan|han|ji|"
+                        r"haan ji|ha)\s*[.!]*\s*$", re.IGNORECASE)
+_OFFER_NO = re.compile(r"^\s*(?:no|nope|nah|no thanks|no thank you|not now|never ?mind|it'?s fine|nahi|nahin)"
+                       r"\s*[.!]*\s*$", re.IGNORECASE)
+
+
+async def _answer_team_offer(state: PipelineState, prev_faq: Dict[str, Any], text: str) -> Optional[Dict[str, Any]]:
+    """The tenant's answer to "shall I ask our team for you?"; None if it is something else."""
+    if not prev_faq.get("rephrase_asked"):
+        return None
+    search = prev_faq.get("property_search")
+    base = {"active_department": "faq" if (search and search.get("open")) else None, "handled_by": "faq"}
+    turn = {"faq_turn": True, "rephrase_asked": False, "property_search": search}
+    if _OFFER_NO.match(text or ""):
+        return {**base, "department_result": turn, "final_response": DECLINED_REPLY, "escalation": None}
+    if not _OFFER_YES.match(text or ""):
+        return None
+    ctx = await faq_context(state)
+    company = ctx.get("company_name") or ctx.get("company_id")
+    asked = prev_faq.get("user_query") or text
+    return {**base, "department_result": {**turn, "user_query": asked, "escalate": True},
+            "final_response": ASKED_TEAM_REPLY,
+            "escalation": make_escalation(
+                FAQ_HANDOFF, f"Question for {company} not answered from the policy documents "
+                             f"(tenant asked for the team): {asked}",
+                department="faq", details={"company_id": ctx.get("company_id"), "coverage": prev_faq.get("coverage"),
+                                           "earlier_question": asked})}
 
 
 async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any]:
     request = state["request"]
     prev_faq = state.get("department_result") or {}
+    offer = await _answer_team_offer(state, prev_faq, request.raw_text)
+    if offer is not None:
+        return offer
     from app.core_workflows.faq.topic_only import open_question, topic_only
     topic = topic_only(request.raw_text)
     if topic is not None:
@@ -386,8 +425,9 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
     rephrase_asked = False
     earlier_question = prev_faq.get("user_query") if prev_faq.get("rephrase_asked") else None
     if result.get("escalate") and result.get("coverage") in REPHRASE_COVERAGE and not earlier_question:
-        # first miss on a real question: ask once to rephrase instead of handing off
-        final_response, rephrase_asked = REPHRASE_REPLY, True
+        # first miss on a real question: say so, and offer the team (or a rephrase)
+        final_response = NO_DOCS_REPLY if result.get("coverage") == "no_documents" else REPHRASE_REPLY
+        rephrase_asked = True
     elif result.get("escalate"):
         company = ctx.get("company_name") or ctx.get("company_id")
         why = {"no_documents": "no policy documents on file", "not_found": "nothing relevant in the documents",
@@ -412,7 +452,7 @@ async def run_faq(state: PipelineState, config: RunnableConfig) -> Dict[str, Any
         # a side question mid-search: answer it, then pick the search up again
         final_response = f"{final_response}\n\nBack to your property search: {search['question']}"
     return {
-        "active_department": "faq" if search_open else None,
+        "active_department": "faq" if (search_open or rephrase_asked) else None,  # the answer to the offer comes back here
         "department_result": {
             "faq_turn": True, "user_query": request.raw_text, "company_id": ctx.get("company_id"),
             "intent": result.get("intent"), "coverage": result.get("coverage"),
