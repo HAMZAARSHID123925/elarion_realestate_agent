@@ -38,7 +38,8 @@ _SHORT_ANSWER = re.compile(
     r"^\s*(?:y|yes|yeah|yep|yup|ok|okay|sure|no|nope|nah|n|haan|han|ji|jee|nahi|nahin|"
     r"maybe|not sure|thanks|thank you|done)\s*[.!]?\s*$", re.IGNORECASE)
 _FAQ_SWITCH = ("pet policy", "pet fee", "office hours", "rent payment", "deposit refund", "building rules",
-               "billing inquiry", "how do i pay")
+               "billing inquiry", "how do i pay", "policy", "policies", "house rules", "the rules")
+_REPAIR_TOPIC = r"\b(maintenance|repair\w*|leak\w*|sink|pipe|plumb\w*|electric\w*|ac|heater|the (issue|problem|request))\b"
 
 CONTINUE_WORDS = {"continue", "carry on", "yes", "yes continue", "continue it", "earlier", "old", "1"}
 NEW_WORDS = {"new", "start new", "new one", "start a new one", "no", "2", "new request"}
@@ -70,6 +71,17 @@ async def classify_against_workflow(active: str, last_question: Optional[str], t
         return TopicDecision(True, "status", "status question")
     if active != "faq" and any(k in low for k in _FAQ_SWITCH):
         return TopicDecision(True, "faq", "FAQ keywords")
+    # P11-17: "I have some questions about policy" announces a new topic; it never
+    # answers the open workflow's question (live test 17 Dec: it was read as part of a
+    # leak request). Only an announced repair topic keeps an open maintenance request.
+    from app.core_workflows.faq.topic_only import topic_only
+    announced = topic_only(raw)
+    if announced is not None and active != "faq":
+        if active == "maintenance" and re.search(_REPAIR_TOPIC, announced):
+            return TopicDecision(False, why="announced the same repair topic")
+        if active == "rent_reminder" and re.search(r"\b(rent|payment|paid|balance)\b", announced):
+            return TopicDecision(False, why="announced the same rent topic")
+        return TopicDecision(True, "faq", "announced a new question")
     if active == "maintenance" and any(k in low for k in RENEWAL_KEYWORDS):
         return TopicDecision(True, "rent_renewal", "renewal keywords")
     if active != "rent_reminder" and keyword_rent_intent(low) == "rent_reminder":
