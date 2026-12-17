@@ -44,6 +44,14 @@ SCRIPTS = {
         ("I need a technician, can you confirm it", "request_ack"),
         ("No have some questions about policy", "parked"),
     ],
+    "policy_6_questions": [   # SAMPLE US handbook, loaded for C-DEFAULT (dev); a new conversation each
+        ("If I pay my rent on the 8th, how much is the late fee?", r"fact:\$70\b"),
+        ("Can I pay rent with a credit card?", r"fact:2\.5\s?%"),
+        ("What are the quiet hours?", r"fact:10(:00)?\s?pm"),
+        ("Can I smoke on my balcony?", r"fact:\b(no|not)\b|smoke-free"),
+        ("How long can a guest stay with me?", r"fact:14 nights"),
+        ("When do I get my deposit back after moving out?", r"fact:30 days"),
+    ],
     "17dec_pet_question": [   # needs the SAMPLE US handbook loaded for C-DEFAULT (dev)
         ("hello i have some questions about the policy", "open_question"),
         ("i have a dog ,,  and he want to living with me ???", "handbook_pets"),
@@ -63,6 +71,8 @@ def check(kind: str, reply: str, esc) -> tuple[bool, str]:
         return ("?" in low and not low.startswith("and ")), "acknowledges, then asks"
     if kind == "request_ack":
         return bool(re.search(r"\b(yes|i'll|i will|booked|request)\b", low)), "confirms the request first"
+    if kind.startswith("fact:"):
+        return (bool(re.search(kind[5:], low)) and "(source" in low), "states the handbook fact and cites it"
     if kind == "handbook_pets":
         return (bool(re.search(r"50\s?lb", low)) and "5. pets" in low), "answers from the handbook, cites 5. Pets"
     if kind == "parked":
@@ -148,7 +158,10 @@ async def main(target: str, path: str):
     result = {"target": target, "scripts": {}}
     try:
         for name, turns in SCRIPTS.items():
-            result["scripts"][name] = await run_script(name, turns, url)
+            if name.startswith("policy_"):
+                result["scripts"][name] = [t for q in turns for t in await run_script(name, [q], url)]
+            else:
+                result["scripts"][name] = await run_script(name, turns, url)
     finally:
         try:
             await mcp_client.disconnect()

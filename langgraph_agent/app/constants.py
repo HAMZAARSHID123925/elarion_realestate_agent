@@ -79,13 +79,35 @@ def _compile(keywords: Iterable[str]) -> "re.Pattern[str]":
 _EMERGENCY_RE = _compile(EMERGENCY_KEYWORDS)
 
 
+# P11-28 (A/B run, 17 Dec): "Can I smoke on my balcony?" opened an EMERGENCY ticket.
+# A keyword is skipped only where the message is clearly about the RULE, not an event:
+# smoking as something the tenant does, or fire-safety equipment and routes.
+_BENIGN_CONTEXT = {
+    "smoke": re.compile(
+        r"\b(?:can|could|may|am|are|is|do|does)\s+(?:i|we|you|my\s+\w+|guests?|tenants?|people|one)\s+"
+        r"(?:be\s+allowed\s+to\s+|allowed\s+to\s+)?smoke\b"
+        r"|\b(?:allowed|permitted|ok|okay|fine)\s+to\s+smoke\b|\bwhere\s+(?:can|do|may)\s+(?:i|we)\s+smoke\b"
+        r"|\b(?:i|we|he|she|they)\s+(?:don'?t\s+|do\s+not\s+)?smoke\b(?!\s+(?:is|coming|from|in\s+the|everywhere|alarm))"
+        r"|\bsmoke[- ]free\b|\bsmok(?:e|ing)\s+(?:policy|rules?|allowed|permitted|area|ban)\b"),
+    "fire": re.compile(
+        r"\bfire\s+(?:exits?|extinguishers?|escapes?|drills?|doors?|safety\s+(?:policy|rules?|check|inspection)|"
+        r"alarm\s+test(?:ing)?|blankets?|regulations?)\b"),
+}
+
+
 def find_emergency_keyword(text: Optional[str]) -> Optional[str]:
     """Returns the first emergency keyword found in text (case-insensitive,
-    word-boundary match), or None."""
+    word-boundary match), or None. A keyword used only in a rule question
+    ("can I smoke on my balcony?", "where is the fire exit?") does not count."""
     if not text:
         return None
-    m = _EMERGENCY_RE.search(text.lower())
-    return m.group(0) if m else None
+    low = text.lower()
+    for m in _EMERGENCY_RE.finditer(low):
+        benign = _BENIGN_CONTEXT.get(m.group(0))
+        if benign is not None and any(b.start() <= m.start() < b.end() for b in benign.finditer(low)):
+            continue  # this occurrence is inside a rule phrase; a later real report still counts
+        return m.group(0)
+    return None
 
 
 def is_emergency_text(text: Optional[str]) -> bool:
