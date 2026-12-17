@@ -528,6 +528,9 @@ async def handle_request_detailed(
             conversation_id=conv_id,
             tenant_text=raw_text,
         )
+        if escalation.get("merged_into") and escalation.get("reason") == "FAQ_HANDOFF":
+            from app.escalations import MERGED_REPLY
+            final_resp = MERGED_REPLY  # P11-24: the team already has the question
         # P11-1: an emergency from an unknown sender asks for name + unit afterwards;
         # remember the report so a verified answer is linked to it.
         pending = result.get("pending_identity") or {}

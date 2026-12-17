@@ -46,6 +46,41 @@ def is_emergency(escalation: Optional[Dict[str, Any]]) -> bool:
     return bool(escalation) and escalation.get("reason") == EMERGENCY
 
 
+# P11-24 (live test 17 Dec): three messages about the same pet question opened three
+# escalations (#89-#91). A follow-up in the same conversation within the window is
+# added to the open hand-off instead: no new row, no second alert to the team.
+MERGE_REASONS = (FAQ_HANDOFF, RENT_HANDOFF, RENEWAL_HANDOFF)
+MERGE_WINDOW_MINUTES = 30
+MERGED_REPLY = ("Thanks, I've added that to the question I passed to our team. "
+                "Someone will reply to you here.")
+
+
+async def _open_twin(reason: str, conversation_id: Optional[str]) -> Optional[int]:
+    """The open escalation with the same reason raised in this conversation recently."""
+    if not conversation_id or reason not in MERGE_REASONS:
+        return None
+    import os
+    import psycopg
+    async with await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"]) as conn:
+        row = await (await conn.execute(
+            "SELECT escalation_id FROM human_escalations WHERE UPPER(status) = 'OPEN' AND escalation_reason = %s "
+            "AND metadata->>'conversation_id' = %s AND created_at > NOW() - make_interval(mins => %s) "
+            "ORDER BY created_at DESC LIMIT 1", (reason, conversation_id, MERGE_WINDOW_MINUTES))).fetchone()
+    return row[0] if row else None
+
+
+async def _add_follow_up(escalation_id: int, tenant_text: str) -> None:
+    import os
+    import psycopg
+    async with await psycopg.AsyncConnection.connect(os.environ["DATABASE_URL"]) as conn:
+        await conn.execute(
+            "UPDATE human_escalations SET description = LEFT(description || ' | Follow-up: ' || %s, 2000), "
+            "metadata = jsonb_set(COALESCE(metadata, '{}'::jsonb), '{follow_ups}', "
+            "COALESCE(metadata->'follow_ups', '[]'::jsonb) || to_jsonb(%s::text)), updated_at = NOW() "
+            "WHERE escalation_id = %s", (tenant_text[:500], tenant_text[:500], escalation_id))
+        await conn.commit()
+
+
 async def raise_escalation(
     escalation: Dict[str, Any],
     *,
@@ -59,6 +94,16 @@ async def raise_escalation(
     unknown sender). Returns the escalation id, or None if the write failed --
     a failed write must never break the tenant's reply."""
     from database.escalation_repository import escalation_repository
+
+    try:
+        twin = await _open_twin(escalation.get("reason"), conversation_id)
+        if twin:
+            await _add_follow_up(twin, tenant_text or "")
+            escalation["merged_into"] = twin
+            logger.info("Escalation follow-up added to open #%s (%s) instead of a new one", twin, escalation.get("reason"))
+            return twin
+    except Exception as e:  # never lose a hand-off: fall back to a new escalation
+        logger.warning("Could not check for an open escalation to merge into: %s", e)
 
     profile = user_profile or {}
     known = profile.get("status") == "known"
