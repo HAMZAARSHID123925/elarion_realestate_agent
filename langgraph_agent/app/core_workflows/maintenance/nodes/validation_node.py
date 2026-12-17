@@ -71,6 +71,8 @@ def _recheck_and_next(state: MaintenanceState, kind: str, next_slot) -> str:
         return line
     nxt = conversation.question_for(next_slot, state, _seed(state), first=False, plain=True)
     nxt = nxt.replace("Last thing: ", "")
+    if nxt.startswith("And "):  # "And when did it start?" already reads as a follow-on
+        nxt = nxt[len("And "):]
     return f"{line} And {conversation.lower_first(nxt)}"
 
 

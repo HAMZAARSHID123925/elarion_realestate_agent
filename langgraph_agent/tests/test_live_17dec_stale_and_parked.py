@@ -167,3 +167,10 @@ def test_repeat_window_expires():
     wa._recent_texts[wa._text_key("923710151072", "hi there friend")] = {"at": 0, "state": "answered"}
     assert not wa._repeat_of_recent("923710151072", "hi there friend")
     assert wa.REPLY_TARGET_SECONDS == 5.0
+
+
+def test_combined_reask_never_says_and_and():
+    """A/B baseline run, 17 Dec: "Is it still leaking right now? And and when did it start?"."""
+    from app.core_workflows.maintenance.nodes.validation_node import _recheck_and_next
+    out = _recheck_and_next({"issue_location": "kitchen", "issue_description": "kitchen sink leaking"}, "leak", "issue_since")
+    assert "And and" not in out and out.endswith("And when did it start?")
