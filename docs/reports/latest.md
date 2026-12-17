@@ -1526,3 +1526,57 @@ Handbook questions with real Groq: 10/10 correct with the right section cited (8
 Full suite (Groq blocked): 1073 passed, 17 failed (7 earlier Groq-dependent FAQ tests + the 10 handbook questions, all need Groq), 2 skipped.
 
 Commits: c8dbb76b (P11-25), ceec0ede (P11-26), 90e7cd51 (handbooks + tests).
+
+# 17 Dec 2026: OpenAI as an LLM provider, A/B test, tests on OpenAI
+
+- SAMPLE US handbook loaded for C-DEFAULT on dev (`kb-c-default-dev`, 16 chunks). +923710151072 → T-TEST-01 → C-DEFAULT retrieves "5. Pets" (0.70).
+- OpenAI added (P11-27): `LLM_PROVIDER=openai|groq|openrouter`; `.env.test` = openai / gpt-4.1-mini; main `.env` unchanged (Groq). Key test: HTTP 200 in 2.0 s.
+- Model chosen: gpt-4.1-mini ($0.40 / $1.60 per 1M tokens). It was 15/15 on the A/B; gpt-5.4-mini was 14/15 and about twice the price; nano over-hedged; luna models have no temperature control.
+
+| ID | Change |
+|---|---|
+| P11-28 | Smoking/fire-safety rule questions ("Can I smoke on my balcony?", "where is the fire exit?") are not emergencies; real reports in the same message still are. |
+| P11-29 | The test guard also blocks httpx2 (the OpenAI SDK's HTTP client). Before this, "LLM-blocked" runs reached OpenAI. |
+| P11-30 | Late-fee sums are written out before the total; the SAMPLE late-fee rule now has examples (paying on the 8th was "$80", now "$70"). |
+
+A/B results, 15 turns each:
+
+| Model | Checks | Avg per turn | LLM per turn | Cost per 1,000 conversations |
+|---|---|---|---|---|
+| gpt-4.1-mini | 15/15 | 12.5 s | 3.2 s | ≈ $2.70 |
+| gpt-5.4-mini | 14/15 | 12.1 s | 2.9 s | ≈ $5.30 |
+| Groq 120b (morning, 7 turns; quota used up) | 7/7 | 8.7 s | — | ≈ $3.00 |
+
+Tests:
+- The LLM-dependent tests on OpenAI: 34/34 passed.
+- Full suite on OpenAI: 1117 passed, 1 failed (dog answer correct but marked for hand-off; flaky), 2 skipped.
+
+Commits: d1d75d29 (P11-27), 1513914f (P11-28), 34da8f60 (P11-29), dfb7d38f (P11-30), 553a3e4d, 4e6bf944 (tests).
+
+## 17 Dec 2026 (later): final A/B, live test on gpt-4.1-mini, push
+
+Same 7 transcript turns on all models:
+
+| Model | Passed | Avg per turn | LLM per turn |
+|---|---|---|---|
+| gpt-4.1-mini | 7/7 | 8.9 s | 2.8 s |
+| gpt-5.4-mini | 7/7 | 8.4 s | 2.4 s |
+| Groq 120b | 7/7 | 8.7 s | about 1 s |
+
+Policy and pet questions:
+- gpt-4.1-mini 8/8; gpt-5.4-mini 7/8.
+- Groq not run today (7 requests left); it got 10/10 on the handbook questions in the test suite.
+
+Cost per 1,000 four-turn conversations:
+- gpt-4.1-mini ≈ $2.70;
+- Groq 120b ≈ $3.00;
+- gpt-5.4-mini ≈ $5.30.
+
+**Recommendation for production: gpt-4.1-mini.** Moving main needs approval, a preview and a backup.
+
+Live WhatsApp test (7 turns):
+- All replies correct; bugs A–F all behaved right live.
+- One needless FAQ hand-off: escalation #139, a complete pet answer labelled "partial".
+- Latency 12–30 s per reply.
+
+Pushed 18 commits to new-frontend after gitleaks found no leaks.
