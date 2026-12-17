@@ -14,7 +14,24 @@ _clients: Dict[Tuple, Any] = {}
 _lock = threading.Lock()
 
 
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+def _provider_override(cls, kwargs):
+    """A/B testing (off by default): LLM_PROVIDER=openrouter sends every ChatGroq call to
+    OpenRouter (OpenAI-compatible) with OPENROUTER_MODEL, e.g. openai/gpt-5-mini or
+    anthropic/claude-haiku-4.5. The key stays in .env.test (OPENROUTER_API_KEY)."""
+    if os.getenv("LLM_PROVIDER", "groq").lower() != "openrouter" or getattr(cls, "__name__", "") != "ChatGroq":
+        return cls, kwargs
+    from langchain_openai import ChatOpenAI
+    model = os.getenv("OPENROUTER_MODEL") or "openai/gpt-oss-120b"
+    out = {k: v for k, v in kwargs.items() if k in ("temperature", "max_tokens")}
+    out.update(model=model, base_url=OPENROUTER_BASE_URL, api_key=os.environ["OPENROUTER_API_KEY"], timeout=30)
+    return ChatOpenAI, out
+
+
 def cached_llm(cls, **kwargs):
+    cls, kwargs = _provider_override(cls, kwargs)
     key = (cls, tuple(sorted(kwargs.items())), os.getenv("GROQ_API_KEY"))
     client = _clients.get(key)
     if client is None:
