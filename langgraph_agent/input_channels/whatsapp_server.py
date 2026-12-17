@@ -2,6 +2,8 @@ import os
 import hmac
 import hashlib
 import logging
+import asyncio
+import re
 import time
 from collections import deque, defaultdict
 from contextlib import asynccontextmanager
@@ -146,6 +148,40 @@ def _already_handled(message_id: str | None) -> bool:
         return True
     _seen_messages[message_id] = now
     return False
+
+
+# P11-22: the same text sent twice by the tenant (new message id each time, e.g. they
+# thought the first got lost) is answered once: dropped while the first is still being
+# handled or was answered in the last IDENTICAL_TEXT_WINDOW_SECONDS. If the first
+# failed (no reply went out), the repeat is handled.
+IDENTICAL_TEXT_WINDOW_SECONDS = 120
+_recent_texts: "dict[tuple[str, str], dict]" = {}
+REPLY_TARGET_SECONDS = 5.0
+
+
+def _text_key(from_number: str, text: str) -> tuple[str, str]:
+    return (from_number or "", re.sub(r"[^\w]+", " ", (text or "").lower()).strip())
+
+
+def _repeat_of_recent(from_number: str, text: str) -> bool:
+    """True if this is a repeat of a message being handled or just answered; else remembers it."""
+    now = time.time()
+    for k in [k for k, v in _recent_texts.items() if now - v["at"] > IDENTICAL_TEXT_WINDOW_SECONDS]:
+        _recent_texts.pop(k, None)
+    key = _text_key(from_number, text)
+    seen = _recent_texts.get(key)
+    if seen and seen["state"] in ("in_flight", "answered"):
+        return True
+    _recent_texts[key] = {"at": now, "state": "in_flight"}
+    return False
+
+
+def _mark_text(from_number: str, text: str, state: str) -> None:
+    key = _text_key(from_number, text)
+    if state == "failed":
+        _recent_texts.pop(key, None)
+    elif key in _recent_texts:
+        _recent_texts[key]["state"] = state
 
 
 def _is_rate_limited(phone_number: str) -> bool:
@@ -315,6 +351,11 @@ async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
 
                 logger.info(f"Inbound WhatsApp message from {from_number} (id={message_id}): {body_text!r}")
 
+                if _repeat_of_recent(from_number, body_text):
+                    logger.info(f"Repeated text from {from_number} ignored (same message within "
+                                f"{IDENTICAL_TEXT_WINDOW_SECONDS}s is being handled / was answered): {body_text!r}")
+                    continue
+
                 background_tasks.add_task(
                     _process_and_reply,
                     from_number=from_number,
@@ -348,6 +389,8 @@ def _log_meta_status(status: dict) -> None:
 
 async def _process_and_reply(from_number: str, body_text: str, message_id: str, profile_name: str,
                              attachment_type: str | None = None):
+    started = time.monotonic()
+    failed = False
     try:
         metadata = {"message_id": message_id, "profile_name": profile_name}
         if attachment_type:
@@ -361,13 +404,21 @@ async def _process_and_reply(from_number: str, body_text: str, message_id: str, 
     except Exception as e:
         logger.error(f"Error processing WhatsApp message from {from_number}: {e}")
         final_response = "Sorry, I ran into an error processing that. Please try again shortly."
+        failed = True
+    thought = time.monotonic() - started
 
     # Echoed to the console for local testing. Must never block the send: a
     # console that can't encode a character (e.g. Windows cp1252 and the
     # U+202F an LLM put in a time) used to raise here, and the tenant got no reply.
     _console_echo(f"[WhatsApp -> {from_number}] {final_response}")
 
-    _send_whatsapp_message(to=from_number, body=final_response)
+    # P11-22: the Graph API call is blocking; run it off the event loop so one slow
+    # send never delays the other tenants' replies.
+    sent = await asyncio.to_thread(_send_whatsapp_message, to=from_number, body=final_response)
+    total = time.monotonic() - started
+    _mark_text(from_number, body_text, "failed" if (failed or sent is False) else "answered")
+    (logger.warning if total > REPLY_TARGET_SECONDS else logger.info)(
+        f"[LATENCY] reply to {from_number} in {total:.1f}s (pipeline {thought:.1f}s, send {total - thought:.1f}s)")
 
 
 def _console_echo(line: str) -> None:
@@ -417,9 +468,12 @@ def _send_whatsapp_message(to: str, body: str) -> None:
             )
         else:
             logger.info(f"Sent WhatsApp reply to {to}")
+            return True
+        return False
     except Exception as e:
         logger.error(f"Failed to send WhatsApp reply to {to}: {e}")
         _alert_team(f"WhatsApp reply FAILED to send to {to} (exception): {e}")
+        return False
 
 
 if __name__ == "__main__":
