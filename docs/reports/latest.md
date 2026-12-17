@@ -1481,3 +1481,27 @@ Live turn that is now right: "I need a technician, can you confirm it" → "Yes,
 Open: C-DEFAULT still has no policy documents, so every real policy question is handed to staff; moving to the FAQ closes the unfinished leak draft (by design, with a note).
 
 Commits: `076b2a03` (P11-17), `f75486e9` (P11-18); gitleaks clean; pushed to new-frontend.
+
+---
+
+## Live WhatsApp retest, 17 Dec 2026 (16 h after the leak chat): P11-19 to P11-24
+
+Transcript: (1) "I have some questions about policy" → stale leak flow "Where in your home is it...?"; (2) "No I have maintenance issue my kitchen sink is leaking" → bare "And when did it start?"; (3) "I need a technician, can you confirm it" (sent twice, ~2 min); (4) "No have some questions about policy" → FAQ search, escalation #73, leak request closed.
+
+| ID | Bug | Fix |
+|---|---|---|
+| P11-17/18 (earlier today) | Vague "questions about policy" consumed by the open workflow / sent to RAG | Topic-only messages switch to the FAQ without the LLM; subject-less form recognised. Why fix A didn't apply: the topic-only check only ran inside the FAQ department, and the open workflow kept the message first. |
+| P11-19 | Stale workflow resumed 16 h later | Maintenance and property-search workflows go stale after 2 h of silence (was 24 h); staleness is checked before the topic check and the workflow; a stale real issue gets "Hi again. Last time (16 hours ago) you mentioned kitchen sink leaking. Is that still an issue?" |
+| P11-20 | Topic change closed a real issue | The draft is parked (`parked_request`), and the tenant is asked "should I keep the plumber request for your kitchen sink open? Just reply keep or close." Only keep/close (or yes/no right after the question) acts on it. |
+| P11-21 | No acknowledgement | "Thanks, I've noted it's in the kitchen. When did it start?" |
+| P11-22 | Double message, ~2 min | The 2 min was a server restart during the test (no 429s, no retries). Identical text within 120 s is answered once (handled again if the first failed); every reply logs `[LATENCY]`; the Graph API send runs off the event loop. |
+| P11-23 | "And and when did it start?" (seen in the A/B baseline) | Fixed. |
+| P11-24 | Three escalations (#89-#91) for one pet question | A follow-up hand-off in the same conversation within 30 min joins the open escalation (one alert). #90 and #91 merged into #89 and closed on dev; #89 stays open (real question, the Default company has no policy documents). #73 (wrong, earlier) closed. |
+
+Tests: full suite (Groq blocked) 1058 passed, 7 failed (the 7 Groq-dependent FAQ tests; they pass with real Groq), 2 skipped. A run during the internet outage failed 28 DB tests with `failed to resolve host` and was rerun. New: `test_live_17dec_stale_and_parked.py` (exact transcript), `test_topic_switch_announced.py`, `test_escalation_follow_up_merge.py`.
+
+Latency (one turn, measured): 8.3 s total = LLM 1.0 s + ~20 DB queries at ~125 ms to Neon (Singapore) + 2 new DB connections 0.8 s each + MCP tenant lookup 1.0 s + checkpointer. Live: 11.7-17.1 s while the test suite was loading the same DB. The 5 s target needs fewer DB round trips (pooled connections, one state read per turn, logging after the reply) and hosting near the DB.
+
+A/B: OpenRouter added as an optional provider (`LLM_PROVIDER=openrouter`, off by default) and `scripts/ab_models.py`. Groq gpt-oss-120b baseline: 7/7 checks, avg 8.7 s/turn (LLM ~1 s), 15 LLM calls, 6,795 input + 4,174 output tokens for both scripts. GPT and Claude Haiku runs wait for an OpenRouter key.
+
+Commits: 8a7b4322, 9d9f0768, 7dac041f, 37b164ad, 7ed71699, df52248e (not pushed yet).
