@@ -166,8 +166,11 @@ def test_real_question_not_in_documents_is_handed_off():
 
 @dev
 def test_other_company_never_gets_these_documents():
+    # C-DEFAULT has its own SAMPLE handbook on dev since 17 Dec (pet FEE $300, no pet deposit);
+    # it must never get C-DEMO-US's "$400 pet deposit".
     out = _graph_turn("C-DEFAULT", "How much is the pet deposit?")
-    assert out["escalate"] is True and out["coverage"] == "no_documents" and "$400" not in out["final_response"]
+    assert "$400" not in out["final_response"] and "SAMPLE Pet Policy" not in out["final_response"]
+    assert all(s["title"] != "SAMPLE Pet Policy" for s in out.get("sources") or [])
 
 
 def test_llm_has_room_to_reason_and_answer():

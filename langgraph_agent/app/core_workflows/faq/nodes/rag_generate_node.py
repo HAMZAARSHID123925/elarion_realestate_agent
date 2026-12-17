@@ -27,8 +27,9 @@ Rules:
 - If the excerpts are only on a related topic and do not actually answer the question, coverage is "none".
   Example: a question about bike storage is NOT answered by an excerpt about parking spaces.
 - If they answer part of the question, coverage is "partial": answer only that part and put the rest in not_covered.
-- You may work out a simple result when an excerpt gives the rule (for example a late fee for a given day);
-  show the numbers briefly.
+- You may work out a simple result when an excerpt gives the rule (for example a late fee for a given day).
+  Write the sum out first and the total after it, e.g. "$50 + $10 + $10 = $70", and check the total
+  is that sum before you state it.
 - Never promise exceptions, approvals or anything the excerpts don't say. Do not invent phone numbers, prices or dates.
 - Write 1 to 4 short sentences in plain English, speaking to the tenant as "you".
 - Do not mention "excerpts", and do not cite sources: the system adds the source.

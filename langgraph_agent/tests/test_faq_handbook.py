@@ -64,4 +64,5 @@ def test_each_company_only_searches_its_own_handbook():
     assert us and all(c["source"] == "SAMPLE Tenant Policy Handbook (US)" for c in us)
     assert uk and all(c["source"] == "SAMPLE Tenant Handbook (UK)" for c in uk)
     assert not any("$300" in c["text"] for c in uk)
-    assert default == []
+    # C-DEFAULT has its own copy of the US handbook (dev, 17 Dec), never C-DEMO-US's documents
+    assert default and all(c["source"] == "SAMPLE Tenant Policy Handbook (US)" for c in default)
