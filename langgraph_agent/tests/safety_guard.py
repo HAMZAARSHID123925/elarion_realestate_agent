@@ -105,11 +105,9 @@ def is_blocked_url(url) -> bool:
     return any(host == h or host.endswith("." + h) for h in BLOCKED_HTTP_HOSTS)
 
 
-def _guard_outbound() -> None:
-    import httpx
-
-    orig_send = httpx.Client.send
-    orig_asend = httpx.AsyncClient.send
+def _guard_httpx_like(mod) -> None:
+    orig_send = mod.Client.send
+    orig_asend = mod.AsyncClient.send
 
     def send(self, request, *a, **kw):
         if is_blocked_url(request.url):
@@ -121,8 +119,22 @@ def _guard_outbound() -> None:
             raise BlockedInTests(f"outbound message to {request.url.host} blocked in tests")
         return await orig_asend(self, request, *a, **kw)
 
-    httpx.Client.send = send
-    httpx.AsyncClient.send = asend
+    mod.Client.send = send
+    mod.AsyncClient.send = asend
+
+
+def _guard_outbound() -> None:
+    import httpx
+
+    _guard_httpx_like(httpx)
+    # The OpenAI SDK (3.x) ships its own fork, httpx2: without this, OpenAI calls (and
+    # anything else on httpx2) bypassed the blocked-host list.
+    try:
+        import httpx2
+    except ImportError:  # pragma: no cover
+        httpx2 = None
+    if httpx2 is not None:
+        _guard_httpx_like(httpx2)
 
     try:
         import requests
