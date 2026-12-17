@@ -1460,3 +1460,24 @@ You confirmed the message on the phone.
 - Run 4 (2026-12-10): [run4_2026-12-10.md](run4_2026-12-10.md)
 - Run 3 (2026-12-09): [run3_2026-12-09.md](run3_2026-12-09.md)
 - Run 2 (2026-12-08): [run2_2026-12-08.md](run2_2026-12-08.md)
+
+---
+
+## Live WhatsApp redo, 17 Dec 2026: P11-17 and P11-18
+
+Disk: C: had 40 MB free (one test failed with `[Errno 28] No space left on device`); after the cache clean-up and further space freed by the user, C: has 42 GB free.
+
+Startup check (dev branch, `.env.test`): core API 8080 `/health` 200; WhatsApp server 8003 token VALID; ngrok tunnel up; dashboard 5173 200. No startup errors.
+
+Full suite (Groq blocked): 1028 passed, 7 failed, 2 skipped (11 min 51 s). The 7 failures need Groq (`test_faq_api` 2, `test_faq_grounded` 4, `test_property_search_context` 1); with real Groq those 3 files pass, 23/23. The disk-full failure is gone.
+
+| ID | Live message | Before | Fix |
+|---|---|---|---|
+| P11-17 | "I have some questions about policy" (yesterday's leak request still open) | Read as part of the leak request: "Where in your home is it (kitchen, bathroom, ...), and when did it start?" | A message that only announces a question leaves the open workflow for the FAQ, without the LLM, unless it names the same repair/rent topic; "policy/policies/rules" are FAQ switch words. 11 tests. |
+| P11-18 | "No have some questions about policy" (no "I") | Not recognised as topic-only; the document search ran, the company has no policy documents, escalation #73 raised at once | The subject-less form ("have/got + questions") is recognised. 4 tests. Escalation #73 closed on dev (audit entry written); 0 open escalations for T-TEST-01. |
+
+Live turn that is now right: "I need a technician, can you confirm it" → "Yes, I'll put in a request for a plumber. Quick question first: if you're out when the technician comes, is it OK for them to let themselves in?"
+
+Open: C-DEFAULT still has no policy documents, so every real policy question is handed to staff; moving to the FAQ closes the unfinished leak draft (by design, with a note).
+
+Commits: `076b2a03` (P11-17), `f75486e9` (P11-18); gitleaks clean; pushed to new-frontend.
